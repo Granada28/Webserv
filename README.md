@@ -1,6 +1,6 @@
 # Webserv
 
-42 Project webserve
+42 Project webserver
 
 ## Branching strategy (3 teammates)
 
@@ -10,7 +10,7 @@ Each teammate works on their own long-lived branch:
 - `dev/member2`
 - `dev/member3`
 
-Create feature branches from your own dev branch and open PRs to `main`.
+Open PRs from your own `dev/memberX` branch to `main`.
 
 ## Pull request approvals
 
