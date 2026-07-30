@@ -20,6 +20,9 @@
 		* Returns Client Socket fd
 	* int `connect`(int socket, const struct sockaddr *address, socklen_t address_len);
 * **Role:** Handles actual HTTP/data communications with one specific connected client.
+* A single socket represents the one TCP connection.
+* Think of a socket as the opening of a pipe, and TCP as the pipe itself. 
+* Because we use HTML1.1
 * Closing this socket terminates the client connection while keeping the **Listening Socket** active for new incoming clients.
 
 ```markdown
@@ -265,6 +268,35 @@ int create_listening_socket(int port) {
 }
 
 ```
+
+
+## Listening to the Server Socket: `listening()`
+
+```c
+
+int listen(int sockfd, int backlog);
+
+```
+> **Return Value:** `0` on success, or `-1` on error.
+
+### Parameters Breakdown
+
+* **`int sockfd`**\
+	— The listen() system call marks the stream socket referred to by the file descriptor sockfd as **passive**.
+* **`int backlog`**\
+	— The backlog argument allows us to limit the number of pending connections (Active Client Sockets that are waiting to be accepted by the listening Socket). 
+    - A backlog of 100 doesn't mean a server could only handle 100 total users. It means the server could only hold 100 pending connections in the OS waiting room while the application called accept(). SUSv3 specifies that the implementation should advertise this backlog limit by defining the constant SOMAXCONN in <sys/socket.h>
+
+**How do i listen on my Webserv Socket?**
+```c
+listen(sockfd, SOMAXCONN);
+```
+
+### **Exkurs: History of SOMAXCONN Constant == The Backlog Limit**
+In the original BSD sockets implementation, the upper limit for backlog was only 5!\
+**Before Linux 2.4.25** (until early 2000): **SOMAXCONN** was a hardcoded C macro (usually **128**) fixed inside the kernel binaries. This was possible because it HTTP/1.0 was the standard, meaning usually 1 HTML file (= 1 TCP Handshake) per connection.
+
+
 
 ---
 
