@@ -1,80 +1,166 @@
 
+
+Core concepts of web browser parsing, document trees, and resource loading behaviors (**CSS**, **DOM**, **CSSOM**, and **Blocking vs. Non-Blocking execution**).
+
 ---
-## **HTTP: Network Protocol**
 
-**HTTP doesn't care ***WHAT*** file type it transfers—it can ship HTML, JPEGs, JSON, PDFs, or MP3s.**\
-**HTTP defines ***HOW*** those files are transfered!**
-
-**How does my browser know which HTTP Standard my server has?**
-
->Assume User types in [http://..] (Unencrypted):
-
-The browser doesn't know what protocol version the server supports yet, it starts conservatively.
-1. Browser opens just 1 TCP socket and sends the first request using the HTTP/1.1 standard:\
-    GET /index.html HTTP/1.1\
-    Host: example.com
-2. The server receives that request and sends back its **response header**:\
-    HTTP/1.1 200 OK\
-    Content-Type: text/html\
-    ...
-3. The moment the browser reads "HTTP/1.1" in that first line of the response, the capability is confirmed. The browser now knows two critical facts:
-    - The server supports HTTP/1.1.
-    - The server will keep Socket #1 open (keep-alive) after sending index.html.
-4. If the server had answered Socket #1 with HTTP/1.0 200 OK, the browser would realize persistent connections aren't supported by default. Browser would open short-lived sockets that close immediately after each file finishes downloading.
-
->If User type in [http**s**://..] (Encrypted):
-
-
-**Does it make a difference coding Webserver for different HTTP Standards?**\
-Yes, a massive difference. Writing a bare-bones HTTP/1.0 server requires basic socket string parsing, whereas HTTP/1.1 introduces strict requirements that fundamentally change how you handle sockets and formatting.
-
-### **HTTP/1.0 - One Socket per file**  
-> **Short-Lived Connections**
-In HTTP/1.0, every request requires a brand-new TCP connection, which is closed immediately after the server responds.
-
-**Client Eventloop:**
-1. `accept()` client socket.
-2. Read the request string.
-3. Send the response string.
-4. Immediately call `close(client_socket)`.
-
-### **HTTP/1.1 Server Logic - 6 Sockets per domain** 
->**Persistent Connections**
-HTTP/1.1 introduces persistent connections by default, allowing multiple requests and responses to be sent over a single TCP socket.
-
-1. Your browser opens Socket 1 and fetches index.html (Connection stays open "Keep-Alive")
-2. Browser parses first .html file and sees many more files to need be requested.
-3. Web Browser opens up to **6 parallel TCP connections** per domain—acting like 6 lanes on a highway.
-4. They download files 1 through 6, then immediately reuse those same 6 sockets to fetch files 7 through 12, and so on, until all 30 images are loaded.
-
-**Client Eventloop:**
-1. `accept()` client socket.
-2. **Loop:**
-   * Read the request.
-   * Process and send the response.
-3. Keep the socket open and wait for the next request on the same socket.
-4. Close the connection only when a timeout occurs or the client explicitly sends `Connection: close`.
-
-## HTTP/2 Server Logic (Multiplexed Streams)
-HTTP/2 takes persistent connections a step further. Instead of processing requests sequentially, HTTP/2 multiplexes multiple requests and responses concurrently over a **single TCP connection == 1 Socket** using binary frames.
-
-1. Perform **TLS Handshake** (negotiates HTTP/2 via ALPN).
-2. `accept()` client socket and establish a single TCP connection.
-3. Open a **Frame Parser Engine** over the socket.
-4. **Loop concurrently:**
-   * Receive binary frames (headers, data, control settings).
-   * Reassemble frames into logical streams (each stream ID represents an individual request/response pair).
-   * Process multiple requests in parallel without waiting for prior requests to finish (prevents Head-of-Line blocking).
-   * Interleave and send back binary frames for different streams over the same connection.
-5. Close the socket when the client sends a `GOAWAY` frame, on connection timeout, or on connection error.
-
-**How a Browser Decides Which HTTP Version to Use?**
-Everyting starts with the Browser.\
-When connecting via **https://**, negotiation happens during the **TLS handshake** using an extension called ALPN (Application-Layer Protocol Negotiation):
-
-When connecting via plain http://
-
+## 📑 Table of Contents
+1. [Parsing an HTML](#1-parsing-an-HTML)
+  * [1.1 The DOM](#11-DOM)
+  * [1.2 CSSOM](#12-CSSOM)
+  * [1.3 CSS](#13-CSS)
+  * [1.4 Scripts](#14-Scripts)
+  * [1.5 Images](#15-Images)
+  * [1.6 Fonts](#16-Fonts)
+2. [Blocking vs. Non-Blocking Behaviors](#2-blocking-vs-non-blocking-behaviors)
 
 
 ---
-## **HTML: A document format**
+
+## 1. **Parsing an HTML**
+
+The **Critical Rendering Path (CRP)** is the sequence of steps the browser performs to convert HTML, CSS, and JavaScript into pixels on the screen.
+
+**The Entry Point**
+When a browser requests a website URL (e.g., https://example.com), the web server responds by delivering an initial HTML file—typically `index.html`.\
+What happens: The moment the browser receives the raw HTML text, it starts parsing top-to-bottom. Every HTML tag (<...>) is instantly turned into a node on the DOM tree.
+
+### 1.1 **DOM** 
+Represents the structure and content of your page. The Browsers HTML parser encounters the contents of the page(`<html>`, `<body>`, `<div>`, `<img>`, `\<script\>`, ...) and converts them into a tree structure of DOM nodes.
+A `\<script\>`tag can stop the HTML parser from reading subsequent lines of HTML code until they are executed.
+### 1.2 **CSSOM** (Render Blocking)
+Render Blocking
+Represents the visual styles of your page. The Browser refuses to draw (paint) any pixels onto your screen until the CSSOM (all CSS rules, tree nodes) is complete to avoid showing unstyled content.
+
+### 1.3 **CSS:** (Cascading Style Sheets)\
+CSS is the stylesheet language used to style the visual presentation of the content of an HTML document (colors, layouts, fonts, animations).\
+The three ways to apply CSS to an HTML document are 
+- **External** (linked .css files)
+- **Internal** (\<style\> tag)
+- **Inline**(style="" attribute).
+
+
+>**External**\
+Also known as External Stylesheets, **linked .css files** are standalone text files containing your styling rules that live completely separate from your HTML file.\
+Instead of writing design rules directly inside your HTML, you store them in a .css file (e.g., styles.css) and link it to your HTML document using a single tag in the <head> section.\
+Best Used for entire websites and multi-page projects.
+```
+HTML
+<!DOCTYPE html>
+<html>
+  <head>
+    <!-- This links the external CSS file -->
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <h1>Hello World</h1>
+  </body>
+</html>
+```
+```
+CSS
+h1 {
+  color: blue;
+  font-size: 24px;
+}
+```
+>**Internal CSS (\<style\> Tag)**\
+Styles are placed inside a \<style\> tag within the \<head\> of a single HTML document.
+Best Used for single-page documents or unique page-specific layouts.
+```
+<head>
+  <style>
+    p {
+      color: blue;
+    }
+  </style>
+</head>
+```
+>**Inline CSS (style Attribute)**\
+Styles are applied directly onto a single HTML tag using the style attribute.
+Highest precedence: Overrides linked and internal styles easily.
+```
+<p style="color: blue; font-size: 16px;">This is a paragraph.</p>
+```
+</p>
+
+### 1.4 **Scripts**
+Scripts add interactivity, handle forms, or run analytics.\
+**What your browser does with a script while parsing the HTML is completely separate from what your web server does with a script:**
+
+>**Client Side Scripts**\
+Client-side scripts (\<script\> tag) execute inside the user's browser during the arrival/parsing of the HTML file sent from the Webserver.\
+By default, JavaScript is parser-blocking: when the browser encounters a **\<script\>** tag, it halts HTML parsing, downloads the .js file, executes it, and only then continues parsing the remaining HTML. To prevent scripts from freezing the page download, devveopers use two main attributes: \<script async\> and \<script defer\>
+Executing a JavaScript  means loading (like "compiling") it into the Browsers Ram memory. So that it is ready to use, once the page has loaded. When user interacts with the page, the JavaScript (most common) functions get triggered.
+Examples: 
+  - Checking password strength
+  - verifying email formatting
+  - Changing to Dark Theme
+  - DropDown Menu
+  - Liking A Post, Loading more Comments
+  - Saving user preferences locally on their device
+  - Handling drag-and-drop file uploads Interface
+
+
+
+>**Server-Side Scripts**
+The web servers can run their own scripts **before** sending any HTML to the browser.\
+It is usually written in Node.js, Python, PHP, Ruby, ... .
+It processes User Inpur, interacts with databases, enforces security, and then generates either:
+  1. Pure HTML Code:
+    - Server Sider Rendering - traditional Web
+    - the server does all the assembly work
+    - the server sends fully formed HTML text payload over network
+  2. Data (JSON): 
+    - Client Side rendering - modern Apps
+    - Raw data sent to a client-side script (like React or a mobile app) to render on the screen.
+    - The client-side script running in your browser receives that JSON object, creates new HTML elements dynamically in memory, and injects them into the DOM
+Examples:
+  - Authentication
+  - Process payments
+  - Database Queries & Search Filtering
+  - File Uploads & Image Processing
+  - Sending Automated Emails (like forgot password, webserver connects with email server)
+
+### 1.5 **Images**
+Images provide visual content, but they are completely non-blocking.
+When the browser parses an <img> tag, it triggers a background sub-request to download the image file (e.g., .png, .jpg, .webp) from Server and continues reading the HTML immediately.
+
+### 1.6 **Fonts**
+Fonts are unique because the browser usually doesn't discover them in the HTML file directly. Instead, the HTML points to a CSS file, and the CSS file contains @font-face rules pointing to font files (e.g., .woff2).
+
+---
+
+## **2. Blocking vs. Non-Blocking Behaviors**
+
+How external resources are loaded directly determines page loading speed and visual responsiveness.
+```
+                      ┌──> style.css  ──> [ Render-Blocking ]
+                      │                                      
+HTML Parser ──────────┼──> app.js     ──> [ Parser-Blocking ]
+(Reads index.html)    │                                      
+                      └──> hero.jpg   ──> [ Non-Blocking ]   
+```
+🚫 **Render-Blocking**
+Prevents the browser from painting pixels to the screen until the resource is completely downloaded and parsed to prevent a FOUC (Flash of Unstyled Content), where unstyled content appears momentarily before jumping into layout.
+Primary Example: External Stylesheets (<link rel="stylesheet">).
+
+🚫 **Parser-Blocking**
+Definition: Temporarily stops the HTML parser from reading subsequent lines of HTML code.
+Primary Example: Standard JavaScript tags (\<script src="app.js"\>\<script\>).
+Why: JavaScript can modify the DOM structure at runtime using functions like document.write(). To maintain consistency, the browser halts parsing, fetches the script, executes it, and then resumes HTML parsing.
+
+⚡ **Non-Blocking**\
+Definition: Loads asynchronously in the background without halting HTML parsing or delaying initial render.\
+Primary Examples: Images & Media: \<img\>, \<video\> load in parallel. Layout text displays even if images are still loading.
+Optimized Scripts: Scripts marked with async or defer attributes.
+
+```
+<!-- Executes after HTML parsing is complete -->
+<script src="app.js" defer></script>
+
+<!-- Downloads in parallel and executes immediately when ready -->
+<script src="analytics.js" async></script>
+
+
+```
