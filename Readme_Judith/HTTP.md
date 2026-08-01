@@ -2,7 +2,7 @@
 ---
 ## **HTTP: Network Protocol**
 HTTP (Hypertext Transfer Protocol) is the web's default Network Protocol.\
-HTTP no invisible force built into the OS or the network cable. It is just an agreed-upon text format documented in RFC standards.
+HTTP is no invisible force built into the OS or the network cable. It is just an agreed-upon text format documented in RFC standards.
 It follows a strict Request–Response (Client–Server) pattern:\
     - The client requests a specific resource (HTML/JPEGs/JSON/PDF/...)\
     - The server returns it along with instructions on ***how*** to handle it.\
@@ -15,13 +15,14 @@ Web browsers are built explicitly around HTTP engines (Browsers have HTTP parsin
 ---
 
 ### **HTTP HEADERS**
-1. **HTTP Request HEADER**
+1. **HTTP Request Header**
 When you type a URL like http://example.com/index.html into your browser, the browser opens a TCP socket to your Weberver and sends a Client Request Header (raw text).
 The Client Request Header tells your C++ server who it is and how it wants the response prepared:
 
 
 ```
 >>HTTP Request Header<<
+
 GET /index.html HTTP/1.1                        |   Request Line (Verb, Path, Protocol)               
 Host: example.com                               |   "I'm looking for this specific domain."
 User-Agent: Mozilla/5.0 (Macintosh; Intel...)   |   "I am a Chrome browser on macOS."
@@ -30,7 +31,8 @@ Accept-Encoding: gzip, deflate                  |   "My browser understands gzip
 ....
 ```
 
-Your WebServer gets the HTTP Request Header as a char* buffer when reading from the ClientSocket:
+Your WebServer gets the HTTP Request Header as a char* buffer when reading from the ClientSocket.\
+It needs to be parsed correctly.
 ```
 C++
 char buffer[2048];
@@ -78,7 +80,7 @@ Bytes pushed into the socket pipe simply flow down the wire and arrive on the ot
 It relies on the **Content-Length** defined in you HTTP Response header you sent in your very first send()
 The instant the browser's total received byte counter hits the Content-Length value, it knows the HTTP response is complete, stops listening for that request, and starts rendering the page or saving the file!
 
-\
+
 ### **Code Example of sending HTTP Response:**
 **Sending HTTP Response Header and sending Response body(the content) in Chunks:**
 
