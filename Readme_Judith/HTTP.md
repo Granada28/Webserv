@@ -159,13 +159,14 @@ The browser doesn't know what protocol version the server supports yet, it start
     - The server will keep Socket #1 open (keep-alive) after sending index.html.
 4. If the server had answered Socket #1 with HTTP/1.0 200 OK, the browser would realize persistent connections aren't supported by default. Browser would open short-lived sockets that close immediately after each file finishes downloading.
 
-> **Encrypted:** If User type in [http**s**://..]
-Because TLS encryption happens before any HTTP protocol headers are exchanged, the browser and server can negotiate the highest supported protocol version during the TLS handshake itself using ALPN (Application-Layer Protocol Negotiation).
+> **Encrypted:**\
+If User type in [http**s**://..],
+Because TLS encryption happens before any HTTP protocol headers are exchanged, the browser and server can negotiate the highest supported HTTP protocol version during the TLS handshake itself using ALPN (Application-Layer Protocol Negotiation).
 
 ---
 
 ### **Does it make a difference coding Webserver for different HTTP Standards?**
-Yes, a massive difference. Writing a bare-bones HTTP/1.0 server requires basic socket string parsing, whereas HTTP/1.1 introduces strict requirements that fundamentally change how you handle sockets and formatting.
+Yes, a massive difference. Writing a HTTP/1.0 server requires basic socket string parsing, whereas HTTP/1.1 introduces strict requirements that fundamentally change how you handle socket lifetime and HTTP formatting.
 
 ---
 
@@ -185,7 +186,7 @@ HTTP/1.1 introduces persistent connections by default, allowing multiple request
 
 1. Your browser opens Socket 1 and fetches index.html (Connection stays open "Keep-Alive")
 2. Browser parses first .html file and sees many more files to need be requested.
-3. Web Browser opens up to **6 parallel TCP connections** per domain—acting like 6 lanes on a highway.
+3. Web Browser opens up to **6 parallel TCP connections** per domain — acting like 6 lanes on a highway.
 4. They download files 1 through 6, then immediately reuse those same 6 sockets to fetch files 7 through 12, and so on, until all 30 images are loaded.
 
 **Client Eventloop:**
@@ -209,13 +210,5 @@ HTTP/2 takes persistent connections a step further. Instead of processing reques
    * Interleave and send back binary frames for different streams over the same connection.
 5. Close the socket when the client sends a `GOAWAY` frame, on connection timeout, or on connection error.
 
-**How a Browser Decides Which HTTP Version to Use?**
-Everyting starts with the Browser.\
-When connecting via **https://**, negotiation happens during the **TLS handshake** using an extension called ALPN (Application-Layer Protocol Negotiation):
-
-When connecting via plain http://
-
-
 
 ---
-## **HTML: A document format**
