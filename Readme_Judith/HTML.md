@@ -164,3 +164,38 @@ Optimized Scripts: Scripts marked with async or defer attributes.
 
 
 ```
+
+
+*** SENDING A HTML REQUEST ***
+
+The instant you press Enter in YOUR BROWSERS address bar or click 
+a link/submit button, THE BROWSER establishes a TCP connection 
+to your server's listening port (e.g., 8080).
+This happens before a single byte of HTTP text (like GET /cgi-bin/calc.py) 
+is allowed to travel across the network.
+
+In your C++ server loop, your listening socket accepts the connection:
+    int client_fd = accept(listen_fd, (struct sockaddr *)&address, &addrlen);
+
+THE BROWSER writes raw ASCII text over the TCP connection:
+HTTP
+GET /cgi-bin/calc.py?number_input=16 HTTP/1.1
+Host: localhost:8080
+User-Agent: Mozilla/5.0 ...
+Accept: text/html
+\r\n
+
+
+YOUR SERVER calls read() or recv() on client_fd:
+    char buffer[4096];                      //After recv() executes, your array buffer contains the exact text sent by the browser.
+    memset(buffer, 0, sizeof(buffer));
+    ssize_t bytes_read = recv(client_fd, buffer, sizeof(buffer) - 1, 0);    // Read raw bytes sent by the browser
+
+YOUR SERVER parses the Target URL/HTTP Request inside string buffer line by line
+
+YOUR SERVER looks at the extracted string path ("/cgi-bin/calc.py"):
+    - checks its configuration file (webserv.conf) for location blocks matching /cgi-bin/
+    - detects CGI Extension: .py ; .zsh ; ...
+    - Trigger CGI Execution: Because it matched a CGI rule, your server 
+      does not call open("/cgi-bin/calc.py"). Instead, it passes path and query
+      to your CGI handler function, which sets up pipe(), fork(), and execve().

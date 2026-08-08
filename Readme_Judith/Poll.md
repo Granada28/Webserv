@@ -63,7 +63,7 @@ It is the function that puts your server thread to sleep while waiting for netwo
 
 
 // When a client sends a request, you monitor for INCOMING data:
->struct pollfd pfd;\
+> struct pollfd pfd;\
 pfd.fd = clientSocket;\
 pfd.events = POLLIN;    // Waiting for HTTP request\
 pollFds.push_back(pfd);\
