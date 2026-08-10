@@ -1,5 +1,29 @@
 
+# HTML
 
+**HTML is the document format that structures the content on your web page.**
+
+❓❓❓ **Why do I need to know about HTML for my webserv project?**\
+**❗ For HTTP parsing, debugging and testing**\
+Understanding HTML is about knowing how to parse the HTTP Request and respect cases like\
+\- empty HTTP Request Bodys\
+\- URL-Encoded Query Strings [http://example.com/search?query=c%2B%2B+web+server&sort=newest]\
+\- Encoded Characters (from inputs containing spaces or special symbols like + and %20)\
+
+You need to write HTML files for testing, its necessary for defending the project.\
+\- **Links** (`<a>`) to test GET requests and 404 error pages.\
+\- **Forms** (`<form>`) with different **methods** (GET, POST) to test form submission.\
+\- **File upload forms** (`<form enctype="multipart/form-data">`) to test uploading files to your server.\
+\- Error Pages: When a requested page isn't found, your server must construct and send a raw HTML response.\
+
+**HTML:** `<form method="POST">`\
+=> **HTTP:** Generates a POST request with a request body.\
+**HTML:** `<form method="GET">`\
+=> **HTTP:** Appends inputs as a query string in the URI (/search?q=test).\
+**HTML:** `<input type="file" name="doc">`\
+=> **HTTP:** Wraps the request body in multipart/form-data boundary markers.
+
+Content of this Readme:\
 Core concepts of web browser parsing, document trees, and resource loading behaviors (**CSS**, **DOM**, **CSSOM**, and **Blocking vs. Non-Blocking execution**).
 
 ---
@@ -26,8 +50,8 @@ When a browser requests a website URL (e.g., https://example.com), the web serve
 What happens: The moment the browser receives the raw HTML text, it starts parsing top-to-bottom. Every HTML tag (<...>) is instantly turned into a node on the DOM tree.
 
 ### 1.1 **DOM** 
-Represents the structure and content of your page. The Browsers HTML parser encounters the contents of the page(`<html>`, `<body>`, `<div>`, `<img>`, `\<script\>`, ...) and converts them into a tree structure of DOM nodes.
-A `\<script\>`tag can stop the HTML parser from reading subsequent lines of HTML code until they are executed.
+Represents the structure and content of your page. The Browsers HTML parser encounters the contents of the page(`<html>`, `<body>`, `<div>`, `<img>`, `<script>`, ...) and converts them into a tree structure of DOM nodes.
+A `<script>`tag can stop the HTML parser from reading subsequent lines of HTML code until they are executed.
 ### 1.2 **CSSOM** (Render Blocking)
 Render Blocking
 Represents the visual styles of your page. The Browser refuses to draw (paint) any pixels onto your screen until the CSSOM (all CSS rules, tree nodes) is complete to avoid showing unstyled content.
@@ -166,7 +190,7 @@ Optimized Scripts: Scripts marked with async or defer attributes.
 ```
 
 
-*** SENDING A HTML REQUEST ***
+*** SENDING A HTTP REQUEST ***
 
 The instant you press Enter in YOUR BROWSERS address bar or click 
 a link/submit button, THE BROWSER establishes a TCP connection 
