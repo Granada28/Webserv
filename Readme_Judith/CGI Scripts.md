@@ -35,8 +35,97 @@ The Webserver sends the actual raw source code files over the network to the use
 
 ---
 
-❓❓❓ **Query Strings**
-The 42 webserv subject requires your server to handle GET requests and support CGI execution. Query strings are the standard way data is passed to CGI scripts during a GET request.
+## Learning About Script Requests from Client to be run on a WebServer
+
+❓❓❓ **GET Requests (Query Strings)**\
+The 42 webserv subject requires your server to handle GET requests and support CGI execution.\
+In an HTTP GET request, there is typically no body at all. Instead, the query string is part of the Request-URI (the URL itself).\
+Query strings are the standard way data is passed to CGI scripts during a GET request.
+
+A query string consists of `key-value` pairs appended to the end of a URL, separated from the path by a question mark (`?`). Multiple key-value pairs are separated by ampersands (`&`).
+
+**Location:** Encoded directly into the URL target.\
+**CGI Passing Method:** Passed to the CGI script via the QUERY_STRING environment variable before calling execve().
+
+```
+HTTP 
+GET http://example.com/cgi-bin/script.py?name=alice&age=25
+    └──────────────────────────────────┘ └───────────────┘
+              URL Path                    Query String
+Host: example.com
+User-Agent: Mozilla/5.0
+...
+(empty line - no request body)
+
+```
+
+❓❓❓ **POST Requests (Request Body)**
+
+**Location:** Carried in the HTTP request body after the headers (\r\n\r\n).\
+**CGI Passing Method:** The server writes the request body into a pipe connected to the CGI script's standard input (stdin).
+
+❓❓❓ **Executing a CGI Script**
+
+> `int execve(const char *path, char *const argv[], char *const envp[]);`
+
+`const char* path` => absolute path to the script/executable to run\
+```
+const char *path = "/usr/bin/python3";
+```
+
+`char *const argv[]` => Command-line arguments\
+argv[0] MUST be the executable name/path.\
+argv[1] is the script to run.\
+The last element MUST be NULL.
+```
+char *argv[] = {
+        (char *)"/usr/bin/python3",
+        (char *)"/var/www/cgi-bin/hello.py",
+        NULL 
+    };
+```
+
+`char *const envp[]` => Environment variables created from HTTP request\
+When running a CGI script via **execve()**, the C System call wipes out your child process's code and memory and replaces it with the script code itself.
+To pass down data to the Script, you need to construct a **custom char envp** array with **key-value** pairs.\
+Each string must be formatted as "KEY=VALUE".\
+The last element MUST be NULL.
+```
+char *envp[] = {
+        ....
+        (char *)"REQUEST_METHOD=GET",
+        (char *)"QUERY_STRING=name=alice&age=25",
+        (char *)"SERVER_PROTOCOL=HTTP/1.1",
+        ...,
+        NULL 
+    };
+```
+
+
+
+
+❓❓❓**What are the requiered env variables I need to pass to my child process?/The Script?**
+
+Per RFC 3875 mandatory are:
+
+| Variable | Source / Description | Example Value |
+| :--- | :--- | :--- |
+| `GATEWAY_INTERFACE` | CGI specification version | `CGI/1.1` |
+| `SERVER_PROTOCOL` | Protocol version of request | `HTTP/1.1` |
+| `SERVER_SOFTWARE` | Server name and version | `webserv/1.0` |
+| `REQUEST_METHOD` | HTTP verb | `GET, POST, DELETE` |
+| `SCRIPT_FILENAME` | Absolute path to target script on disk | `/var/www/html/script.php` |
+| `SCRIPT_NAME` | URI path to target script | `/script.php` |
+| `PATH_INFO` | Extra path trailing the script name | `/extra/path` |
+| `QUERY_STRING` | Everything after `?` in the URL | `user=42&action=edit` |
+| `CONTENT_TYPE` | Content-Type header (for POST/PUT body) | `application/x-www-form-urlencoded` |
+| `CONTENT_LENGTH` | Decoded payload size in bytes | `1024` |
+| `REDIRECT_STATUS` | Required by php-cgi to prevent direct invocation | `200` |
+| `REMOTE_ADDR` | Client IP address | `127.0.0.1` |
+| `HTTP_*` | Custom client HTTP headers mapped to `HTTP_HEADER_NAME` | `HTTP_USER_AGENT` |
+
+
+❓❓❓ **How does my Script receive envp?**
 
 ❓❓❓ **How does my Webserver parse a HTTP Request?**
 
