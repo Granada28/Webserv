@@ -1,72 +1,154 @@
-# SCRIPTS
+# CGI - Common Gateway Interface
 
-**Client-side** and **Server-side** Scripts differ primarily in\
+## General Info about CGI
 
-  **1. Where the execution occurs**\
-  **2. What resources the code can access**
+### Definition
 
+CGI is an interface protocol (a standardset of rules (RFC 3875)) from 1993, that allows a web server to talk to external programs.\
+Back then, servers could only do basic web tasks: listen to network ports, read strings, and serve static HTML pages.\
+If you wanted a **dynamic website** (like a guestbook or a calculator), the Webserver didn't know how to do math or process data. CGI was invented to solve this.\
+\
+CGI is the grandfather of modern dynamic web content. By implementing it, you learn exactly why we moved to FastCGI and WSGI:\
+**Process creation is expensive!**
 
-**What a browser does with a script while parsing the HTML is completely separate from what your web server does with a script:**
-
->**Client Side Scripts**
-
-Client-side scripts
- - written directly inside an HTML file with `<script>` tags 
- - or imported from external .js files
-get are downloaded from the Server by the browser and are **executed locally** inside the Browser on your machine, when loading or interacting with the page.\
-When the browser encounters a `<script>` tag, it halts HTML parsing, downloads the .js file, executes it (**parser blocking**),\
-and only then continues parsing the remaining HTML.\
-To prevent scripts from freezing the page download and parsing, devveopers use two main attributes: \<script async\> and \<script defer\>.
-**Executing a JavaScript**  means loading it (like "compiling") into the Browsers Ram memory, so that it is ready to use, once the page has loaded.\ 
-When user interacts with the page, the JavaScript (most common) functions get triggered.\
-
-The Webserver sends the actual raw source code files over the network to the user's browser. That is why:
-**Anyone accessing the website has complete access to view, download, copy, and modify the Scripts source code using standard browser tools like DevTools (F12), "View Page Source", or network inspectors.**
-
-
-**Client Side Script Examples:**
-  - Checking password strength
-  - verifying email formatting
-  - Changing to Dark Theme
-  - DropDown Menu
-  - Liking A Post, Loading more Comments
-  - Saving user preferences locally on their device
-  - Handling drag-and-drop file uploads Interface
+The subjects requirements (fork,pipe,execve) force you to manually implement the CGI protocol from scratch. Your Webserver will mimic the web of the early 90s, where running external scripts required a full process lifecycle for each incoming request.
+Because classic CGI was incredibly slow and risky, companies tried to invent faster alternatives soon to keep the server from crashing. CGI is **not** how modern production web servers typically operate today.
 
 ---
+### Use
+- A Webserver can run their own Scripts(for Scripts see below) that often take Client data as input **before** sending data back to the Client.
+- **Without Server Side Scripts, your Webserver can only send files that already exist on the server.**\
+It could not react to user input, cannot query a database, and cannot compute dynamic data.
+- It is usually written in Node.js, Python.py, PHP.php, Ruby.rb, ...
 
-## Learning About Script Requests from Client to be run on a WebServer
+---
+### Function
+#### 💡 **What programs does CGI execute?**
+Because CGI uses **exec()**, it can technically execute any executable or script file that exists on the host system. As long as the file has execute permissions, CGI can run it. Based on ***how*** they run, there are tw types of programs: ***(Look up "Scripts vs Programs.md")***
+1. **Compiled Binaries** (Native Programs)\
+  -> Run directly on the machine and has access to the Servers memory.
+2. **Scripts** \
+  ->They run through an interpreter.
 
-❓❓❓ **GET Requests (Query Strings)**\
-The 42 webserv subject requires your server to handle GET requests and support CGI execution.\
-In an HTTP GET request, there is typically no body at all. Instead, the query string is part of the Request-URI (the URL itself).\
-Query strings are the standard way data is passed to CGI scripts during a GET request.
+#### 💡**What data type can a CGI Script generate?**\
+While HTML was the most common output in the 1990s, a CGI script can output absolutely any data type, as long as it specifies the correct header.\
+  -> Content-Type: application/json; image/png; text/plain; text/HTML; 
+  -> Location: login.html (Instead of content, a CGI script can output a Location header to tell the web server to instruct the browser to redirect to a different page.)
 
-A query string consists of `key-value` pairs appended to the end of a URL, separated from the path by a question mark (`?`). Multiple key-value pairs are separated by ampersands (`&`).
+#### 💡 **What does a CGI Script send back to the server?**
+The CGI protocol requires the external program to send
+  - its own Content-Type header
+  - followed by a blank line (\r\n\r\n)
+  - followed by the actual content (the HTTP response body)
+It therefore does not generate the entire raw HTTP response.\
 
-**Location:** Encoded directly into the URL target.\
-**CGI Passing Method:** Passed to the CGI script via the QUERY_STRING environment variable before calling execve().
+**Your server** must prepend the actual HTTP protocol status line (e.g., HTTP/1.1 200 OK) and append standard server headers (like Server: Webserv/1.0 and Date: Thu, 13 Aug 2026 ...).
 
+---
+### Examples
+
+#### **💡 Server Side Scripts Examples:**
+  - Authentication
+  - Process payments
+  - Database Queries & Search Filtering
+  - File Uploads & Image Processing
+  - Sending Automated Emails (like forgot password, webserver connects with email server)
+
+---
+### Programs and Scripts
+#### **💡 There was a time where developers wrote all of their dynamic web content in C - they did not use Scripts rightaway!**
+When CGI first came out:
+1. The developer wrote a C program that could take as inpput a query string from an HTTP request and.\
+2. The C program was compiled, and the binary file was put inside a specieal folder on the server (usually named /cgi-bin/).\
+3. When a user visited the page, the web server used fork() and execve() to run that raw C binary directly.\
+->Problem with C:  
+- Crash Problem: Handling user input safely in C is notoriously difficult. A single string could crash the program or even expose the entire server to hackers.
+- Compilation Nightmare: rewrite the C code, recompile it on the local machine, and re-upload the new binary to a running server (hot deployment) is nervewracking: "Text File Busy" Error, Shared Library Conflicts, Architecture Mismatches of developers machine to server machine
+-
+
+
+---
+### Calling execve()
+
+
+`int execve(const char *path, char *const argv[], char *const envp[]);`
+
+**`execve()` is a low-level OS function. It can ONLY execute binary programs.**
+
+**There are two scenarios in webserv:**
+
+> **1. Executing a Compiled Binary (.cgi)**
+
+When the file is a compiled executable (like C/C++), the Operating System runs it directly via `execve()`.
+
+**Implementation**
+```c
+// Target: Executable file
+const char *path = "/var/www/cgi-bin/hello.cgi";
+
+char *argv[] = {
+    (char *)"/var/www/cgi-bin/hello.cgi", // argv[0]: Path to the executable binary
+    NULL                                  // No extra arguments required
+};
+
+char *envp[] = {
+    (char *)"REQUEST_METHOD=GET",
+    (char *)"QUERY_STRING=name=alice",
+    NULL                                  // NULL-terminated environment
+};
+
+execve(path, argv, envp);
 ```
-HTTP 
-GET http://example.com/cgi-bin/script.py?name=alice&age=25
-    └──────────────────────────────────┘ └───────────────┘
-              URL Path                    Query String
-Host: example.com
-User-Agent: Mozilla/5.0
-...
-(empty line - no request body)
 
+> **2. Executing an Interpreted Script (.py)**
+
+Plain text files cannot be executed directly by the OS kernel. They require an interpreter binary (e.g., /usr/bin/python3) to read and parse the file.
+```c
+// Target: Interpreter binary
+const char *path = "/usr/bin/python3";
+
+char *argv[] = {
+    (char *)"/usr/bin/python3",           // argv[0]: Path to the interpreter
+    (char *)"/var/www/cgi-bin/hello.py",  // argv[1]: Path to the script file
+    NULL                                  // NULL-terminated array
+};
+
+char *envp[] = {
+    (char *)"REQUEST_METHOD=GET",
+    (char *)"QUERY_STRING=name=alice&age=25",
+    (char *)"SERVER_PROTOCOL=HTTP/1.1",
+    NULL                                  // NULL-terminated environment
+};
+
+execve(path, argv, envp);
 ```
 
-❓❓❓ **POST Requests (Request Body)**
+>**1**  The Script is an executable: (.cgi)\
 
-**Location:** Carried in the HTTP request body after the headers (\r\n\r\n).\
-**CGI Passing Method:** The server writes the request body into a pipe connected to the CGI script's standard input (stdin).
+// Executable: /var/www/cgi-bin/hello.cgi (Compiled C/C++ program)
 
-❓❓❓ **Executing a CGI Script**
+const char *path = "/var/www/cgi-bin/hello.cgi";
 
-> `int execve(const char *path, char *const argv[], char *const envp[]);`
+char *argv[] = {
+    (char *)"/var/www/cgi-bin/hello.cgi", // argv[0] is the executable path
+    NULL                                  // No extra arguments needed!
+};
+
+execve(path, argv, envp);
+```
+
+
+The .py file must be run via an intepretator, that takes the .py file as input.
+
+
+Language interpreters are software packages installed by users or system administrators.\
+Most **Linux** distributions come with Python 3 pre-installed (/usr/bin/python3).\
+Modern **macOS** systems do not ship with Python pre-installed by default\
+**Windows** never includes Python by default\
+If your script is a .py or .php file, the operating system cannot execute text files directly on its own. It needs an interpreter program (like /usr/bin/python3 or /usr/bin/php-cgi) to read and run the code inside the file.
+
+An interpreter is simply an installed, compiled program (like /usr/bin/python3 or /usr/bin/php-cgi) whose job is to read a plain text file containing code, translate it line by line on the fly, and execute those instructions.
+
 
 `const char* path` => absolute path to the script/executable to run\
 ```
@@ -124,6 +206,36 @@ Per RFC 3875 mandatory are:
 | `REMOTE_ADDR` | Client IP address | `127.0.0.1` |
 | `HTTP_*` | Custom client HTTP headers mapped to `HTTP_HEADER_NAME` | `HTTP_USER_AGENT` |
 
+
+
+### Script Requests
+
+#### **💡 GET Requests (Query Strings)**
+The 42 webserv subject requires your server to handle GET requests and support CGI execution.\
+In an HTTP GET request, there is typically no body at all. Instead, the query string is part of the Request-URI (the URL itself).\
+Query strings are the standard way data is passed to CGI scripts during a GET request.
+
+A query string consists of `key-value` pairs appended to the end of a URL, separated from the path by a question mark (`?`). Multiple key-value pairs are separated by ampersands (`&`).
+
+**Location:** Encoded directly into the URL target.\
+**CGI Passing Method:** Passed to the CGI script via the QUERY_STRING environment variable before calling execve().
+
+```
+HTTP 
+GET http://example.com/cgi-bin/script.py?name=alice&age=25
+    └──────────────────────────────────┘ └───────────────┘
+              URL Path                    Query String
+Host: example.com
+User-Agent: Mozilla/5.0
+...
+(empty line - no request body)
+
+```
+
+#### **💡 POST Requests (Request Body)**
+
+**Location:** Carried in the HTTP request body after the headers (\r\n\r\n).\
+**CGI Passing Method:** The server writes the request body into a pipe connected to the CGI script's standard input (stdin).
 
 ❓❓❓ **How does my Script receive envp?**
 
@@ -205,20 +317,8 @@ A Script processes User Input, interacts with databases, enforces security, and 
     - Raw data sent to a client-side script (like React or a mobile app) to render on the screen.
     - The client-side script running in your browser receives that JSON object, creates new HTML elements dynamically in memory, and injects them into the DOM
 
-**Server Side Scripts Examples:**
-  - Authentication
-  - Process payments
-  - Database Queries & Search Filtering
-  - File Uploads & Image Processing
-  - Sending Automated Emails (like forgot password, webserver connects with email server)
 
 
-**CGI - (Common Gateway Interface)**
-is an interface protocol (a set of rules, RFC 3875) that allows your C++ web server to 
-  - run an executable file (a script)
-  - generate a dynamic HTTP response that gets send to user
-CGI is just one way a web server can execute server-side code. Other modern alternatives to CGI include\
-FastCGI, WSGI (for Python), Rack (for Ruby), or embedded script modules (like Apache's mod_php).
 
 
 **When does a User activate a CGI Script?**
