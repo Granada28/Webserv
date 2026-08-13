@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/07/22 12:07:48 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/07/22 20:10:47 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/08/13 14:43:55 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -21,5 +21,18 @@
 # include <arpa/inet.h>
 # include <unistd.h>
 # include <fstream>
+# include <signal.h>
+
+// volatile __sig_atomic_t man_interrupt = false;
+
+# define TEST_ADDR "127.0.0.1"
+# define TEST_PORT 9001
+# define TEST_FILE "config/test_htmls/index_test.html"
+# define TEST_RESPONSE "HTTP/1.1 200 OK\r\n\r\n"
+
+// # include "../src/server.cpp"
+
+void signal_handler(int something);
+bool server_test();
 
 #endif
