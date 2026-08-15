@@ -17,7 +17,7 @@ Terminal
 
 
 ## Do Webservers run programs or scripts?
-Short answer: NO, for security and performance reasons.
+Short answer: NO programs, for security and performance reasons.
 
 ### **When you serve web content, you must assume that any hosted file could eventually be manipulated, uploaded, or edited by an attacker.**
 Webservers typically **DO NOT** compile files into machine code (assembly) or run executables (.cgi, .exe, .dll, .com, .elf, .bin) directly via exec().\
