@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/07/22 12:06:13 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/08/13 14:43:59 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/08/13 14:59:13 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -32,7 +32,7 @@ bool server_test()
 	server_address.sin_port = htons(TEST_PORT);
 	server_address.sin_addr.s_addr = inet_addr(TEST_ADDR);
 
-	while (man_interrupt == false)
+	if (man_interrupt == false)
 	{
 		//here I create the actual server socket
 		int server_fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -59,7 +59,7 @@ bool server_test()
 		//this creates the actual socket to the specific client
 		//I still need to make all of this loop
 		int client_fd = accept (server_fd, NULL, NULL);
-		char buf[2048] = {0};
+		char buf[4096] = {0};
 		recv(client_fd, buf, sizeof(buf), 0);
 		std::cout << "Idk what this is going to be\n" << buf << std::endl;
 		send(client_fd, TEST_RESPONSE, strlen(TEST_RESPONSE), 0);
@@ -78,8 +78,11 @@ bool server_test()
 
 int main (void)
 {
+	bool server_status = true;
 	signal(SIGINT, signal_handler);
-	if (server_test() == false)
-		return 1;
+	while (server_status == true && man_interrupt == false)
+	{
+		server_status = server_test();
+	}
 	return (0);
 }

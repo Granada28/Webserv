@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/07/22 12:07:48 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/08/13 14:43:55 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/08/13 16:44:13 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -17,6 +17,7 @@
 # include <cstring>
 # include <fcntl.h>
 # include <sys/socket.h>
+# include <sys/epoll.h>
 # include <netinet/in.h>
 # include <arpa/inet.h>
 # include <unistd.h>
