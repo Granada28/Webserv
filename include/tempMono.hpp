@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/07/22 12:07:48 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/08/13 16:44:13 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/08/18 13:47:00 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -24,7 +24,8 @@
 # include <fstream>
 # include <signal.h>
 
-// volatile __sig_atomic_t man_interrupt = false;
+
+extern volatile __sig_atomic_t man_interrupt;
 
 # define TEST_ADDR "127.0.0.1"
 # define TEST_PORT 9001
@@ -34,6 +35,6 @@
 // # include "../src/server.cpp"
 
 void signal_handler(int something);
-bool server_test();
+// bool server_test();
 
 #endif

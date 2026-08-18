@@ -6,19 +6,74 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:39:09 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/08/17 16:15:40 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/08/18 13:55:28 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
 
 #include "Server.hpp"
 
-Server::Server() : _server_fd(-1), _server_address()
+// bool	Server::connectClient()
+// {
+// 	//testing failed fd
+// 	// close (_server_fd);
+// 	int client_fd = -1;
+	
+// 	if (true)
+// 	{
+// 		client_fd = accept (this->_server_fd, NULL, NULL);
+// 		if (client_fd == -1)
+// 		{
+// 			std::cerr << "Server-connectClient: Could not accept connection" << std::endl;
+// 			goto Error;
+// 		}
+// 		char buf[4096] = {0};
+// 		if (recv(client_fd, buf, sizeof(buf), 0) == -1)
+// 		{
+// 			std::cerr << "Server-connectClient: Could not receive data from client" << std::endl;
+// 			goto Error;
+// 		}
+// 		std::cout << "Server-connectClient: Idk what this is going to be\n" << buf << std::endl;
+// 		if (send(client_fd, TEST_RESPONSE, strlen(TEST_RESPONSE), 0) == -1)
+// 		{
+// 			std::cerr << "Server-connectClient: Could not send";
+// 			goto Error;
+// 		}
+// 		std::ifstream test_stream;
+// 		test_stream.open(TEST_FILE, std::ifstream::in);
+// 		if (test_stream.good() != true)
+// 		{
+// 			std::cerr << "Server-connectClient: Could not open stream" << std::endl;
+// 			goto Error;
+// 		}
+// 		for (std::string buf; std::getline(test_stream, buf, '\n');)
+// 		{
+// 			if (send(client_fd, buf.c_str(), strlen(buf.c_str()), 0) == -1)
+// 			{
+// 				std::cerr << "Server-connectClient: Could not send";
+// 				test_stream.close();
+// 				goto Error;
+// 			}
+// 		}
+// 		test_stream.close();
+// 		close (client_fd);
+// 		return (true);
+// 	}
+// 	Error:
+// 	if (client_fd != -1)
+// 	{
+// 		close (client_fd);
+// 	}
+// 	return (false);
+// }
+
+
+Server::Server() : _server_fd(-1), _epoll_fd(-1), _server_address()
 {
 	
 }
 
-Server::Server(const sockaddr_in& config) : _server_fd(-1), _server_address(config)
+Server::Server(const sockaddr_in& config) : _server_fd(-1), _epoll_fd(-1), _server_address(config)
 {
 	//here I create the actual server socket
 	_server_fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -33,6 +88,10 @@ Server::~Server()
 	if (_server_fd != -1)
 	{
 		close(_server_fd);
+	}
+	if (_epoll_fd != -1)
+	{
+		close (_epoll_fd);
 	}
 }
 
@@ -53,43 +112,97 @@ bool	Server::createServer()
 		std::cerr << "Listen went wrong" << std::endl;
 		return (false);
 	}
+	fcntl(_server_fd, F_SETFL, O_NONBLOCK);
 	return (true);
 }
 
-bool	Server::connectClient()
+bool Server::epollSetup()
 {
-	//testing failed fd
-	// close (_server_fd);
-	if (true)
+	this->_epoll_fd = epoll_create1(0);
+	
+	epoll_event server_event;
+	server_event.events = EPOLLIN;
+	server_event.data.fd = _server_fd;
+	if (epoll_ctl(_epoll_fd, EPOLL_CTL_ADD, _server_fd, &server_event) == -1 || this->_epoll_fd == -1)
+		return (false);
+	return (true);
+}
+
+int Server::acceptClient()
+{
+	int client_fd = accept(this->_server_fd, NULL, NULL);
+	fcntl(client_fd, F_SETFL, O_NONBLOCK);
+	
+	epoll_event event;
+	event.events = EPOLLIN;
+	event.data.fd = client_fd;
+	epoll_ctl(_epoll_fd, EPOLL_CTL_ADD, client_fd, &event);
+	return client_fd;
+}
+
+void Server::handleClient(int fd)
+{
+	char buf[4096] = {0};
+	ssize_t rval = recv(fd, buf, sizeof(buf) - 1, 0);
+	std::cout << buf << std::endl;
+
+	if (rval <= 0)
 	{
-		int client_fd = accept (this->_server_fd, NULL, NULL);
-		if (client_fd == -1)
-		{
-			std::cerr << "Server-connectClient: Could not accept connection" << std::endl;
-			goto Error;
-		}
-		char buf[4096] = {0};
-		if (recv(client_fd, buf, sizeof(buf), 0) == -1)
-		{
-			std::cerr << "Server-connectClient: Could not receive data from client" << std::endl;
-			goto Error;
-		}
-		std::cout << "Server-connectClient: Idk what this is going to be\n" << buf << std::endl;
-		if (send(client_fd, TEST_RESPONSE, strlen(TEST_RESPONSE), 0) == -1)
-		{
-			std::cerr << "Server-connectClient: Could not send";
-			goto Error;
-		}
-		std::ifstream test_stream;
-		test_stream.open(TEST_FILE, std::ifstream::in);
-		for (std::string buf; std::getline(test_stream, buf, '\n');)
-		{
-			send(client_fd, buf.c_str(), strlen(buf.c_str()), 0);
-		}
-		close (client_fd);
-		return (std::cout << "returning true" << std::endl ,true);
+		epoll_ctl(_epoll_fd, EPOLL_CTL_DEL, fd, NULL);
+		close (fd);
+		return ;
 	}
-	Error:
-	close (_server_fd);
-	return (std::cout << "returning false" << std::endl ,false);
+	std::cout << buf << std::endl;
+	if (send(fd, TEST_RESPONSE, strlen(TEST_RESPONSE), 0) == -1)
+	{
+		// epoll_ctl(_epoll_fd, EPOLL_CTL_DEL, fd, NULL);
+		// close (fd);
+		return ;
+	}
+	std::ifstream test_stream;
+	test_stream.open(TEST_FILE, std::ifstream::in);
+	if (test_stream.good() != true)
+	{
+		std::cerr << "Server-handleClient: Could not open stream" << std::endl;
+			return ;
+	}
+	for (std::string buf; std::getline(test_stream, buf, '\n');)
+	{
+		if (send(fd, buf.c_str(), strlen(buf.c_str()), 0) == -1)
+		{
+			std::cerr << "Server-handleClient: Could not send";
+			epoll_ctl(_epoll_fd, EPOLL_CTL_DEL, fd, NULL);
+			test_stream.close();
+			close (fd);
+			return ;
+		}
+	}
+	epoll_ctl(_epoll_fd, EPOLL_CTL_DEL, fd, NULL);
+	test_stream.close();
+	close (fd);
+}
+
+bool Server::epollTest()
+{
+	epoll_event events[10];
+	// int i = 0;
+	if(man_interrupt == false)
+	{
+		int n = epoll_wait(_epoll_fd, events, 10, -1);
+		std::cout << n << std::endl;
+		for (int i = 0; i < n; i++)
+		{
+			int fd = events[i].data.fd;
+			if (fd == _server_fd)
+			{
+				fd = this->acceptClient();
+			}
+			else
+			{
+				std::cout << "Sent Test Respose" << std::endl;
+				this->handleClient(fd);
+			}
+		}
+	}
+	return true;
 }
