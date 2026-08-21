@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/07/22 12:07:48 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/08/18 13:47:00 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/08/18 14:56:31 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -27,9 +27,10 @@
 
 extern volatile __sig_atomic_t man_interrupt;
 
-# define TEST_ADDR "127.0.0.1"
 # define TEST_PORT 9001
+# define TEST_ADDR "127.0.0.1"
 # define TEST_FILE "config/test_htmls/index_test.html"
+# define MAX_CLIENT_AMOUNT 100
 # define TEST_RESPONSE "HTTP/1.1 200 OK\r\n\r\n"
 
 // # include "../src/server.cpp"

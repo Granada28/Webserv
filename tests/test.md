@@ -116,3 +116,8 @@ curl -v http://www.google.com/
 < Transfer-Encoding: chunked
 < 
 <!doctype html><html itemscope="" itemtype="http://schema.org/WebPage" bla bla bla endless lines
+
+
+To test the server capability to handle multiple clients at the exact same time use 
+
+curl --parallel --parallel-immediate --parallel-max 64 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001 http://localhost:9001
