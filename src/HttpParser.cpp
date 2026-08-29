@@ -2,12 +2,12 @@
 #include "HttpParser.hpp"
 
 // ────────────────────────────────────────────────────────────────────────
-//  URI-Hilfsfunktionen (file-local)
+//  URI-helper functions (file-local)
 // ────────────────────────────────────────────────────────────────────────
 
 /*
-** Hilfsfunktion: wandelt einen Hex-Charakter in seinen int-Wert um.
-** Wird für Percent-Decoding gebraucht (%2F → '/')
+** Helper function: converts a hex character to its int value.
+** Needed for percent-decoding (%2F → '/')
 */
 static int hex_val(char c) 
 {
@@ -21,7 +21,7 @@ static int hex_val(char c)
 }
 
 /*
-** Percent-Decoding: wandelt URL-kodierte Zeichen zurück.
+** Percent-decoding: converts URL-encoded characters back.
 **   "%20" → " ",  "%2F" → "/",  "+" → " "
 */
 static std::string percent_decode(const std::string &s) 
@@ -38,7 +38,7 @@ static std::string percent_decode(const std::string &s)
         continue;
       }
     } else if (s[i] == '+') {
-      result += ' '; // In Query-Strings bedeutet '+' ein Leerzeichen
+      result += ' '; // In query strings, '+' means a space
       continue;
     }
     result += s[i];
@@ -47,7 +47,7 @@ static std::string percent_decode(const std::string &s)
 }
 
 /*
-** Parst den Query-String in eine Key→Value-Map.
+** Parses the query string into a key→value map.
 **   "q=hello&page=2&flag" → { "q":"hello", "page":"2", "flag":"" }
 */
 static void parse_query_string(const std::string &raw, std::map<std::string, std::string> &out) 
@@ -59,7 +59,7 @@ static void parse_query_string(const std::string &raw, std::map<std::string, std
       continue;
     size_t eq = token.find('=');
     if (eq == std::string::npos) {
-      out[percent_decode(token)] = ""; // Flag ohne Wert
+      out[percent_decode(token)] = ""; // Flag without value
     } else {
       std::string key = percent_decode(token.substr(0, eq));
       std::string val = percent_decode(token.substr(eq + 1));
@@ -69,7 +69,7 @@ static void parse_query_string(const std::string &raw, std::map<std::string, std
 }
 
 /*
-** Zerlegt einen URI-String in Pfad und Query-String.
+** Splits a URI string into path and query string.
 **   "/search?q=hello" → path="/search", raw_query="q=hello"
 */
 static Uri parse_uri(const std::string &raw_uri) 
@@ -83,22 +83,22 @@ static Uri parse_uri(const std::string &raw_uri)
     uri.raw_query = raw_uri.substr(qmark + 1);
     parse_query_string(uri.raw_query, uri.query);
   }
-  // Fragment (#...) wird vom Browser nie gesendet → ignorieren
+  // Fragment (#...) is never sent by the browser → ignore
   return uri;
 }
 
 // ────────────────────────────────────────────────────────────────────────
-//  String-Hilfsfunktionen (file-local)
+//  String-helper functions (file-local)
 // ────────────────────────────────────────────────────────────────────────
 
-// Konvertiert einen String in Kleinbuchstaben (für case-insensitive Header-Keys)
+// Converts a string to lowercase (for case-insensitive header keys)
 static std::string to_lower(std::string s) 
 {
   std::transform(s.begin(), s.end(), s.begin(), ::tolower);
   return s;
 }
 
-// Entfernt führende und nachfolgende Whitespace-Zeichen
+// Removes leading and trailing whitespace characters
 static std::string trim(const std::string &s) 
 {
   size_t start = s.find_first_not_of(" \t\r\n");
@@ -110,17 +110,17 @@ static std::string trim(const std::string &s)
 
 // ════════════════════════════════════════════════════════════════════════
 //
-//   HttpParser — Implementierung
+//   HttpParser — Implementation
 //
 // ════════════════════════════════════════════════════════════════════════
 
 HttpParser::HttpParser() : state_(PS_REQUEST_LINE), error_(ERR_NONE), bytes_remaining_(0) {}
 
 
-HttpParser::HttpParser(const HttpParser &src) : state_(src.state_), error_(src.error_), bytes_remaining_(src.bytes_remaining_)
+HttpParser::HttpParser(const HttpParser &src) 
+  : state_(src.state_), error_(src.error_), raw_(src.raw_), 
+    req_(src.req_), bytes_remaining_(src.bytes_remaining_)
 {
-  this->raw_ = src.raw_;
-  this->req_ = src.req_;
 }
 
 HttpParser &HttpParser::operator=(const HttpParser &src)
@@ -135,7 +135,7 @@ HttpParser &HttpParser::operator=(const HttpParser &src)
   return *this;
 }
 
-HttpParser::~HttpParser(){};
+HttpParser::~HttpParser() {}
 
 bool HttpParser::is_complete() const 
 { 
@@ -165,12 +165,12 @@ const HttpRequest &HttpParser::request() const
     return req_; 
 }
 
-// ── Haupt-Verarbeitungsschleife ──────────────────────────────────────────
+// ── Main processing loop ──────────────────────────────────────────
 /*
-** Wird jedes Mal aufgerufen, wenn neue Bytes angekommen sind.
-** Die while(true)-Schleife läuft die State-Machine durch, bis
-** entweder der Request vollständig ist, ein Fehler auftritt,
-** oder noch mehr Daten nötig sind (break).
+** Called every time new bytes arrive.
+** The while(true) loop runs through the state machine until
+** either the request is complete, an error occurs,
+** or more data is needed (break).
 */
 void HttpParser::process() 
 {
@@ -201,40 +201,40 @@ void HttpParser::process()
 
 // ── State: REQUEST_LINE ──────────────────────────────────────────────────
 /*
-** Liest die erste Zeile: "METHOD URI HTTP/VERSION\r\n"
-** Validiert Methode und HTTP-Version.
-** Zerlegt den URI in Pfad + Query-String.
+** Reads the first line: "METHOD URI HTTP/VERSION\r\n"
+** Validates method and HTTP version.
+** Splits the URI into path + query string.
 */
 bool HttpParser::parse_request_line() 
 {
   size_t crlf = raw_.find("\r\n");
   if (crlf == std::string::npos) 
   {
-    // Noch nicht vollständig → mehr Daten abwarten
+    // Not yet complete → wait for more data
     if (raw_.size() > MAX_HEADER_SIZE)
-      return set_error(ERR_BAD_REQUEST); // Zeile zu lang
+      return set_error(ERR_BAD_REQUEST); // Line too long
     return false;
   }
 
   std::string line = raw_.substr(0, crlf);
-  raw_.erase(0, crlf + 2); // verarbeitete Bytes aus dem Puffer entfernen
+  raw_.erase(0, crlf + 2); // Remove processed bytes from buffer
 
   std::istringstream ss(line);
   std::string method, raw_uri, version;
   if (!(ss >> method >> raw_uri >> version))
-    return set_error(ERR_BAD_REQUEST); // zu wenig Felder
+    return set_error(ERR_BAD_REQUEST); // Too few fields
 
-  // Methoden-Validierung: nur bekannte Methoden akzeptieren
+  // Method validation: only accept known methods
   if (method != "GET" && method != "POST" && method != "DELETE" &&
       method != "PUT" && method != "HEAD" && method != "OPTIONS" &&
       method != "PATCH")
     return set_error(ERR_NOT_IMPLEMENTED);
 
-  // HTTP-Version prüfen: wir unterstützen nur HTTP/1.0 und HTTP/1.1
+  // HTTP version check: we only support HTTP/1.0 and HTTP/1.1
   if (version != "HTTP/1.1" && version != "HTTP/1.0")
     return set_error(ERR_NOT_IMPLEMENTED);
 
-  // URI darf nicht leer sein und muss mit '/' beginnen
+  // URI must not be empty and must start with '/'
   if (raw_uri.empty() || raw_uri[0] != '/')
     return set_error(ERR_BAD_REQUEST);
 
@@ -243,21 +243,21 @@ bool HttpParser::parse_request_line()
   req_.version = version;
 
   state_ = PS_HEADERS;
-  return true; // weiter zur nächsten State
+  return true; // Continue to next state
 }
 
 // ── State: HEADERS ───────────────────────────────────────────────────────
 /*
-** Liest Header-Zeilen, bis "\r\n\r\n" erreicht wird.
+** Reads header lines until "\r\n\r\n" is reached.
 **
-** Format einer Header-Zeile: "Key: Value\r\n"
-**   - Key wird auf Lowercase normalisiert (HTTP-Headers sind case-insensitive)
-**   - Value wird getrimmt
-**   - Folgezeilen mit führendem Leerzeichen/Tab werden an den Vorgänger
-**     angehängt (Header-Folding, RFC 7230 §3.2.6)
+** Format of a header line: "Key: Value\r\n"
+**   - Key is normalized to lowercase (HTTP headers are case-insensitive)
+**   - Value is trimmed
+**   - Following lines with leading space/tab are appended to the previous header
+**     (Header folding, RFC 7230 §3.2.6)
 **
-** Nach den Headern: Content-Length oder Transfer-Encoding auswerten
-** um zu wissen, was als nächstes kommt.
+** After the headers: evaluate Content-Length or Transfer-Encoding
+** to know what comes next.
 */
 bool HttpParser::parse_headers() 
 {
@@ -266,15 +266,15 @@ bool HttpParser::parse_headers()
     if (crlf == std::string::npos) {
       if (raw_.size() > MAX_HEADER_SIZE)
         return set_error(ERR_BAD_REQUEST);
-      return false; // mehr Daten abwarten
+      return false; // Wait for more data
     }
 
     std::string line = raw_.substr(0, crlf);
     raw_.erase(0, crlf + 2);
 
-    // Leerzeile "\r\n" = Ende der Header
+    // Empty line "\r\n" = end of headers
     if (line.empty()) {
-      // Body bestimmen: Transfer-Encoding hat Vorrang vor Content-Length
+      // Determine body: Transfer-Encoding takes precedence over Content-Length
       // (RFC 7230 §3.3.3)
       std::map<std::string, std::string>::iterator te =
           req_.headers.find("transfer-encoding");
@@ -285,24 +285,28 @@ bool HttpParser::parse_headers()
           te->second.find("chunked") != std::string::npos) {
         state_ = PS_BODY_CHUNKED;
       } else if (cl != req_.headers.end()) {
-        req_.content_length =
-            static_cast<size_t>(std::atoi(cl->second.c_str()));
+        // Parse Content-Length safely with strtol
+        char *endptr;
+        long len = std::strtol(cl->second.c_str(), &endptr, 10);
+        if (len < 0 || *endptr != '\0')
+          return set_error(ERR_BAD_REQUEST); // Invalid Content-Length
+        req_.content_length = static_cast<size_t>(len);
         if (req_.content_length > MAX_BODY_SIZE)
           return set_error(ERR_TOO_LARGE);
         if (req_.content_length == 0) {
-          state_ = PS_COMPLETE; // kein Body
+          state_ = PS_COMPLETE; // No body
         } else {
           bytes_remaining_ = req_.content_length;
           state_ = PS_BODY_CONTENT_LENGTH;
         }
       } else {
-        state_ = PS_COMPLETE; // kein Body erwartet
+        state_ = PS_COMPLETE; // No body expected
       }
-      return true; // nächster Schritt
+      return true; // Next step
     }
 
-    // Header-Folding: Zeile beginnt mit Leerzeichen/Tab
-    // → an den letzten Header anhängen ("obs-fold", RFC 7230)
+    // Header folding: line starts with space/tab
+    // → append to the last header ("obs-fold", RFC 7230)
     if ((line[0] == ' ' || line[0] == '\t') && !req_.headers.empty()) {
       std::map<std::string, std::string>::iterator last = req_.headers.end();
       --last;
@@ -310,15 +314,15 @@ bool HttpParser::parse_headers()
       continue;
     }
 
-    // Normaler Header: "Key: Value"
+    // Normal header: "Key: Value"
     size_t colon = line.find(':');
     if (colon == std::string::npos || colon == 0)
-      return set_error(ERR_BAD_REQUEST); // Doppelpunkt fehlt oder Key leer
+      return set_error(ERR_BAD_REQUEST); // Colon missing or key empty
 
     std::string key = to_lower(trim(line.substr(0, colon)));
     std::string value = trim(line.substr(colon + 1));
 
-    // Doppelte Header: Werte komma-getrennt zusammenfassen (RFC 7230 §3.2.2)
+    // Duplicate headers: combine values comma-separated (RFC 7230 §3.2.2)
     std::map<std::string, std::string>::iterator existing =
         req_.headers.find(key);
     if (existing != req_.headers.end())
@@ -330,65 +334,67 @@ bool HttpParser::parse_headers()
 
 // ── State: BODY_CONTENT_LENGTH ───────────────────────────────────────────
 /*
-** Liest genau content_length Bytes als Body.
-** Kann über mehrere recv()-Aufrufe verteilt ankommen.
+** Reads exactly content_length bytes as body.
+** Can arrive distributed over multiple recv() calls.
 */
 bool HttpParser::parse_body_content_length() 
 {
   if (raw_.size() >= bytes_remaining_) {
-    // Alle Body-Bytes sind angekommen
+    // All body bytes have arrived
     req_.body = raw_.substr(0, bytes_remaining_);
     raw_.erase(0, bytes_remaining_);
     bytes_remaining_ = 0;
     state_ = PS_COMPLETE;
     return true;
   }
-  // Noch nicht genug Daten → warten
+  // Not enough data yet → wait
   return false;
 }
 
 // ── State: BODY_CHUNKED ──────────────────────────────────────────────────
 /*
-** Chunked Transfer-Encoding (RFC 7230 §4.1):
+** Chunked transfer encoding (RFC 7230 §4.1):
 **
-** Ein Chunk besteht aus:
-**   <hex-Größe>\r\n
-**   <Daten>\r\n
+** A chunk consists of:
+**   <hex-size>\r\n
+**   <data>\r\n
 **
-** Der letzte Chunk hat Größe 0:
+** The last chunk has size 0:
 **   0\r\n
 **   \r\n
 **
-** Wir lesen Chunk-für-Chunk und bauen den Body zusammen.
+** We read chunk-by-chunk and build the body together.
 */
 bool HttpParser::parse_body_chunked() 
 {
   while (true) {
-    // Chunk-Größen-Zeile lesen
+    // Read chunk size line
     size_t crlf = raw_.find("\r\n");
     if (crlf == std::string::npos)
-      return false; // warten
+      return false; // Wait
 
     std::string size_line = raw_.substr(0, crlf);
 
-    // Chunk-Erweiterungen ignorieren (z.B. "a ; name=value")
+    // Ignore chunk extensions (e.g. "a ; name=value")
     size_t semi = size_line.find(';');
     if (semi != std::string::npos)
       size_line = size_line.substr(0, semi);
 
-    // Hex-Größe parsen
+    // Parse hex size
     size_t chunk_size = 0;
     std::istringstream hex_ss(trim(size_line));
     if (!(hex_ss >> std::hex >> chunk_size))
       return set_error(ERR_BAD_REQUEST);
 
-    if (req_.body.size() + chunk_size > MAX_BODY_SIZE)
+    // Check for integer overflow in body size calculation
+    if (chunk_size > MAX_BODY_SIZE || 
+        req_.body.size() > MAX_BODY_SIZE - chunk_size)
       return set_error(ERR_TOO_LARGE);
 
-    // Letzter Chunk (Größe 0) → Ende des Bodies
+    // Last chunk (size 0) → end of body
     if (chunk_size == 0) {
-      raw_.erase(0, crlf + 2); // "0\r\n" entfernen
-      // Trailer-Header überspringen bis "\r\n\r\n" oder "\r\n"
+      raw_.erase(0, crlf + 2); // Remove "0\r\n"
+      // Skip trailer headers until "\r\n\r\n" or "\r\n"
       size_t end = raw_.find("\r\n");
       if (end != std::string::npos)
         raw_.erase(0, end + 2);
@@ -396,18 +402,21 @@ bool HttpParser::parse_body_chunked()
       return true;
     }
 
-    // Prüfen ob der gesamte Chunk + "\r\n" schon im Puffer ist
+    // Check if the entire chunk + "\r\n" is already in the buffer
+    // Prevent overflow: check components separately
+    if (chunk_size > raw_.size() || 
+        crlf + 4 > raw_.size() ||
+        crlf + 4 + chunk_size > raw_.size())
+      return false; // Wait
     size_t total_needed = crlf + 2 + chunk_size + 2;
-    if (raw_.size() < total_needed)
-      return false; // warten
 
-    // Chunk-Daten an Body anhängen
+    // Append chunk data to body
     req_.body += raw_.substr(crlf + 2, chunk_size);
-    raw_.erase(0, total_needed); // Chunk komplett entfernen
+    raw_.erase(0, total_needed); // Remove chunk completely
   }
 }
 
-// ── Fehler setzen ────────────────────────────────────────────────────────
+// ── Set error ────────────────────────────────────────────────────────
 bool HttpParser::set_error(ParseError err)
 {
   error_ = err;

@@ -4,23 +4,11 @@
 #define HTTPPARSER_HPP
 
 #include <algorithm>
-#include <cerrno>
-#include <cstdio>
+#include <cctype>
 #include <cstdlib>
-#include <cstring>
-#include <iostream>
 #include <map>
 #include <sstream>
 #include <string>
-#include <vector>
-
-#include <arpa/inet.h>
-#include <fcntl.h>
-#include <netinet/in.h>
-#include <sys/epoll.h>
-#include <sys/socket.h>
-#include <sys/types.h>
-#include <unistd.h>
 
 #define MAX_EVENTS 64
 #define BACKLOG 10
