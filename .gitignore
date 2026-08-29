@@ -63,3 +63,5 @@ test.cpp
 http_examples.sh
 test
 webserv_test
+webserv
+*.pdf
