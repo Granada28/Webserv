@@ -20,12 +20,16 @@ MAKEFLAGS += --silent
 SRC = $(wildcard src/*.cpp) \
 # SRC =	src/main.cpp \
 
-OBJ = $(SRC:.cpp=.o)
+OBJ = $(SRC:src/%.cpp=obj/%.o)
 
 all: $(NAME)
 
 $(NAME): $(OBJ)
 	@$(CXX) $(CXXFLAGS) $(OBJ) -o $(NAME)
+
+obj/%.o: src/%.cpp
+	@mkdir -p obj
+	@$(CXX) $(CXXFLAGS) -c $< -o $@
 
 clean:
 	@$(RM) $(OBJ)
