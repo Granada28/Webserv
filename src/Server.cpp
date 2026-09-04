@@ -6,12 +6,13 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:39:09 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/08/19 17:01:20 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/09/04 09:45:59 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
 
 #include "Server.hpp"
+// #include "Client.hpp"
 
 //socket
 //bind
@@ -206,19 +207,29 @@ int Server::acceptClient()
 	int client_fd = accept(this->_server_fd, NULL, NULL);
 	if (client_fd == -1)
 		return (-1);
-	fcntl(client_fd, F_SETFL, O_NONBLOCK);
-	
+	if (fcntl(client_fd, F_SETFL, O_NONBLOCK) == -1)
+	{
+		close (client_fd);
+		client_fd = -1;
+		return (client_fd);
+	}
 	epoll_event event;
 	event.events = EPOLLIN;
 	event.data.fd = client_fd;
-	epoll_ctl(_epoll_fd, EPOLL_CTL_ADD, client_fd, &event);
+	if (epoll_ctl(_epoll_fd, EPOLL_CTL_ADD, client_fd, &event) == -1)
+	{
+		close (client_fd);
+		client_fd = -1;
+	}
 	return client_fd;
 }
 
 void Server::handleClient(int fd)
 {
+	// Client test_client;
 	char buf[4096] = {0};
 	ssize_t rval = recv(fd, buf, sizeof(buf) - 1, 0);
+	// ssize_t rval = recv(fd, test_client._buffer, sizeof(test_client._buffer) - 1, 0);
 	std::cout << buf << std::endl;
 
 	if (rval <= 0)

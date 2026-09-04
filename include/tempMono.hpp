@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/07/22 12:07:48 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/08/18 14:56:31 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/08/24 15:41:20 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -23,6 +23,7 @@
 # include <unistd.h>
 # include <fstream>
 # include <signal.h>
+# include <vector>
 
 
 extern volatile __sig_atomic_t man_interrupt;
