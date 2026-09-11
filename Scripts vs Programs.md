@@ -12,31 +12,70 @@ Every time a HTTP Request runs a sc
 Terminal
 >> bash script.sh   //Run a Script with help of interpreter
 ```
-\
+
 > Exkurs Interpreter: A Interpreter is a software program whose job is is to convert source code to binary code **line by line**. A Interpreter never generates an executable. Most **Linux** distributions come with Python 3 pre-installed (/usr/bin/python3).
 
 
-## Do Webservers run programs or scripts?
-Short answer: NO programs, for security and performance reasons.
+## 💡 Do WebServers run programs or scripts?
+Short answer: Scripts
 
-### **When you serve web content, you must assume that any hosted file could eventually be manipulated, uploaded, or edited by an attacker.**
-Webservers typically **DO NOT** compile files into machine code (assembly) or run executables (.cgi, .exe, .dll, .com, .elf, .bin) directly via exec().\
-Because allowing to use system compilers like gcc or clang could give direct access to the process's memory and even the OS kernel (syscall()) or the Host machine.\             
-If your web server compiles and executes a .c file hosted on its filesystem, it could have direct 
-A malicious .c file can use buffer overflows or memory corruption to corrupt surrounding memory, execute shellcode, or attempt privilege escalation attacks on the host OS.\
-This introduces critical vulnerabilities:
-- **Compiler Flag Injection:** trick the server into linking against malicious system libraries or executing unintended shell commands.
-- **Denial of Service (DoS) via Resource Exhaustion:** Compiling code is extremely CPU- and memory-intensive. An attacker sending 1,000 requests to test.c maxes out CPU.
-- **Arbitrary Native Code Execution:** If there is a File Upload Vulnerabilty, an attacker can upload, compile and run a program on your machine!
+**Developers switched to scripts not to make servers safer, but to make their own lives easier.**
+In the early web, almost everything was written in compiled languages like C. Doing that was slow, frustrating, and fragile. 
+Scripts solved four massive headaches:
+1. No compiling every time you change a line With C: 
+Program: Edit -> recompile -> link -> restart -> test
+Script: Edit file -> Refresh browser
+2. No more memory bugs that crash the whole server
+Script: An uncaught error throws an exceptiocleanly terminates a script with an error code without killing the process.
+3. Simple deployments
+Script: Gets interpreted from the Intepreter in the Server
+Binary: Might not run on the Server even though it compiled on your machine
+4. Security & Perfomrance Twist
+Switching to scripts fixed nasty memory-corruption bugs (direct pointer arithmetic and raw memory access), but it created a new problem: because scripts are just text files, they dont need execution rights to be read by an interpreter. The Interpreter itself can be a security leak and makes the execution also less performant than running a compiled binary.\
+Modern compiled languages (Go & Rust) offer the best of both worlds: they eliminate C's memory-safety hazards at compile time while retaining the speed, immutability, and isolation of standalone binaries.
+
+### 💡 Remote Code Execution (RCE)
+**When you serve web content, you must assume that any hosted file could be uploaded by an attacker.**
+
+**Security Issues of Scripts:**
+1. Scripts dont need -x rights, just -r. A script is just a text document. When an interpreter runs, it only needs read permission (+r) of the file to parse the text (python3 malicious.py)
+2. The Interpreter runs the Script. Most architectural mismatches between Attacker and Server Machine can be overcome automatically.
+
+💡 **Solution for RCE**
+Never allow CGI to run on files in the uploads folder. Only run execve() if the request is inside an authorized CGI route (like /cgi-bin).\
+If a request asks for a .py file in /uploads/, your server should either:
+1. Treat it as a standard static file (open it with open(), read the text, send it back in the HTTP response body), or
+2. Return a 403 Forbidden error.
+
+**Security Advantage of Scripts**
+**Why Extensive Attacks Often Fail When Limited Strictly to an Interpreter**
+If an attacker is trapped inside an interpreter, they can cause serious damage to application data (stealing databases, wiping web files). But without compiling options, elevating their privileges to completely conquer the host operating system becomes dramatically harder.n This is why Compilers should never exist on public Servers.
+
+
+
+### Compilers should never exist on public Servers
+Allowing compilers like GCC or Clang on a live production server turns an ordinary security breach into a potential total host takeover and exposes your infrastructure to severe stability risks.
+If an attacker can compile his code on the Server, it means zero Friction for the attack.
+Compilers like GCC or Clang automatically link a malicious source code against your server's exact libraries and headers. The attack now hits with 100% precision whereas if the attacker tried to run a malious binary compiled on his computer, it might still be incompatible with the Servers System and the attack would fail.
+
+
+
+
+
+
+
+
+
+
 \
-### **Why running a script is safer and faster**
-Running a script line-by-line starts working immediately, whereas compiling requires the computer to read, analyze, and build the entire program before it can execute a single line.
-Because the interpreter starts instantly and produces output line-by-line, the web server can stream that output straight to your browser using Transfer-Encoding: chunked
-Interpreters like Python read and execute text files immediately.
+\
+\
+\
+\
+\
+--------
 
-Production web servers and standard CGI workflows use interpreted scripts (like Python, PHP, or Bash) or pre-compiled binaries for several critical reasons:
-
-### **How Real Projects Mix Compiled and Interpreted Languages**
+### NOTES TO BE DELETED
 
 
 

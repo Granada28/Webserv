@@ -30,8 +30,8 @@ Because CGI uses **exec()**, it can technically execute any executable or script
 2. **Scripts** \
   ->They run through an interpreter.
 
-#### 💡**What data type can a CGI Script generate?**\
-While HTML was the most common output in the 1990s, a CGI script can output absolutely any data type, as long as it specifies the correct header.\
+#### 💡**What data type can a CGI Script generate?**
+While HTML was the most common output in the 1990s, a CGI script can output absolutely any data type, as long as it specifies the correct header.
   -> Content-Type: application/json; image/png; text/plain; text/HTML; 
   -> Location: login.html (Instead of content, a CGI script can output a Location header to tell the web server to instruct the browser to redirect to a different page.)
 
@@ -40,7 +40,7 @@ The CGI protocol requires the external program to send
   - its own Content-Type header
   - followed by a blank line (\r\n\r\n)
   - followed by the actual content (the HTTP response body)
-It therefore does not generate the entire raw HTTP response.\
+It therefore does not generate the entire raw HTTP response.
 
 **Your server** must prepend the actual HTTP protocol status line (e.g., HTTP/1.1 200 OK) and append standard server headers (like Server: Webserv/1.0 and Date: Thu, 13 Aug 2026 ...).
 
@@ -62,24 +62,46 @@ When CGI first came out:
 2. The C program was compiled, and the binary file was put inside a specieal folder on the server (usually named /cgi-bin/).\
 3. When a user visited the page, the web server used fork() and execve() to run that raw C binary directly.\
 ->Problem with C:  
-- Crash Problem: Handling user input safely in C is notoriously difficult. A single string could crash the program or even expose the entire server to hackers.
+- Crash Problem: Handling user input safely in C is notoriously difficult. A single string could crash the program or even expose the entire server to hackers. Crashing the program could crash the server!
 - Compilation Nightmare: rewrite the C code, recompile it on the local machine, and re-upload the new binary to a running server (hot deployment) is nervewracking: "Text File Busy" Error, Shared Library Conflicts, Architecture Mismatches of developers machine to server machine
--
+#### **💡 The Solution: Scripts - How Developers Solved the C Binary Problem**
+**Transition to Scripting Languages** (Perl, PHP, Python): Instead of compiling raw binaries for specific OS architectures, they deployed plain-text scripts. Interpreters handle string manipulation, dynamic memory, and garbage collection automatically—turning fatal segfaults into safe, catchable exceptions. Easy updating the logic: The moment you save the Scripts text file, on the very next HTTP request the interpreter automatically runs your updated logic.
 
 
----
-### Calling execve()
+
+## Executing a CGI Script
+
+> **`execve()`** is a low-level OS function. It can ONLY execute binary programs.
+
+>```int execve(const char *path, char *const argv[], char *const envp[]);```
+
+>**There are 2 Exec Scenarios on a WebServer:**\
+1 A Compiled Binary or A Script with Shebang\
+2 An Interpreted Script (.py)
 
 
-`int execve(const char *path, char *const argv[], char *const envp[]);`
+### **1. Executing an Executable (.cgi):**
 
-**`execve()` is a low-level OS function. It can ONLY execute binary programs.**
+**.cgi is a **Label** used by WebServers, not a format!**\
+The Underlying format can be:
+1. A plain-text **Script** whose very first line ***must be a valid*** **Shebang** (e.g., #!/usr/bin/env python3 or #!/bin/bash).
+2. A compiled **Binary** from languages like C, C++ with a **.cgi** extension.\
+(e.g. $gcc hello.c -o hello.cgi)
 
-**There are two scenarios in webserv:**
+**Every .cgi program interfaces with the WebServer through standard POSIX streams and environment variables (CGI Protocoll):**
+- **GET** requests: Incoming query parameters are passed in via the QUERY_STRING environment variable.
+- **POST** requests: The request body is fed directly into the CGI process's Standard Input
+- The program writes its entire **HTTP response** to Standard Output. The CGI program must output at least one valid **HTTP header**. It must print an **empty line** (\r\n\r\n or \n\n) immediately after the headers to mark where the response body begins.
+- It must have executable and read permissions.
+- CGI RUle: For every incoming HTTP request targeting a .cgi file, the web server creates a **new process** (fork + execve), which terminates as soon as the response is written.
+- Enviroment: A .cgi process does not inherit the users shell variables, but a **controlled environment** populated by the WebServers metadata
 
-> **1. Executing a Compiled Binary (.cgi)**
 
-When the file is a compiled executable (like C/C++), the Operating System runs it directly via `execve()`.
+
+**Compiled Binary with no .cgi ending (rare):**\
+When the file is a compiled executable (like C/C++), the Operating System runs it directly via `execve()`, the path is the path to the executable, no arguments required.\
+C Binaries usually dont have an exetension. If a file or extension is not explicitly configured in your .conf file, do not execute it. So you should define for your server, what extension a c executable should have, to identify it.
+
 
 **Implementation**
 ```c
@@ -100,9 +122,16 @@ char *envp[] = {
 execve(path, argv, envp);
 ```
 
-> **2. Executing an Interpreted Script (.py)**
+### **2. Executing an Interpreted Script (.py)**
 
-Plain text files cannot be executed directly by the OS kernel. They require an interpreter binary (e.g., /usr/bin/python3) to read and parse the file.
+>Plain text files cannot be executed directly by the OS kernel. They require an interpreter binary (e.g., /usr/bin/python3) to read and parse the file.
+Possible Naming conventions (linux):
+- .cgi
+- .py
+- .bin
+- .sh
+- ...
+
 ```c
 // Target: Interpreter binary
 const char *path = "/usr/bin/python3";
@@ -123,8 +152,12 @@ char *envp[] = {
 execve(path, argv, envp);
 ```
 
->**1**  The Script is an executable: (.cgi)\
+>**1**  The Script is an executable: 
 
+
+Make it an executable: 
+> chmod +x hello.cgi
+```
 // Executable: /var/www/cgi-bin/hello.cgi (Compiled C/C++ program)
 
 const char *path = "/var/www/cgi-bin/hello.cgi";
