@@ -22,9 +22,70 @@ It could not react to user input, cannot query a database, and cannot compute dy
 - It is usually written in Node.js, Python.py, PHP.php, Ruby.rb, ...
 
 ---
-### Function
+### RFC 3875
+
+A CGI script can be an interpreted script, a shell script, a compiled binary,  or any other executable object.\
+**RFC 3875** defines a CGI program abstractly as an executable entity:
+
+>"A CGI script is invoked by an HTTP server, usually to process a user request, and generates a response. The term 'script' is used for historical reasons; it does not imply that the script must be written in an interpreted language." (Section 1.2)
+
+**RFC 3875** defines CGI execution as a strict input/output contract, treating the script itself as a black box.\
+The RFC only specifies the high-level requirement:
+- The script must run in a separate, isolated execution context.
+- It must receive data via defined channels (environment variables, standard input stdin, and command-line arguments argv)
+- The server must capture output from the Scripts standard output.\
+
+The specific implementation is up to the Host and their OS.
+
+---
+### **RFC 3875** in detail and in UNIX context:
+
+**0 Process creation**
+>For every incoming request, the server must spawn and run the target script as a separate, isolated process.\
+How that is done, is up to the user. 42 Webserv Subject requires fork, dup and exec.
+
+**1 Environment Variables** 
+>(Meta-Variables): The server must populate a standardized set of environment variables and pass this to cripts process (e.g., REQUEST_METHOD, QUERY_STRING, CONTENT_LENGTH, SCRIPT_NAME, SERVER_PROTOCOL). This is for security reasons but also for portability. No matter which host runs the cgi script, it will always have its env data ready as expected.
+
+**2 Command-Line Arguments argv[]**
+>For indexed queries, the server must parse the query string and supply the arguments directly to the execve() command-line argument vector argv[]. In all other cases, command-line arguments are either omitted but they can also be implementation-defined.
+>>Passing untrusted remote input directly into argv[] creates severe argument injection and flag confusion attacks. While execve() protects Against Shell Injection, it cannot stop the program itself from interpreting leading hyphens (- or --) as its own configuration flags or execution options.\
+>>**It is notoriously unsafe, and it is widely considered one of the worst design decisions in the history of web standards. The most famous real-world fallout from this exact RFC is the The PHP-CGI Vulnerability (CVE-2012-1823). The authors of RFC 3875 knew there was a risk, but their safeguard was not mandatory**\
+>>Section 4.4 states:\
+"The server SHOULD NOT provide a command-line with an argument that starts with a '-' character, or contains characters that have special meaning to the command interpreter..."\
+>>**Modern Reality:**\
+Today, practically all production web servers either completely disable argv command-line argument population, explicitly strip any parameter starting with -, or use modern application interfaces (like FastCGI, WSGI, or reverse proxies) that abandon CGI's command-line argument passing altogether.\
+>>**Example:**\
+Suppose your C++ code searches a server log file via grep for a term supplied by the user:
+Intended input for argv[1]: "error_404"  but Attacker requests: "-f/etc/shadow" causing grep to treat the search term as the -f flag to read patterns from the file /etc/shadow and leaking its contents in error messages or search output.
+
+**3 Standard Input (stdin)**
+>If the request includes a message body (such as in a POST or PUT), the server must pipe that data directly to the script’s stdin channel up to CONTENT_LENGTH bytes.
+
+**4 Standard Output (stdout)**
+>  The server must capture the script’s standard output. The script is responsible for printing the response header, followed by a blank line (\r\n\r\n) and an optional body. The RFC specifies three distinct output types based on what headers the script produces:
+>>**Document Response (Most Common):**\
+Returns a rendered page or asset directly to the client. Requires at least a Content-Type: header.
+
+>>**Local / Client Redirect**\
+**Local Redirect**: Not for 42. It meand re-dispatching a request internally without browser involvement.\
+**Client Redirect:** Yes, but keep it basic. If the CGI script outputs a Location header, your server should just return an HTTP/1.1 302 Found Status along with that Location: header back to the browser. Many evaluation tests check if your server preserves headers emitted by the script.
+
+>>**Non-Parsed Headers (NPH):**\
+ Not relevant for our 42 Project. If the script binary name begins with nph- (e.g., nph-stream.cgi) the server must completely bypass its own HTTP header processing.
+
+**5 Error Handeling**
+>**Process Exit Status:**\
+The RFC requires the server to monitor the process termination status. If the script crashes, segfaults, or exits with a non-zero code before outputting valid headers, the server must discard the broken output and return an HTTP 500 Internal Server Error.\
+>**Standard Error (stderr):**\
+Never send stderr ouput to the Webclient! The server must provide an open stderr descriptor. The RFC directs the server to pipe stderr directly into server error logs for debugging.
+
+----
+### Practical Questions on CGI
+
 #### 💡 **What programs does CGI execute?**
-Because CGI uses **exec()**, it can technically execute any executable or script file that exists on the host system. As long as the file has execute permissions, CGI can run it. Based on ***how*** they run, there are tw types of programs: ***(Look up "Scripts vs Programs.md")***
+Because CGI uses **exec()**, it can technically execute any executable or script file that exists on the host system.\
+Based on ***how*** they run, there are tw types of programs: ***(Look up "Scripts vs Programs.md")***
 1. **Compiled Binaries** (Native Programs)\
   -> Run directly on the machine and has access to the Servers memory.
 2. **Scripts** \
@@ -44,40 +105,35 @@ It therefore does not generate the entire raw HTTP response.
 
 **Your server** must prepend the actual HTTP protocol status line (e.g., HTTP/1.1 200 OK) and append standard server headers (like Server: Webserv/1.0 and Date: Thu, 13 Aug 2026 ...).
 
----
-### Examples
+#### 💡**What are the requiered env variables I need to pass to my child process/The Script?**
 
-#### **💡 Server Side Scripts Examples:**
-  - Authentication
-  - Process payments
-  - Database Queries & Search Filtering
-  - File Uploads & Image Processing
-  - Sending Automated Emails (like forgot password, webserver connects with email server)
+Per RFC 3875 mandatory are:
 
----
-### Programs and Scripts
-#### **💡 There was a time where developers wrote all of their dynamic web content in C - they did not use Scripts rightaway!**
-When CGI first came out:
-1. The developer wrote a C program that could take as inpput a query string from an HTTP request and.\
-2. The C program was compiled, and the binary file was put inside a specieal folder on the server (usually named /cgi-bin/).\
-3. When a user visited the page, the web server used fork() and execve() to run that raw C binary directly.\
-->Problem with C:  
-- Crash Problem: Handling user input safely in C is notoriously difficult. A single string could crash the program or even expose the entire server to hackers. Crashing the program could crash the server!
-- Compilation Nightmare: rewrite the C code, recompile it on the local machine, and re-upload the new binary to a running server (hot deployment) is nervewracking: "Text File Busy" Error, Shared Library Conflicts, Architecture Mismatches of developers machine to server machine
-#### **💡 The Solution: Scripts - How Developers Solved the C Binary Problem**
-**Transition to Scripting Languages** (Perl, PHP, Python): Instead of compiling raw binaries for specific OS architectures, they deployed plain-text scripts. Interpreters handle string manipulation, dynamic memory, and garbage collection automatically—turning fatal segfaults into safe, catchable exceptions. Easy updating the logic: The moment you save the Scripts text file, on the very next HTTP request the interpreter automatically runs your updated logic.
+| Variable | Source / Description | Example Value |
+| :--- | :--- | :--- |
+| `GATEWAY_INTERFACE` | CGI specification version | `CGI/1.1` |
+| `SERVER_PROTOCOL` | Protocol version of request | `HTTP/1.1` |
+| `SERVER_SOFTWARE` | Server name and version | `webserv/1.0` |
+| `REQUEST_METHOD` | HTTP verb | `GET, POST, DELETE` |
+| `SCRIPT_FILENAME` | Absolute path to target script on disk | `/var/www/html/script.php` |
+| `SCRIPT_NAME` | URI path to target script | `/script.php` |
+| `PATH_INFO` | Extra path trailing the script name | `/extra/path` |
+| `QUERY_STRING` | Everything after `?` in the URL | `user=42&action=edit` |
+| `CONTENT_TYPE` | Content-Type header (for POST/PUT body) | `application/x-www-form-urlencoded` |
+| `CONTENT_LENGTH` | Decoded payload size in bytes | `1024` |
+| `REDIRECT_STATUS` | Required by php-cgi to prevent direct invocation | `200` |
+| `REMOTE_ADDR` | Client IP address | `127.0.0.1` |
+| `HTTP_*` | Custom client HTTP headers mapped to `HTTP_HEADER_NAME` | `HTTP_USER_AGENT` |
 
 
 
 ## Executing a CGI Script
 
-> **`execve()`** is a low-level OS function. It can ONLY execute binary programs.
-
->```int execve(const char *path, char *const argv[], char *const envp[]);```
-
->**There are 2 Exec Scenarios on a WebServer:**\
-1 A Compiled Binary or A Script with Shebang\
-2 An Interpreted Script (.py)
+>**`int execve(const char *path, char *const argv[], char *const envp[]);`**\
+> **execve()** is a low-level OS function. **It can ONLY execute binary programs.**\
+**There are 2 CGI Execution Scenarios on a WebServer.**\
+1: Execute directly (Compiled Binary or A Script with Shebang)\
+2: Execute through an Interpreter (Interpreted Script (.py))
 
 
 ### **1. Executing an Executable (.cgi):**
@@ -95,7 +151,6 @@ The Underlying format can be:
 - It must have executable and read permissions.
 - CGI RUle: For every incoming HTTP request targeting a .cgi file, the web server creates a **new process** (fork + execve), which terminates as soon as the response is written.
 - Enviroment: A .cgi process does not inherit the users shell variables, but a **controlled environment** populated by the WebServers metadata
-
 
 
 **Compiled Binary with no .cgi ending (rare):**\
@@ -219,29 +274,10 @@ char *envp[] = {
 
 
 
-❓❓❓**What are the requiered env variables I need to pass to my child process?/The Script?**
-
-Per RFC 3875 mandatory are:
-
-| Variable | Source / Description | Example Value |
-| :--- | :--- | :--- |
-| `GATEWAY_INTERFACE` | CGI specification version | `CGI/1.1` |
-| `SERVER_PROTOCOL` | Protocol version of request | `HTTP/1.1` |
-| `SERVER_SOFTWARE` | Server name and version | `webserv/1.0` |
-| `REQUEST_METHOD` | HTTP verb | `GET, POST, DELETE` |
-| `SCRIPT_FILENAME` | Absolute path to target script on disk | `/var/www/html/script.php` |
-| `SCRIPT_NAME` | URI path to target script | `/script.php` |
-| `PATH_INFO` | Extra path trailing the script name | `/extra/path` |
-| `QUERY_STRING` | Everything after `?` in the URL | `user=42&action=edit` |
-| `CONTENT_TYPE` | Content-Type header (for POST/PUT body) | `application/x-www-form-urlencoded` |
-| `CONTENT_LENGTH` | Decoded payload size in bytes | `1024` |
-| `REDIRECT_STATUS` | Required by php-cgi to prevent direct invocation | `200` |
-| `REMOTE_ADDR` | Client IP address | `127.0.0.1` |
-| `HTTP_*` | Custom client HTTP headers mapped to `HTTP_HEADER_NAME` | `HTTP_USER_AGENT` |
 
 
 
-### Script Requests
+### HTTP CGI Requests
 
 #### **💡 GET Requests (Query Strings)**
 The 42 webserv subject requires your server to handle GET requests and support CGI execution.\
@@ -428,3 +464,30 @@ Cookie: session_id=abc123xyz890
 
 reason=too_expensive&confirm=yes // Request Body (form data)
 ```
+
+
+
+
+
+---
+### Examples
+
+#### **💡 Server Side Scripts Examples:**
+  - Authentication
+  - Process payments
+  - Database Queries & Search Filtering
+  - File Uploads & Image Processing
+  - Sending Automated Emails (like forgot password, webserver connects with email server)
+
+---
+### Programs and Scripts
+#### **💡 There was a time where developers wrote all of their dynamic web content in C - they did not use Scripts rightaway!**
+When CGI first came out:
+1. The developer wrote a C program that could take as inpput a query string from an HTTP request and.\
+2. The C program was compiled, and the binary file was put inside a specieal folder on the server (usually named /cgi-bin/).\
+3. When a user visited the page, the web server used fork() and execve() to run that raw C binary directly.\
+->Problem with C:  
+- Crash Problem: Handling user input safely in C is notoriously difficult. A single string could crash the program or even expose the entire server to hackers. Crashing the program could crash the server!
+- Compilation Nightmare: rewrite the C code, recompile it on the local machine, and re-upload the new binary to a running server (hot deployment) is nervewracking: "Text File Busy" Error, Shared Library Conflicts, Architecture Mismatches of developers machine to server machine
+#### **💡 The Solution: Scripts - How Developers Solved the C Binary Problem**
+**Transition to Scripting Languages** (Perl, PHP, Python): Instead of compiling raw binaries for specific OS architectures, they deployed plain-text scripts. Interpreters handle string manipulation, dynamic memory, and garbage collection automatically—turning fatal segfaults into safe, catchable exceptions. Easy updating the logic: The moment you save the Scripts text file, on the very next HTTP request the interpreter automatically runs your updated logic.
