@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/07/22 12:06:13 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/08/19 13:19:12 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/09/14 15:07:43 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -42,18 +42,18 @@ int main (void)
 			return (1);
 		}
 		std::cout << "Server successfully setup, starting now" << std::endl;
-		while (server_status == true && man_interrupt == false)
-		{
-			server_status = server.epollTest();
-		}
-		if (server_status == false)
-			return (1);
 	}
 	catch(const std::exception& e)
 	{
 		std::cerr << e.what() << '\n';
 		return (1);
 	}
+	while (server_status == true && man_interrupt == false)
+	{
+		server_status = server.epollLoop();
+	}
+	if (server_status == false)
+		return (1);
 	std::cout << "Server successfully shutting down" << std::endl;
 	return (0);
 }

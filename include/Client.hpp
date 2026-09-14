@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/23 11:47:39 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/08/24 18:53:24 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/09/14 14:02:16 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -14,18 +14,46 @@
 # define CLIENT_HPP
 
 #include "tempMono.hpp"
+#include "HttpParser.hpp"
 
 # define CLIENT_BUFFER_SIZE 4096
 
-class Client
+enum ClientState
 {
-	public:
-		void*	get_buffer(){return(_buffer->data());};
-	private:
-		int					_client_fd;
-		std::vector<char>	_buffer[CLIENT_BUFFER_SIZE];
-		// char				_buffer[CLIENT_BUFFER_SIZE];
-		std::ifstream		_client_stream;
+	WAITING_FOR_REQUEST,
+	// REQUEST_RECEIVED,
+	// PROCESSING_REQUEST,
+	SENDING_RESPONSE,
+	// RESPONSE_SENT,
+	CONNECTION_CLOSED
 };
+
+struct Client
+{
+	HttpParser			parser;
+	int					_client_fd;
+	bool				keep_alive;
+	// std::ifstream		_client_stream;
+	
+	char				_buffer[CLIENT_BUFFER_SIZE];
+	std::string			_input_buffer;
+	std::string			_output_buffer;
+	
+	ClientState			_state;
+	timespec			_last_activity;
+};
+
+// class Client
+// {
+// 	public:
+// 		// void*	get_buffer(){return(_buffer->data());};
+// 		void*	get_buffer(){return(&_buffer);};
+// 		HttpParser			parser;
+// 		int					_client_fd;
+// 		char				_buffer[CLIENT_BUFFER_SIZE];
+// 		std::ifstream		_client_stream;
+// 	private:
+// 		// std::vector<char>	_buffer[CLIENT_BUFFER_SIZE];
+// };
 
 #endif

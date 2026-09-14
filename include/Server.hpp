@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:01:16 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/04 10:19:05 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/09/14 16:22:14 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -14,7 +14,7 @@
 # define SERVER_HPP
 
 #include "tempMono.hpp"
-// #include "Client.hpp"
+#include "Client.hpp"
 
 class Server
 {
@@ -25,15 +25,21 @@ class Server
 		//make copy (=) and copy assignment constructor(Server(Server))
 		bool	createServer();
 		bool	connectClient();
-		bool	epollTest();
+		bool	epollLoop();
 		bool	epollSetup();
 		int		acceptClient();
-		void	handleClient(int fd);
+		void	handleClient(Client& cli);
+		bool	respond(Client& cli, int fd);
+
+		void new_client(int fd);//, Client& client
+		void remove_client(int fd);
 	private:
 		int _server_fd;
 		int _epoll_fd;
 		sockaddr_in	_server_address;
-		// Client clients[MAX_CLIENT_AMOUNT];
+		std::map<int, Client> _client_map;
+		// Client _clients[MAX_CLIENT_AMOUNT];
+		epoll_event _events[MAX_CLIENT_AMOUNT];
 };
 
 #endif

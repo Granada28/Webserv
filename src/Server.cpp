@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:39:09 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/04 09:45:59 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/09/14 16:41:10 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -14,133 +14,48 @@
 #include "Server.hpp"
 // #include "Client.hpp"
 
-//socket
-//bind
-//listen
-//epoll create
-//epoll wait
-// if (man_interrupt == false)
-// {
-// 	//here I create the actual server socket
-// 	int server_fd = socket(AF_INET, SOCK_STREAM, 0);
-// 	if (server_fd == -1)
-// 	{
-// 		std::cerr << "Socket went wrong" << std::endl;
-// 		return (false);
-// 	}
-// 	//reusability of the socket, so you can just restart it fast without waiting and then binding to server
-// 	int opt = 1;
-// 	setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
-// 	if (bind(server_fd, (struct sockaddr*)&server_address, sizeof(server_address)) == -1)
-// 	{
-// 		std::cerr << "Bind went wrong" << std::endl;
-// 		return (false);
-// 	}
-// 	//listening in the server socket
-// 	//from here on out the server is waiting for a connection to come in,
-// 	if (listen (server_fd, 5) != 0)
-// 	{
-// 		std::cerr << "Listen went wrong" << std::endl;
-// 		return (false);
-// 	}
-// 	//this creates the actual socket to the specific client
-// 	//I still need to make all of this loop
-// 	int client_fd = accept (server_fd, NULL, NULL);
-// 	char buf[4096] = {0};
-// 	recv(client_fd, buf, sizeof(buf), 0);
-// 	std::cout << "Idk what this is going to be\n" << buf << std::endl;
-// 	send(client_fd, TEST_RESPONSE, strlen(TEST_RESPONSE), 0);
-	
-// 	std::ifstream test_stream;
-// 	test_stream.open(TEST_FILE, std::ifstream::in);
-// 	for (std::string buf; std::getline(test_stream, buf, '\n');)
-// 	{
-// 		send(client_fd, buf.c_str(), strlen(buf.c_str()), 0);
-// 	}
-// 	close (server_fd);
-// 	close (client_fd);
-// }
+/**
+ * @brief Util function that returns "timespec" struct with safe to use time unlike gettimeofday()
+*/
+static timespec timestamp()
+{
+	timespec	ts;
 
-// bool server_test(Server& server)
-// {
-// 	//this is basically just the truct for server "configuration"
-// 	// sockaddr_in	server_address;
-// 	// server_address.sin_family = AF_INET;
-// 	// server_address.sin_port = htons(TEST_PORT);
-// 	// server_address.sin_addr.s_addr = inet_addr(TEST_ADDR);
-	
-// 	// Server server(server_address);
+	if (clock_gettime(CLOCK_MONOTONIC, &ts) == -1)
+		throw std::runtime_error("Clock gettime error in timestamp()");
+	else
+		return (ts);
+}
 
-// 	if (man_interrupt == false)
-// 	{
-// 		if (server.createServer() != true)
-// 		{
-// 			return (false);
-// 		}
-// 		server.epollTest();
-// 		// if (server.connectClient() != true)
-// 		// {
-// 		// 	return (false);
-// 		// }
-// 	}
-// 	return (true);
-// }
+/**
+ * @brief in Progress, plan is for it to be an easy insertion function for a new client
+ */
+// , Client& client
+void Server::new_client(int fd)
+{
+	Client new_cli;
 
+	new_cli._client_fd = fd;
+	if (fd != -1)
+	{
+		// _client_map[fd] = client;
+		_client_map.insert(std::make_pair(fd, new_cli));
+	}
+}
 
-// bool	Server::connectClient()
-// {
-// 	//testing failed fd
-// 	// close (_server_fd);
-// 	int client_fd = -1;
-	
-// 	if (true)
-// 	{
-// 		client_fd = accept (this->_server_fd, NULL, NULL);
-// 		if (client_fd == -1)
-// 		{
-// 			std::cerr << "Server-connectClient: Could not accept connection" << std::endl;
-// 			goto Error;
-// 		}
-// 		char buf[4096] = {0};
-// 		if (recv(client_fd, buf, sizeof(buf), 0) == -1)
-// 		{
-// 			std::cerr << "Server-connectClient: Could not receive data from client" << std::endl;
-// 			goto Error;
-// 		}
-// 		std::cout << "Server-connectClient: Idk what this is going to be\n" << buf << std::endl;
-// 		if (send(client_fd, TEST_RESPONSE, strlen(TEST_RESPONSE), 0) == -1)
-// 		{
-// 			std::cerr << "Server-connectClient: Could not send";
-// 			goto Error;
-// 		}
-// 		std::ifstream test_stream;
-// 		test_stream.open(TEST_FILE, std::ifstream::in);
-// 		if (test_stream.good() != true)
-// 		{
-// 			std::cerr << "Server-connectClient: Could not open stream" << std::endl;
-// 			goto Error;
-// 		}
-// 		for (std::string buf; std::getline(test_stream, buf, '\n');)
-// 		{
-// 			if (send(client_fd, buf.c_str(), strlen(buf.c_str()), 0) == -1)
-// 			{
-// 				std::cerr << "Server-connectClient: Could not send";
-// 				test_stream.close();
-// 				goto Error;
-// 			}
-// 		}
-// 		test_stream.close();
-// 		close (client_fd);
-// 		return (true);
-// 	}
-// 	Error:
-// 	if (client_fd != -1)
-// 	{
-// 		close (client_fd);
-// 	}
-// 	return (false);
-// }
-
+/**
+ * @brief in Progress, plan is for it to be an easy deletion function for a client
+ */
+void Server::remove_client(int fd)
+{
+	if (fd != -1)
+	{
+		epoll_ctl(_epoll_fd, EPOLL_CTL_DEL, fd, NULL);
+		close (_client_map[fd]._client_fd);
+		_client_map.erase(fd);
+		fd = -1;
+	}
+}
 
 Server::Server() : _server_fd(-1), _epoll_fd(-1), _server_address()
 {
@@ -204,6 +119,7 @@ bool Server::epollSetup()
 
 int Server::acceptClient()
 {
+	Client new_Cli;
 	int client_fd = accept(this->_server_fd, NULL, NULL);
 	if (client_fd == -1)
 		return (-1);
@@ -221,74 +137,119 @@ int Server::acceptClient()
 		close (client_fd);
 		client_fd = -1;
 	}
+	new_client(client_fd);
 	return client_fd;
 }
 
-void Server::handleClient(int fd)
+bool Server::respond(Client& cli, int fd)
 {
-	// Client test_client;
-	char buf[4096] = {0};
-	ssize_t rval = recv(fd, buf, sizeof(buf) - 1, 0);
-	// ssize_t rval = recv(fd, test_client._buffer, sizeof(test_client._buffer) - 1, 0);
-	std::cout << buf << std::endl;
-
-	if (rval <= 0)
-	{
-		epoll_ctl(_epoll_fd, EPOLL_CTL_DEL, fd, NULL);
-		close (fd);
-		return ;
-	}
-	std::cout << buf << std::endl;
 	if (send(fd, TEST_RESPONSE, strlen(TEST_RESPONSE), 0) == -1)
 	{
-		// epoll_ctl(_epoll_fd, EPOLL_CTL_DEL, fd, NULL);
-		// close (fd);
-		return ;
+		// remove_client(fd);
+		return false;
 	}
 	std::ifstream test_stream;
 	test_stream.open(TEST_FILE, std::ifstream::in);
 	if (test_stream.good() != true)
 	{
 		std::cerr << "Server-handleClient: Could not open stream" << std::endl;
-			return ;
+			return false;
 	}
 	for (std::string buf; std::getline(test_stream, buf, '\n');)
 	{
 		if (send(fd, buf.c_str(), strlen(buf.c_str()), 0) == -1)
 		{
 			std::cerr << "Server-handleClient: Could not send";
-			epoll_ctl(_epoll_fd, EPOLL_CTL_DEL, fd, NULL);
 			test_stream.close();
-			close (fd);
-			return ;
+			remove_client(fd);
+			return false;
 		}
 	}
-	epoll_ctl(_epoll_fd, EPOLL_CTL_DEL, fd, NULL);
 	test_stream.close();
-	close (fd);
+	if (cli.keep_alive != true)
+	{
+		remove_client(fd);
+		fd = -1;
+	}
+	else
+	{
+		cli._last_activity = timestamp();
+	}
+	return (true);
 }
 
-bool Server::epollTest()
+void Server::handleClient(Client& cli)
 {
-	epoll_event events[MAX_CLIENT_AMOUNT];
-	// int i = 0;
+	// Client test_client;
+	int fd = cli._client_fd;
+
+	char buf[4096] = {0};
+	ssize_t rval = recv(fd, buf, sizeof(buf) - 1, 0);
+	// ssize_t rval = recv(fd, test_client._buffer, sizeof(test_client._buffer) - 1, 0);
+	// std::cout << buf << std::endl;
+	if (rval <= 0)
+	{
+		remove_client(fd);
+		return ;
+	}
+	cli.parser.feed(buf, static_cast<size_t>(rval));
+	if (cli.parser.is_complete() == true)
+	{
+		std::cout << "parsing request complete" << std::endl;
+		HttpRequest request = cli.parser.request();
+		std::cout << "request body" << request.body << std::endl;
+		// std::cout << request.content_length << " reqeust method " << request.method << request.version << std::endl;
+		std::cout << "Request Method is: " << request.method << " Yeah thats it" << std::endl;
+		if (this->respond(cli, fd) == false)
+		{
+			std::cout << "Something went wrong" << std::endl;
+		}
+	}
+	else if (cli.parser.has_error())
+	{
+		std::cout << "parsing error" << std::endl;
+	}
+	else{
+		std::cout << "parsing request not done" << std::endl;
+	}
+	std::cout << buf << std::endl;
+}
+
+bool Server::epollLoop()
+{
+	// Client *clients = this->_clients;
+	epoll_event *events = this->_events;
+	
 	if(man_interrupt == false)
 	{
 		int n = epoll_wait(_epoll_fd, events, MAX_CLIENT_AMOUNT, -1);
-		std::cout << n << std::endl;
+		std::cout << "epollLoop Event:" << n << std::endl;
+		//make timeout sweep
 		for (int i = 0; i < n; i++)
 		{
-			int fd = events[i].data.fd;
-			if (fd == _server_fd)
+			int epoll_notified_fd = events[i].data.fd;
+			// int fd = events[i].data.fd;
+			if (epoll_notified_fd == _server_fd)
 			{
-				fd = this->acceptClient();
+				//make proper try catch and throw and make accept client throw in case of error
+				this->acceptClient();
 			}
 			else
 			{
-				std::cout << "Sent Test Respose" << std::endl;
-				this->handleClient(fd);
+				try
+				{
+					//add more error handling and throw more often in case of errors
+					this->handleClient(_client_map[events[i].data.fd]);
+				}
+				catch(const std::exception& e)
+				{
+					std::cerr << e.what() << '\n';
+					// remove_client(clients[i]);
+				}
+				std::cout << "epollLoop Sent Test Respose" << std::endl;
 			}
 		}
+		//make function that sweeps every now and then even if there wasnt a timeout, but like in time like 10x or 100x the timeout amount, so it doesnt impact performance too much
 	}
 	return true;
 }
