@@ -56,19 +56,21 @@ If the method is allowed, the server maps the logical URI to a physical location
 With root=/var/www: Appends the full URI path → /var/www/cgi-bin/calc.py
 <br>
 
-**4. Step:  Extension Matching (CGI Check)**\
+**4. Step:  Filesystem Inspection (Resource Verification)**\
+The server uses system calls (stat(), access()) on the translated disk path to verify what exists:
+- Does it exist? If stat() returns -1 (ENOENT), return 404 Not Found.
+- Is it a directory? -> does /index.html exist? (... will research more)
+- Is it a file? Check permissions with access(); CGI might requiere -x permissions!
+<br>
+
+
+**5. Step:  Extension Matching (CGI Check)**\
 The server inspects the trailing characters of the filename.\
 It looks for a period followed by known extensions (e.g., .py, .cgi).\
 It checks if the location block contains a CGI handler configuration for that extension (e.g., cgi_ext .py /usr/bin/python3).\
 **If matched: Flags the request for CGI execution rather than standard static file reading.**
 <br>
 
-**5. Step:  Filesystem Inspection (Resource Verification)**\
-The server uses system calls (stat(), access()) on the translated disk path to verify what exists:
-- Does it exist? If stat() returns -1 (ENOENT), return 404 Not Found.
-- Is it a directory? -> does /index.html exist? (... will research more)
-- Is it a file? Check permissions with access(); CGI might requiere -x permissions!
-<br>
 
 **6. Step: Execution**
 With all checks passed, the server dispatches the request:\

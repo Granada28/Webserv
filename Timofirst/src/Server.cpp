@@ -141,6 +141,37 @@ int Server::acceptClient()
 	return client_fd;
 }
 
+//Judiths respond Version. 
+//In general we need routing, where we also check for CGI
+bool Server::respond(Client& cli, int fd)
+{
+	HttpRequest req = cli.parser.request();
+
+	// 1. Routing. Check Uri path against servers{} location blocks in config file
+	// 2. Check if request method is allowed in the block
+	// 3. Create actual Filepath using root + URI path
+	/* 4. Check if the Filepath matches an existing file
+		- check for file or directory
+		-> if its a directory: exit and handle directory!*\
+	
+	// ---- At this point its true: The requested File exists!
+
+	/* 5. Extension Matching: CGI Check!
+		-- check for .py
+		-> if `cgi: exit and handle CGI request*/
+
+		if(is_cgi_req(req.uri.path)){
+			execute_cgi();
+		}
+	
+	// ---- At this point its true: The request is Static, non CGI
+
+	/* 6. Execute Static path
+		- Serve the Static file
+		- (always a GET request bytheway)*/
+	
+}
+
 bool Server::respond(Client& cli, int fd)
 {
 	if (send(fd, TEST_RESPONSE, strlen(TEST_RESPONSE), 0) == -1)
