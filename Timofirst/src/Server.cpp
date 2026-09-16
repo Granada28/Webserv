@@ -12,6 +12,7 @@
 
 
 #include "Server.hpp"
+#include "cgi.hpp"
 // #include "Client.hpp"
 
 /**
@@ -145,7 +146,7 @@ int Server::acceptClient()
 //In general we need routing, where we also check for CGI
 bool Server::respond(Client& cli, int fd)
 {
-	HttpRequest req = cli.parser.request();
+	HttpRequest request = cli.parser.request();
 
 	// 1. Routing. Check Uri path against servers{} location blocks in config file
 	// 2. Check if request method is allowed in the block
@@ -160,9 +161,12 @@ bool Server::respond(Client& cli, int fd)
 		-- check for .py
 		-> if `cgi: exit and handle CGI request*/
 
-		if(is_cgi_req(req.uri.path)){
-			execute_cgi();
-		}
+	if (CgiHandler::isCgiRequest("full path to file on disk"))
+	{
+    	CgiHandler::startProcess(request, cli);
+		
+    	return true;
+	}
 	
 	// ---- At this point its true: The request is Static, non CGI
 
