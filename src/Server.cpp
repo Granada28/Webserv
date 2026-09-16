@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:39:09 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/14 16:41:10 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/09/14 20:19:17 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -36,6 +36,7 @@ void Server::new_client(int fd)
 	Client new_cli;
 
 	new_cli._client_fd = fd;
+	new_cli.keep_alive = true;
 	if (fd != -1)
 	{
 		// _client_map[fd] = client;
@@ -50,6 +51,7 @@ void Server::remove_client(int fd)
 {
 	if (fd != -1)
 	{
+		std::cout << "Timing client fd:" << fd << "out" << std::endl;
 		epoll_ctl(_epoll_fd, EPOLL_CTL_DEL, fd, NULL);
 		close (_client_map[fd]._client_fd);
 		_client_map.erase(fd);
@@ -57,12 +59,34 @@ void Server::remove_client(int fd)
 	}
 }
 
-Server::Server() : _server_fd(-1), _epoll_fd(-1), _server_address()
+void Server::remove_all_clients()
+{
+	while(!_client_map.empty())
+	{
+		std::map<int, Client>::iterator it = _client_map.begin();
+		int fd = it->first;
+		remove_client(fd);
+	}
+}
+
+void Server::check_and_rm_stale()
+{
+	std::map<int, Client>::iterator it = _client_map.begin();
+	while(it != _client_map.end())
+	{
+		int fd = it->first;
+		if (timestamp().tv_nsec - it->second._last_activity.tv_nsec > TIMEOUT_N_SEC)
+			remove_client(fd);
+		it++;
+	}
+}
+
+Server::Server() : _server_fd(-1), _epoll_fd(-1), _server_address(), _last_sweep(timestamp())
 {
 	
 }
 
-Server::Server(const sockaddr_in& config) : _server_fd(-1), _epoll_fd(-1), _server_address(config)
+Server::Server(const sockaddr_in& config) : _server_fd(-1), _epoll_fd(-1), _server_address(config), _last_sweep(timestamp())
 {
 	//here I create the actual server socket
 	_server_fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -222,7 +246,7 @@ bool Server::epollLoop()
 	
 	if(man_interrupt == false)
 	{
-		int n = epoll_wait(_epoll_fd, events, MAX_CLIENT_AMOUNT, -1);
+		int n = epoll_wait(_epoll_fd, events, MAX_CLIENT_AMOUNT, TIMEOUT_M_SEC);
 		std::cout << "epollLoop Event:" << n << std::endl;
 		//make timeout sweep
 		for (int i = 0; i < n; i++)
@@ -250,6 +274,12 @@ bool Server::epollLoop()
 			}
 		}
 		//make function that sweeps every now and then even if there wasnt a timeout, but like in time like 10x or 100x the timeout amount, so it doesnt impact performance too much
+		if (timestamp().tv_sec - _last_sweep.tv_sec > TIMEOUT_SEC)
+		{
+			std::cout << "checking connections" << std::endl;
+			// check_and_rm_stale();
+		}
 	}
+	// remove_all_clients();
 	return true;
 }

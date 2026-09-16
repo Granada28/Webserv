@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:01:16 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/14 16:22:14 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/09/14 19:54:43 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -33,13 +33,15 @@ class Server
 
 		void new_client(int fd);//, Client& client
 		void remove_client(int fd);
+		void remove_all_clients();
+		void check_and_rm_stale();
 	private:
-		int _server_fd;
-		int _epoll_fd;
-		sockaddr_in	_server_address;
-		std::map<int, Client> _client_map;
-		// Client _clients[MAX_CLIENT_AMOUNT];
-		epoll_event _events[MAX_CLIENT_AMOUNT];
+		int						_server_fd;
+		int						_epoll_fd;
+		sockaddr_in				_server_address;
+		std::map<int, Client>	_client_map;
+		epoll_event				_events[MAX_CLIENT_AMOUNT];
+		timespec				_last_sweep;
 };
 
 #endif
