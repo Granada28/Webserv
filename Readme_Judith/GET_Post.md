@@ -6,7 +6,7 @@ Because the server isn't expected to read a body, any parameters controlling wha
 
 # POST
 
-By HTTP specification, a POST request is defined to send data to the server to be processed, stored, or used to trigger an action. The data is stored in the Reques Body.
+By HTTP specification, a POST request is defined to send data to the server to be processed, stored, or used to trigger an action. The data is stored in the Request Body.
 
 
 

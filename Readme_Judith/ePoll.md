@@ -40,7 +40,8 @@ While poll() forces the operating system kernel to scan through your entire list
 
 > `epoll_wait()`\
 It is the function that puts your server thread to sleep while waiting for network activity.\
-**When do you call it?:** At the start of every iteration of your while(true) event loop, after you have registered your listening socket (and potentially any existing client sockets) using epoll_ctl().
+**When do you call it?:**\
+At the start of every iteration of your while(true) event loop, after you have registered your listening socket (and potentially any existing client sockets) using epoll_ctl().
 
 
 // 1. Setup pollfd array

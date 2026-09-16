@@ -124,3 +124,67 @@ Content-Length: 19
 comment=Great+read!
 
 ```
+<br>
+
+### 💡**What About Content Type Header in HTTP Request&Response?**
+<br>
+
+**All HTTP Responses need to have a Content Type Header (exclusing error responses).**\
+<br>
+
+**HTTP POST Requests almost always have a Content Type Header, because they have a almost always Body.**
+- **Only Check for Content Type, if Content length > 0**\
+- **If there is a body, but no Content Type you can either**\
+
+   1. Default to treating the body as raw bytes (application/octet-stream).
+   2. Reject the request with 400 Bad Request or 415 Unsupported Media Type,\
+   if your route specifically expects a formatted payload (like a multipart file upload)\
+
+<br>
+<br>
+
+
+**Content-Types You Must Actively Inspect & Parse (Incoming Requests)**
+> multipart/form-data; boundary=---------------------------974767299852498929531610575
+- tin case of file upload
+- We must extract the boundary string.
+- Your server reads the body and splits incoming fields/files based on --<boundary>
+
+> application/x-www-form-urlencoded
+- In case of CGI POST request
+- you just pass the header string to the CGI environment env.
+
+> application/octet-stream or raw media types like image/png, text/plain
+- Used if you support direct binary uploads without a multipart form (e.g., a raw POST of an image/file). Your server writes the raw bytes directly to disk using Content-Length.
+<br>
+<br>
+
+**Content-Types You Must Send (Outgoing Responses)**\
+To serve a working website and pass peer evaluation, your server needs a MIME types map (matching file extensions to headers). At minimum, implement:
+| File Extension | Outgoing `Content-Type` Header | Role in Web Browser |
+| :--- | :--- | :--- |
+| `.html`, `.htm` | `text/html; charset=UTF-8` | HTML documents & auto-index directories |
+| `.css` | `text/css` | Stylesheets (browser blocks styles if incorrect) |
+| `.js` | `text/javascript` | JavaScript files |
+| `.txt` | `text/plain` | Plain text logs, readme files |
+| `.json` | `application/json` | REST endpoints or raw data |
+| `.png` | `image/png` | PNG images |
+| `.jpg`, `.jpeg` | `image/jpeg` | JPEG images |
+| `.gif` | `image/gif` | GIF animations |
+| `.ico` | `image/x-icon` | Browser tab icon (`favicon.ico`) |
+| `.svg` | `image/svg+xml` | Vector graphics |
+| `.pdf` | `application/pdf` | PDF documents |
+| *Unknown / Default* | `application/octet-stream` | Fallback for unmapped files (triggers download) |
+
+text/html\
+text/plain\
+application/json\
+application/xml\
+application/octet-stream (unknown binary type)\
+image/png, image/jpeg
+
+<br>
+
+<br>
+
+**GET**\
