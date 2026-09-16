@@ -1,4 +1,4 @@
-#include "cgi.hpp"
+#include "../include/cgi.hpp"
 
 //The RFC HTTP Response specification requires CRLF (\r\n) as line delimiters.
 

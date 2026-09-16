@@ -1,5 +1,29 @@
 # The Event Loop
 
+
+**Do you register socket FDs differently than pipe FDs?**\
+From the Linux kernel’s perspective: **No**
+- Both sockets and pipes are file descriptors that support epoll.\
+- You register both using epoll_ctl(epfd, EPOLL_CTL_ADD, fd, &ev).\
+
+From your application logic's perspective: **Yes, significantly**
+- You must track and handle their event types, lifetimes, and states differently.
+
+**Client sockets** alternate between read and write states:\
+Client sockets typically enter epoll listening for EPOLLIN to ingest HTTP requests.\
+Once an entire request is parsed and the response is ready, you modify the socket using epoll_ctl(..., EPOLL_CTL_MOD, ...)\
+to listen for EPOLLOUT so you can flush your write buffer.
+
+**Pipes are unidirectional and temporary:**\
+ Unlike a full-duplex socket, a pipe only ever flows in one direction.\
+ You register the pipe leading to the child process's standard input exclusively for EPOLLOUT to feed the request body,\
+ and you register the pipe from standard output exclusively for EPOLLIN to capture the generated response.
+ - Writing to a CGI pipe has a distinct endpoint: \
+    You write chunks of the client's request body into the CGI input pipe as EPOLLOUT fires.\
+    As soon as all request body data has been written, you close that write pipe so the CGI child process receives an end-of-file indicator on its standard input.
+- reading from a CGI pipe signals completion, not failure:\
+    When read() on the CGI output pipe returns zero or fires EPOLLHUP, this does not indicate an error; it signifies that the CGI script has finished execution. At that point, you remove the pipe from epoll, close it, reap the child process with waitpid(), and switch the associated client socket to EPOLLOUT to deliver the final response.
+
 How Do I receive HTTP Requests and send answers without blocking my Server? 
 
 > You first set up your listening Socket:

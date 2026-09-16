@@ -1,4 +1,4 @@
-#include "cgi.hpp"
+#include "../include/cgi.hpp"
 
 bool set_nonblocking(int fd);
 
@@ -105,7 +105,7 @@ bool CgiHandler::startProcess(const HttpRequest& req, Client& client)
         //child must always write to pipe
         dup2(pipe_child_to_parent[1], STDOUT_FILENO);
         //direct child stdin to read from parent, in case of GET, stdin will be "ignored": parent closes write end immediatly, does not affect child
-        dup2((pipe_parent_to_child[0], STDIN_FILENO);
+        dup2(pipe_parent_to_child[0], STDIN_FILENO);
 
         //close all fds the Child will not use anymore
         close(pipe_parent_to_child[0]); close(pipe_parent_to_child[1]);
@@ -133,69 +133,24 @@ bool CgiHandler::startProcess(const HttpRequest& req, Client& client)
     set_nonblocking(pipe_parent_to_child[1]);
     set_nonblocking(pipe_child_to_parent[0]);
 
-    // Hand descriptors, PID, and initial state back to the Client
-    client._cgi_pid = pid;
-    client._cgi_pipe_out = pipe_child_to_parent[0];
-    client._cgi_raw_output.clear();
-    client._cgi_body_written = 0;
-
-    return true;
-
-    // Parent must write req.body to child in case of HTTP POST Request
+    // Decide if Body needs to be written to child == pipe needs to be open. (Parent must write req.body to child in case of HTTP POST Request)
     if (req.method == "POST" && !req.body.empty()) {
-        client._cgi_pipe_in = pipe_parent_to_child[1];
-        client._state = CGI_WRITING_TO_CHILD;
+        client.cgiState.pipe_in = pipe_parent_to_child[1];
+        client._state = CGI_WRITING;
     } else {
         close(pipe_parent_to_child[1]); // Immediately signal EOF to child if GET/empty
-        client._cgi_pipe_in = -1;
-        client._state = CGI_READING_FROM_CHILD;
+        client.cgiState.pipe_in = -1;
+        client._state = CGI_READING;
     }
 
-    //Only difference: Parent will write to Child if POST
-    if (req.method == "POST" && !req.body.empty()) {
-        write(fd_parent[1], req.body.data(), req.body.size());    //data is send to parent_pipe and gets stored in kernel buffer until the Child(execve) reads the data from it! Child/Scripts is stuck reading until the parent closes the write end of the parent_pipe
-    }
-    
-    //Closing write end from parent pipe. Signals EOF to child reading from the pipe (fd_parent[0]/stdin)
-    //POST: Body has already been sent // GET: 0 bytes read, just continiues
-    close(fd_parent[1]);
+    // define cgiState in Client
+    client.cgiState.is_active = true;
+    client.cgiState.pid = pid;
+    client.cgiState.pipe_out = pipe_child_to_parent[0];
+    clock_gettime(CLOCK_MONOTONIC, &client.cgiState.start_time);
+    // client.cgiState.body_to_write = req.body;
+    // client.cgiState.raw_output.clear();
+    // client.cgiState.body_written = 0;
 
-    // 4. Always read stdout the same way
-    std::string cgi_output = read_cgi_output(fd_child[0]);
-
-    close(fd_child[0]);
-
-    int	status = 0;
-    waitpid(pid, &status, 0);
-
-
-    /*
-    Important: Always check WIFEXITED(status) before calling WEXITSTATUS(status). 
-    WEXITSTATUS is only reliable if Pocess was not terminated by an unhandeled signal.
-    If the process was terminated by an unhandled signal (such as a segfault or abort), 
-    WEXITSTATUS returns garbage data.
-    */
-    if (WIFEXITED(status)) //true (non-zero) if Child ended normally (no unhandeled signal (e.g., SIGSEGV, SIGKILL))
-    { 
-        int exit_code = WEXITSTATUS(status);
-
-        if (exit_code == 127){ // execve failed, reason not important
-            return http_error_response(502);
-        } 
-        else if (exit_code != 0){ //Script Process crashed, exit code != 0
-            return http_error_response(502);
-        }
-    }
-    else if (WIFSIGNALED(status))
-    {
-        // Child was killed by a signal (e.g., SIGSEGV, SIGKILL)
-        int term_sig = WTERMSIG(status);
-        std::cerr << "CGI process terminated by signal: " << term_sig << "\n";
-    }
-
-    CgiHandler::CgiResponse cgi_response;
-    if(!CgiHandler::parseCgiOutput(cgi_output, cgi_response))
-        return http_error_response(502);
-
-    return CgiHandler::CgiToHttpResponse(cgi_response);
+    return true;
 }

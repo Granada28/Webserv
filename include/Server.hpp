@@ -15,7 +15,6 @@
 
 #include "tempMono.hpp"
 #include "Client.hpp"
-
 class Server
 {
 	public:
@@ -33,13 +32,15 @@ class Server
 
 		void new_client(int fd);//, Client& client
 		void remove_client(int fd);
+		void remove_all_clients();
+		void check_and_rm_stale();
 	private:
-		int _server_fd;
-		int _epoll_fd;
-		sockaddr_in	_server_address;
-		std::map<int, Client> _client_map;
-		// Client _clients[MAX_CLIENT_AMOUNT];
-		epoll_event _events[MAX_CLIENT_AMOUNT];
+		int						_server_fd;
+		int						_epoll_fd;
+		sockaddr_in				_server_address;
+		std::map<int, Client>	_client_map;
+		epoll_event				_events[MAX_CLIENT_AMOUNT];
+		timespec				_last_sweep;
 };
 
 #endif

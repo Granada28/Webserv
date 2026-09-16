@@ -1,4 +1,15 @@
+
+/////////////////////////////////////////////////
+
+
+#ifndef CGI_HPP
+#define CGI_HPP
+
 #include <string>
+#include <map>
+
+//#....
+
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -10,9 +21,10 @@
 # include <cstring>
 # include <fcntl.h>
 #include <unistd.h>
-     #include <sys/types.h>
-     #include <sys/uio.h>
+#include <sys/types.h>
+#include <sys/uio.h>
 
+#include "Client.hpp"
 
 struct Uri {
   std::string path;
@@ -42,18 +54,24 @@ struct HttpResponse{
   std::string body;
 };
 
-/////////////////////////////////////////////////
+typedef union epoll_data {
+    void    *ptr; //Because epoll_data is a union, you must choose one: either use data.fd or use data.ptr. You cannot store both simultaneously.
+    int      fd;
+    uint32_t u32;
+    uint64_t u64;
+} epoll_data_t;
+
+struct epoll_event {
+    uint32_t     events; /* Epoll events bitmask (EPOLLIN, EPOLLOUT, etc.) */
+    epoll_data_t data;   /* User data variable (a union) */
+};
+
+
+
+
+
 
 ///Here starts my code
-
-#ifndef CGI_HPP
-#define CGI_HPP
-
-#include <string>
-#include <map>
-
-//#....
-
 class CgiHandler {
 public:
   // Only public interface your server event loop needs to call

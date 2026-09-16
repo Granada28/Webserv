@@ -1,4 +1,4 @@
-#include "cgi.hpp"
+#include "../include/cgi.hpp"
 
 
 // Content-Type: Header must have MIME type in the format: type/subtype (cannot be empty or splitted by whitespaces)

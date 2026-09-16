@@ -163,8 +163,20 @@ bool Server::respond(Client& cli, int fd)
 
 	if (CgiHandler::isCgiRequest("full path to file on disk"))
 	{
-    	CgiHandler::startProcess(request, cli);
+    	CgiHandler::startProcess(request, cli); // this fills cli with CGI infos especially the fds
 		
+		//std::map<int, Client*> _client_map; is general epoll map
+		//its possible to distinguish pipe and Socket fds because fd is stored inside Cli Struct, which stores info abput fd
+		// Register the new CGI pipe file descriptors with epoll
+		if (cli->cgi.pipe_in != -1) { //Only true if POST Request/ a body to send to pipe
+			_client_map[cli->cgi.pipe_in] = cli;
+			addToEpoll(cli->cgi.pipe_in, EPOLLOUT);
+		}
+		_client_map[cli->cgi.pipe_out] = cli; //always need to listen to scripts output
+		addToEpoll(cli->cgi.pipe_out, EPOLLIN);
+
+		//to discuss if the Clients Socket fd should be muted while waiting on CGI to finish
+
     	return true;
 	}
 	
@@ -176,6 +188,8 @@ bool Server::respond(Client& cli, int fd)
 	
 }
 
+
+//Timo respond version:
 bool Server::respond(Client& cli, int fd)
 {
 	if (send(fd, TEST_RESPONSE, strlen(TEST_RESPONSE), 0) == -1)
