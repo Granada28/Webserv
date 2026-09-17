@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/07/22 12:07:48 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/14 20:04:22 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/09/17 09:21:18 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -40,8 +40,6 @@ extern volatile __sig_atomic_t man_interrupt;
 # define TIMEOUT_SEC 10
 # define TIMEOUT_M_SEC (TIMEOUT_SEC*1000)
 # define TIMEOUT_N_SEC (TIMEOUT_SEC*1000000000L)
-
-# define LOGGING
 
 // # include "../src/server.cpp"
 

@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:39:09 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/14 20:19:17 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/09/17 11:12:29 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -37,6 +37,7 @@ void Server::new_client(int fd)
 
 	new_cli._client_fd = fd;
 	new_cli.keep_alive = true;
+	new_cli._last_activity = timestamp();
 	if (fd != -1)
 	{
 		// _client_map[fd] = client;
@@ -49,13 +50,13 @@ void Server::new_client(int fd)
  */
 void Server::remove_client(int fd)
 {
+	std::map<int, Client>::iterator it = _client_map.find(fd);
 	if (fd != -1)
 	{
 		std::cout << "Timing client fd:" << fd << "out" << std::endl;
 		epoll_ctl(_epoll_fd, EPOLL_CTL_DEL, fd, NULL);
-		close (_client_map[fd]._client_fd);
-		_client_map.erase(fd);
-		fd = -1;
+		close (it->second._client_fd);
+		_client_map.erase(it);
 	}
 }
 
@@ -75,10 +76,12 @@ void Server::check_and_rm_stale()
 	while(it != _client_map.end())
 	{
 		int fd = it->first;
-		if (timestamp().tv_nsec - it->second._last_activity.tv_nsec > TIMEOUT_N_SEC)
+		timespec last = it->second._last_activity;
+		++it;
+		if (timestamp().tv_sec - last.tv_sec > TIMEOUT_SEC)
 			remove_client(fd);
-		it++;
 	}
+	_last_sweep = timestamp();
 }
 
 Server::Server() : _server_fd(-1), _epoll_fd(-1), _server_address(), _last_sweep(timestamp())
@@ -260,26 +263,27 @@ bool Server::epollLoop()
 			}
 			else
 			{
+				std::map<int, Client>::iterator it;
 				try
 				{
+					it = this->_client_map.find(epoll_notified_fd);
+					if (it != _client_map.end())
+						this->handleClient(it->second);
 					//add more error handling and throw more often in case of errors
-					this->handleClient(_client_map[events[i].data.fd]);
 				}
 				catch(const std::exception& e)
 				{
 					std::cerr << e.what() << '\n';
-					// remove_client(clients[i]);
+					remove_client(it->first);
 				}
-				std::cout << "epollLoop Sent Test Respose" << std::endl;
 			}
 		}
 		//make function that sweeps every now and then even if there wasnt a timeout, but like in time like 10x or 100x the timeout amount, so it doesnt impact performance too much
 		if (timestamp().tv_sec - _last_sweep.tv_sec > TIMEOUT_SEC)
 		{
 			std::cout << "checking connections" << std::endl;
-			// check_and_rm_stale();
+			check_and_rm_stale();
 		}
 	}
-	// remove_all_clients();
 	return true;
 }
