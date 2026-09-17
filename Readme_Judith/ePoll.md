@@ -1,5 +1,27 @@
 # The Event Loop
 
+In a non-blocking system, write() returning -1 does not always mean a fatal error.\
+When a file descriptor is configured with O_NONBLOCK, -1 simply means: \
+"I cannot complete this operation right now without pausing the entire process, so I am returning immediately."
+
+Every pipe has a kernel buffer (64 KB). When you push data faster than the CGI script reads it, that buffer fills to capacity.
+- Blocking mode (default): write() puts your entire process to sleep until the child consumes enough bytes to make room. In webserv, this breaks the project requirement because all other clients freeze.
+
+- Non-blocking mode (O_NONBLOCK): Instead of freezing, the kernel immediately returns -1 and sets errno to EAGAIN (or EWOULDBLOCK, which share the same value on Linux). This literally means: "Try again later."
+
+epoll wait for writing to child pipe:
+0. I have registeresd the parent pipe write end for epollOUT.
+1. epoll_wait() notifies you that the pipe is writable (EPOLLOUT).
+2. You call write(pipe_fd, buffer + offset, remaining_bytes).
+3. The kernel writes 16 KB, but the 64 KB buffer is now 100% full.
+4. On the very next write() attempt, write() returns -1 with errno = EAGAIN.
+5. You DO NOT terminate the connection. You:
+     - Save your progress (e.g., offset += 16384).
+     - Return to your main loop (do NOT close the FD).
+6. Your server continues servicing other clients.
+7. The CGI child reads data, freeing up space in the pipe buffer.
+8. The kernel detects free space and causes epoll_wait() to fire EPOLLOUT again.
+9. You resume writing from where you left off.
 
 **Do you register socket FDs differently than pipe FDs?**\
 From the Linux kernel’s perspective: **No**

@@ -1,5 +1,5 @@
 #include "../include/Server.hpp"
-#include "../include/cgi.hpp"
+#include "../../include/cgi.hpp"
 
 
 void Server::runEventLoop()
@@ -41,12 +41,12 @@ void Server::runEventLoop()
             // -------------------------------------------------------------
 
             // 1. CGI STDIN PIPE: Ready to write body to CGI script
-            if (ready_fd == cli->cgi.pipe_in && (ev_mask & EPOLLOUT))
+            if (ready_fd == cli->cgi.parent_out && (ev_mask & EPOLLOUT))
             {
                 handleCgiWrite(cli);
             }
             // 2. CGI STDOUT PIPE: Ready to read output from CGI script
-            else if (ready_fd == cli->cgi.pipe_out && (ev_mask & (EPOLLIN | EPOLLHUP)))
+            else if (ready_fd == cli->cgi.parent_in && (ev_mask & (EPOLLIN | EPOLLHUP)))
             {
                 handleCgiRead(cli);
             }

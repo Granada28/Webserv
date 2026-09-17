@@ -147,10 +147,15 @@ int Server::acceptClient()
 bool Server::respond(Client& cli, int fd)
 {
 	HttpRequest request = cli.parser.request();
+	ServerBlock ServerBlock = cli.ServerBlock;
+	LocationBlock LocationBlock;
+	uri_
 
 	// 1. Routing. Check Uri path against servers{} location blocks in config file
+		locationBlock = findLocationBlock(ServerBlock, ) 
 	// 2. Check if request method is allowed in the block
 	// 3. Create actual Filepath using root + URI path
+		std::string fullPath = root(from config file) + cli.parser.req_.uri.path; //full path to file on disk
 	/* 4. Check if the Filepath matches an existing file
 		- check for file or directory
 		-> if its a directory: exit and handle directory!*\
@@ -161,19 +166,23 @@ bool Server::respond(Client& cli, int fd)
 		-- check for .py
 		-> if `cgi: exit and handle CGI request*/
 
-	if (CgiHandler::isCgiRequest("full path to file on disk"))
+	if (CgiHandler::isCgiRequest(cli.parser.req_.uri.path)) //check uri extension for .py
 	{
-    	CgiHandler::startProcess(request, cli); // this fills cli with CGI infos especially the fds
+    	// Lookup the interpreter configured for this location block (e.g., from location.cgi_pass)
+        std::string interpreterPath = locationBlock.getCgiInterpreter(".py");
+		
+		CgiHandler::validateCgiFiles(fullpath, cli);
+		CgiHandler::startProcess(request, cli); // this fills cli with CGI infos especially the fds
 		
 		//std::map<int, Client*> _client_map; is general epoll map
 		//its possible to distinguish pipe and Socket fds because fd is stored inside Cli Struct, which stores info abput fd
 		// Register the new CGI pipe file descriptors with epoll
-		if (cli->cgi.pipe_in != -1) { //Only true if POST Request/ a body to send to pipe
-			_client_map[cli->cgi.pipe_in] = cli;
-			addToEpoll(cli->cgi.pipe_in, EPOLLOUT);
+		if (cli->cgi.parent_out != -1) { //Only true if POST Request/ a body to send to pipe
+			_client_map[cli->cgi.parent_out] = cli;
+			addToEpoll(cli->cgi.parent_out, EPOLLOUT);
 		}
-		_client_map[cli->cgi.pipe_out] = cli; //always need to listen to scripts output
-		addToEpoll(cli->cgi.pipe_out, EPOLLIN);
+		_client_map[cli->cgi.parent_in] = cli; //always need to listen to scripts output
+		addToEpoll(cli->cgi.parent_in, EPOLLIN);
 
 		//to discuss if the Clients Socket fd should be muted while waiting on CGI to finish
 

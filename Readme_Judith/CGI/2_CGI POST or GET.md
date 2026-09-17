@@ -58,7 +58,7 @@ CGI POST requests are used whenever data is actively saved or uploaded—like su
 
 ## 💡 **Handeling a CGI Post Request**
 POST CGI tests your two-way pipe handling: 
-- writing the body from the request to the script's stdin via pipe_in
+- writing the body from the request to the script's stdin via parent_out
 - this requieres setting CONTENT_LENGTH and CONTENT_TYPE as env variable
 - closing the pipe write-end properly to avoid deadlocks
 - reading stdout.

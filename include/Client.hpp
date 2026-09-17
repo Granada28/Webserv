@@ -23,8 +23,8 @@ enum ClientState
 	WAITING_FOR_REQUEST,
 	// REQUEST_RECEIVED,
 	// PROCESSING_REQUEST,
-	CGI_WRITING,		// Waiting on pipe_in to accept POST body
-    CGI_READING,		// Waiting on pipe_out to finish reading script output
+	CGI_WRITING,		// Waiting on parent_out to accept POST body
+    CGI_READING,		// Waiting on parent_in to finish reading script output
 	SENDING_RESPONSE,
 	// RESPONSE_SENT,
 	CONNECTION_CLOSED
@@ -34,17 +34,21 @@ enum ClientState
 struct CgiState
 {
     pid_t       pid;
-    int         pipe_in;        // Write end: send body to CGI stdin (-1 if closed/unused)
-    int         pipe_out;       // Read end: read output from CGI stdout (-1 if closed)
+    int         parent_out;        // Write end: send body to CGI stdin (-1 if closed/unused)
+    int         parent_in;       // Read end: read output from CGI stdout (-1 if closed)
     
     // std::string body_to_write;	// HTTP Request payload to be send to Script stdin if POST request
-    // size_t      bytes_written;	// Progress counter for non-blocking writes
+    size_t      bytes_written;		// Progress counter for non-blocking writes
     // std::string body_to_read;	// Raw data collected from CGI stdout
     
     timespec    start_time;     // For enforcing CGI execution timeouts (504)
     bool        is_active;      // Quick flag to check if CGI is currently running
 
-    CgiState() : pid(-1), pipe_in(-1), pipe_out(-1), bytes_written(0), is_active(false) {}
+	// Resolved paths for execution (I test them while Routing when I check if it is a cgi request)
+    std::string script_path;        // Absolute path to the .py/.php file on disk
+    std::string interpreter_path;   // Path to binary (e.g. "/usr/bin/python3"), or empty
+
+    CgiState() : pid(-1), parent_out(-1), parent_in(-1), bytes_written(0), is_active(false) {}
 };
 
 struct Client
@@ -63,7 +67,8 @@ struct Client
 
 	//Judith:
 	CgiState			cgiState;
-	HttpResponse		HttpResponse
+	HttpResponse		HttpResponse;
+	const ServerBlock&	ServerBlock; //setup while parsing HttpRequest
 };
 
 // class Client

@@ -93,7 +93,7 @@ Per RFC 3875, the CGI process requires specific environment variables constructe
 
 - Stream Delivery: The fully un-chunked body is written to the CGI stdin pipe.
 
-- EOF Signal: Once the final chunk (0\r\n\r\n) is read and written, webserv closes the write end of the input pipe (close(pipe_in[1])), signaling EOF to the child script.
+- EOF Signal: Once the final chunk (0\r\n\r\n) is read and written, webserv closes the write end of the input pipe (close(parent_out[1])), signaling EOF to the child script.
 
 
 ∗ The same applies to the output of the CGI. If no content_length is

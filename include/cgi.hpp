@@ -25,27 +25,8 @@
 #include <sys/uio.h>
 
 #include "Client.hpp"
-
-struct Uri {
-  std::string path;
-  std::string raw_query;
-  std::map<std::string, std::string> query;
-};
-
-
-
-struct HttpRequest {
-  std::string method;
-  Uri uri;
-  std::string version;
-
-  std::map<std::string, std::string> headers;
-  std::string body;
-  std::string content_type;
-  size_t content_length;      //(J) brauche eventuell Noch Content Type Header
-  HttpRequest() : content_length(0) {}
-};
-
+#include "Judith_ConfigParsing_Idee.hpp"
+#include "HttpParser.hpp"
 
 struct HttpResponse{
   int statusCode;
@@ -67,16 +48,13 @@ struct epoll_event {
 };
 
 
-
-
-
-
-///Here starts my code
+//Here starts my code
 class CgiHandler {
 public:
   // Only public interface your server event loop needs to call
-  static bool isCgiRequest(const std::string& path);
-  static bool startProcess(const HttpRequest& req, Client& client);
+  static bool isCgiRequest(const std::string& uri);
+  static bool startProcess(const HttpRequest& req, const Client& client);
+  static bool validateCgiFiles(std::string& fullpath, const Client& client);
 
 private:
   CgiHandler(); //inhibit instantiation
@@ -90,20 +68,26 @@ private:
     CgiResponse() : statusCode(0), statusMessage("") {}
   };
 
-  // Sub-routines hidden from the rest of the codebase
+  // CGI Request Validation
+  static bool isValidLocation(const std::string& location);
+
+  // CGI Child functions
   static std::map<std::string, std::string> buildEnv(const HttpRequest& req);
+  static char**       buildArgv();
+  static char** env   envMapToChar(const std::map<std::string, std::string>& envMap);
+
+  // CGI Read-Write functions
   static std::string  readCgiOutput(int fd);
   
-  // Parsing & validation pipelines
+  // CGI Output parsing&validation
   static bool parseCgiOutput(const std::string& raw, CgiResponse& cgi_response);
   static bool parseHeaderBlock(const std::string& block, CgiResponse& cgi_response);
   static bool isValidStatus(const std::string& val, CgiResponse& cgi_response);
   static bool isValidContentType(const std::string& ct);
-  static bool isValidLocation(const std::string& location);
   static bool isValidKey(const std::string& key);
   static bool isValidCgiOutput(std::string& cgi_output, CgiResponse& cgi_response);
 
-  // Convert raw CGI result into the final outbound HTTP response
+  // CGI to HTTP
   static HttpResponse CgiToHttpResponse(const CgiResponse& cgi_response);
 };
 

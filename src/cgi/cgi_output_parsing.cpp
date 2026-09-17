@@ -1,6 +1,6 @@
-#include "../include/cgi.hpp"
+#include "../../include/cgi.hpp"
 
-//The RFC HTTP Response specification requires CRLF (\r\n) as line delimiters.
+bool set_nonblocking(int fd);
 
 
 //called from cgi_HeaderBlock_parsing() IF the cgi response provided a Status: Header
@@ -54,6 +54,53 @@ bool CgiHandler::isValidKey(const std::string& key){
     return true;
 
 }
+
+
+// Content-Type: Header must have MIME type in the format: type/subtype (cannot be empty or splitted by whitespaces)
+// optional: "; parameter=value" (e.g., "text/html; charset=utf-8")
+// the value to the "content-type" key has no leading or trailing whitespaces, but further checks are needed like " \t" around ; or inside the media-type
+// Notice: ct is expected to be passed without leading or trailing whitespaces!
+bool CgiHandler::isValidContentType(const std::string& ct) {
+    if (ct.empty())
+        return false;
+
+    // Isolate MIME media-type (everything before ;)
+    std::string media_type;
+    size_t semicolon = ct.find(';');
+    if(semicolon == std::string::npos) // in case of eg ct = "text/html"
+        media_type = ct;
+    else
+       media_type = ct.substr(0, semicolon);
+    if (media_type.empty()) // in case of ct = "; charset=utf-8"
+        return false;
+
+    // Format media-type: get rid of trailing whitespaces (before ;)
+    size_t end = media_type.find_last_not_of(" \t"); //end will never be npos because !media_type.empty() and ct was passed without whitespaces, so mediatype must contain characters at this point. But if desired check: if (end == std::string::npos); return false;
+    media_type = media_type.substr(0, end + 1);
+
+    // No whitespace allowed inside the type/subtype token itself
+    if (media_type.find_first_of(" \t") != std::string::npos)
+        return false;
+
+    // media type Must have '/' separating type and subtype, not at the start or end
+    size_t slash = media_type.find('/');
+    if (slash == std::string::npos || slash == 0 || slash == media_type.size() - 1) //slash == 0 catches "/"
+        return false;
+
+    // Ensure there is only one '/' in the media-type
+    if (media_type.find('/', slash + 1) != std::string::npos) // catches  "text//html"
+        return false;
+
+    /*
+    What about fact that "te"xt/html" is not covered?
+    - RFC 9110 specifies that type and subtype must be HTTP token characters (no control chars, separators, or delimiters).
+    - but for scope of 42 project it should be ok. Otherwise need to implement validating token characters via a full lookup table (overkill, not the focus of project).
+    */
+
+    return true;
+}
+
+//The RFC HTTP Response specification requires CRLF (\r\n) as line delimiters.
 
 
 // called from  isValidcgi_output()
@@ -170,14 +217,3 @@ bool CgiHandler::parseCgiOutput(const std::string& cgi_output, CgiResponse& cgi_
     return true;
 }
 
-
-//called from respond() to check extensions
-bool CgiHandler::isCgiRequest(const std::string& path){
-    const std::string ext = ".py";
-    if (path.length() >= ext.length())
-    {
-        if(path.compare(path.length() - ext.length(), ext.length(), ext) == 0)
-            return true;
-    }
-    return false;       
-}
