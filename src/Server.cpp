@@ -151,6 +151,8 @@ bool Server::respond(Client& cli, int fd)
 	LocationBlock LocationBlock;
 	uri_
 
+	//maybe do 1,2,3,4 while parsing the HTTP Reuqest!
+
 	// 1. Routing. Check Uri path against servers{} location blocks in config file
 		locationBlock = findLocationBlock(ServerBlock, ) 
 	// 2. Check if request method is allowed in the block
