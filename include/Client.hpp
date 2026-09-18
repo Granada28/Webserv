@@ -13,7 +13,6 @@
 #ifndef CLIENT_HPP
 # define CLIENT_HPP
 
-#include "tempMono.hpp"
 #include "HttpParser.hpp"
 
 # define CLIENT_BUFFER_SIZE 4096
