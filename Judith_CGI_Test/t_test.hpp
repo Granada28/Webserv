@@ -43,6 +43,7 @@ struct HttpRequest {
   std::map<std::string, std::string> headers;
   std::string body;
   size_t content_length;      //(J) brauche eventuell Noch Content Type Header
+  std::string content_type;
   HttpRequest() : content_length(0) {}
 };
 
@@ -133,14 +134,14 @@ struct Client
 
 // File checking stuff basically still routing
 bool                        checkextension(const std::string& path, const std::string& ext);
-static const LocationBlock* findMatchingLocation(const ServerBlock& server, const std::string& uriPath);
+const LocationBlock* findMatchingLocation(const ServerBlock& server, const std::string& uriPath);
 std::string                 getroot(const LocationBlock& loc, const ServerBlock& srv);
 
 class CgiHandler {
 public:
   // Only public interface your server event loop needs to call
   static bool isCgiRequest(const std::string& uri);
-  static bool startProcess(const HttpRequest& req, const Client& client);
+  static bool startProcess(const HttpRequest& req, Client& client);
   static int validateCgiFiles(Client& client);
 
 private:
@@ -159,8 +160,8 @@ private:
   static bool isValidLocation(const std::string& location);
 
   // CGI Child functions
-  static std::map<std::string, std::string> buildEnv(const HttpRequest& req);
-  static char**       buildArgv();
+  static std::map<std::string, std::string> buildEnv(const HttpRequest& req, const Client& cli);
+  static char**       buildArgv(const Client& cli);
   static char**       envMapToChar(const std::map<std::string, std::string>& envMap);
 
   // CGI Read-Write functions

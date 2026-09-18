@@ -1,32 +1,32 @@
 # ##### TEST MAKEFILE
-NAME = test_run
+NAME = a.out
 CXX = c++
-
-
-#INCLUDES = -Iincludes #-Iincludes/Interfaces
 CXXFLAGS = -Wall -Wextra -Werror -std=c++98 -Iinclude -g
-RM = rm -f
+RM = rm -rf
 MAKEFLAGS += --silent
 
-#SRC = $(wildcard src/*.cpp) \
+SRC = test_main.cpp \
+      test_public_functions.cpp \
+      test_child_helper.cpp
 
-SRC =	test_main_J.cpp \
-
-OBJ = $(SRC:src/%.cpp=obj/%.o)
+# Replaces .cpp with obj/*.o
+OBJ = $(addprefix obj/, $(SRC:.cpp=.o))
 
 all: $(NAME)
 
 $(NAME): $(OBJ)
 	@$(CXX) $(CXXFLAGS) $(OBJ) -o $(NAME)
 
-obj/%.o: src/%.cpp
+obj/%.o: %.cpp
 	@mkdir -p obj
 	@$(CXX) $(CXXFLAGS) -c $< -o $@
 
 clean:
-	@$(RM) $(OBJ)
+	@$(RM) obj
 
 fclean: clean
 	@$(RM) $(NAME)
 
 re: fclean all
+
+.PHONY: all clean fclean re

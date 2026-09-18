@@ -1,18 +1,18 @@
 #include "t_test.hpp"
 
 //called from CgiHandler::startProcess in ChildProcess to populate argv
-char** buildArgv(const std::string& ScriptPath, const std::string& InterpreterPath ){
+char** CgiHandler::buildArgv(const Client& cli){
 
-    char **argv = new argv*[3];
+    char **argv = new char*[3];
 
-    if(InterpreterPath.empty()){//script is binary
-        argv[0] = strdup(scriptPath.c_str());
+    if(cli.cgiState.interpreter_path.empty()){//script is binary
+        argv[0] = strdup(cli.cgiState.script_path.c_str());
         argv[1] = NULL;
         argv[2] = NULL;
     }
     else{
-        argv[0] = strdup(interpreterPath.c_str());
-        argv[1] = strdup(scriptPath.c_str());
+        argv[0] = strdup(cli.cgiState.interpreter_path.c_str());
+        argv[1] = strdup(cli.cgiState.script_path.c_str());
         argv[2] = NULL;
     }
 
@@ -35,7 +35,7 @@ char** buildArgv(const std::string& ScriptPath, const std::string& InterpreterPa
 
 
 //called from CgiHandler::startProcess in ChildProcess to populate argv
-char** envMapToChar(const std::map<std::string, std::string>& envMap){
+char** CgiHandler::envMapToChar(const std::map<std::string, std::string>& envMap){
     // Allocate space for N pointers + 1 terminating NULL pointer
     char** envp = new char*[envMap.size() + 1];
 
@@ -60,7 +60,7 @@ char** envMapToChar(const std::map<std::string, std::string>& envMap){
 
 
 //called from CgiHandler::startProcess in ChildProcess to populate env[][]
-std::map<std::string, std::string> CgiHandler::buildEnv(const HttpRequest& req)
+std::map<std::string, std::string> CgiHandler::buildEnv(const HttpRequest& req, const Client& cli)
 {
     std::map<std::string, std::string> env;
     
@@ -68,15 +68,15 @@ std::map<std::string, std::string> CgiHandler::buildEnv(const HttpRequest& req)
     env["SERVER_PROTOCOL"]  = "HTTP/1.1";
     env["REDIRECT_STATUS"]  = "200";        // only for php-cgi
     env["REQUEST_METHOD"]   = req.method;
-    if(!req.uri.raw_query.empty())
-        env["QUERY_STRING"] = req.uri.raw_query; //Per RFC 3875 (CGI 1.1, Section 4.1.7): "The QUERY_STRING variable contains a URL-encoded search or parse string; it is not decoded by the server."
+    if(!req.uri.raw.empty())
+        env["QUERY_STRING"] = req.uri.query; //Per RFC 3875 (CGI 1.1, Section 4.1.7): "The QUERY_STRING variable contains a URL-encoded search or parse string; it is not decoded by the server."
     else
         env["QUERY_STRING"] = "";  //its ok if its empty
     env["SCRIPT_NAME"] = req.uri.path;
-    env["SCRIPT_FILENAME"] =  "x";     //absolute path on disk, maybe pass it to the function
+    env["SCRIPT_FILENAME"] =  cli.cgiState.script_path;     //absolute path on disk, maybe pass it to the function
     env["PATH_INFO"] = "x"; //need to reasearch more
 
-
+    
     if(req.method == "POST"){
         env["CONTENT_LENGTH"] = std::to_string(req.body.size()); //safer than relying on Header from Request
         
