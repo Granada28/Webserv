@@ -95,19 +95,5 @@ bool CgiHandler::startProcess(const HttpRequest& req, const Client& client)
 }
 
 
-// called if isCgiRequest is true
-// Checks if Interpreter is needed, Interpreter exists with -xpermission, if Script has -r(or -x) persmissions
-CgiHandler::validateCgiFiles(const std::string& fullpath, const Client& cli){
 
-}
 
-//called from respond() to check extensions
-bool CgiHandler::isCgiRequest(const std::string& fullPath){
-    const std::string ext = ".py";
-    if (path.length() >= ext.length())
-    {
-        if(path.compare(path.length() - ext.length(), ext.length(), ext) == 0)
-            return true;
-    }
-    return false;       
-}

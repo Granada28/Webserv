@@ -1,0 +1,10 @@
+HTTP/1.1 200 OK             # status line. In bad case: Status: 400 Bad Request
+Content-Type: text/html
+Content-Length: 88      # added
+Connection: close       # added, preferred for CGI requests
+
+<!DOCTYPE html>
+<html><body>
+<h1>Hello from CGI!</h1>
+<p>Raw Query: a=5&b=10</p>
+</body></html>

@@ -10,7 +10,7 @@ static const LocationBlock* findMatchingLocation(const ServerBlock& server, cons
     size_t longestMatch = 0;
 
     std::cout << "Inside findMatchingLocation"<< std::endl;
-    std::cout << uriPath << std::endl;
+    std::cout << "uriPath: " << uriPath << std::endl;
 
     for (size_t i = 0; i < server.locations.size(); ++i)
     {
@@ -95,7 +95,7 @@ int main(){
     HttpRequest req;
     req.method  = "GET";
     req.version = "HTTP/1.1";
-    req.uri.path  = "/cgi-bin/text.cgi";
+    req.uri.path  = "/cgi-bin/RealBinary.cgi";
     req.uri.query = "input=Hello+World";
     req.uri.raw  = req.uri.path + "?" + req.uri.query;
     req.headers["Host"]            = "localhost:8080";
@@ -169,8 +169,8 @@ int CgiHandler::validateCgiFiles(Client& cli){
     cli.cgiState.script_path = root + cli.parser.req_.uri.path;
 
     //std::cout <<"checkextension "<< checkextension(cli.cgiState.script_path, ".py")<< std::endl;
-    std::cout << cli.cgiState.script_path << std::endl;
-    std::cout << loc->cgiPath << std::endl;
+    std::cout << "script_path: " << cli.cgiState.script_path << std::endl;
+    std::cout << "loc->cgiPath: " << loc->cgiPath << std::endl;
     //loc->cgiPath exists, if location block in configfile had a member like this
     //check Script file and if interpreter given by loc->cgiPath exists
     if(checkextension(cli.cgiState.script_path, ".py")){

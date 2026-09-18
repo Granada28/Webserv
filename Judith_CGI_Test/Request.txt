@@ -1,0 +1,5 @@
+GET /cgi-bin/calc.py?a=10&b=25&op=add HTTP/1.1\r\n
+Host: localhost:8080\r\n
+User-Agent: curl/7.88.1\r\n
+Accept: */*\r\n
+\r\n
