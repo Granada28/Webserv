@@ -4,54 +4,32 @@
 
 #include <string>
 #include <map>
-
-//#....
-
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
-#include <map>
 #include <sstream>
-#include <string>
-
-# include <iostream>
-# include <cstring>
-# include <fcntl.h>
+#include <iostream>
+#include <cstring>
+#include <fcntl.h>
 #include <unistd.h>
 #include <sys/types.h>
-#include <sys/uio.h>
 
-#include "Client.hpp"
-#include "Judith_ConfigParsing_Idee.hpp"
+// HttpParser.hpp defines HttpRequest and HttpResponse (stub).
+// Client.hpp defines Client struct and CgiState.
+// Config.hpp defines LocationBlock, ServerBlock.
+// NOTE: cgi.hpp must NOT include Judith_ConfigParsing_Idee.hpp (not valid C++).
 #include "HttpParser.hpp"
+#include "Client.hpp"
 
-struct HttpResponse{
-  int statusCode;
-  std::string statusMessage;
-  std::map<std::string, std::string> headers;
-  std::string body;
-};
-
-typedef union epoll_data {
-    void    *ptr; //Because epoll_data is a union, you must choose one: either use data.fd or use data.ptr. You cannot store both simultaneously.
-    int      fd;
-    uint32_t u32;
-    uint64_t u64;
-} epoll_data_t;
-
-struct epoll_event {
-    uint32_t     events; /* Epoll events bitmask (EPOLLIN, EPOLLOUT, etc.) */
-    epoll_data_t data;   /* User data variable (a union) */
-};
-
-
-//Here starts my code
+//Here starts CGI handler code
 class CgiHandler {
 public:
   // Only public interface your server event loop needs to call
   static bool isCgiRequest(const std::string& uri);
   static bool startProcess(const HttpRequest& req, const Client& client);
   static bool validateCgiFiles(std::string& fullpath, const Client& client);
+  static void handleCgiWrite(Client& cli);  // called when parent_out is EPOLLOUT-ready
+  static void handleCgiRead(Client& cli);   // called when parent_in  is EPOLLIN-ready
 
 private:
   CgiHandler(); //inhibit instantiation
@@ -70,13 +48,13 @@ private:
 
   // CGI Child functions
   static std::map<std::string, std::string> buildEnv(const HttpRequest& req);
-  static char**       buildArgv();
-  static char** env   envMapToChar(const std::map<std::string, std::string>& envMap);
+  static char**       buildArgv(const std::string& scriptPath, const std::string& interpreterPath);
+  static char**       envMapToChar(const std::map<std::string, std::string>& envMap);
 
   // CGI Read-Write functions
   static std::string  readCgiOutput(int fd);
   
-  // CGI Output parsing&validation
+  // CGI Output parsing & validation
   static bool parseCgiOutput(const std::string& raw, CgiResponse& cgi_response);
   static bool parseHeaderBlock(const std::string& block, CgiResponse& cgi_response);
   static bool isValidStatus(const std::string& val, CgiResponse& cgi_response);
@@ -90,7 +68,3 @@ private:
 
 
 #endif
-
-
-///////////////////////
-

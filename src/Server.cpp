@@ -58,12 +58,13 @@ void Server::remove_client(int fd)
 	}
 }
 
-Server::Server() : _server_fd(-1), _epoll_fd(-1), _server_address()
+Server::Server() : _server_fd(-1), _epoll_fd(-1), _server_address(), _config(NULL)
 {
 	
 }
 
-Server::Server(const sockaddr_in& config) : _server_fd(-1), _epoll_fd(-1), _server_address(config)
+Server::Server(const sockaddr_in& addr, const ConfigParser& cfg)
+	: _server_fd(-1), _epoll_fd(-1), _server_address(addr), _config(&cfg)
 {
 	//here I create the actual server socket
 	_server_fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -142,65 +143,17 @@ int Server::acceptClient()
 	return client_fd;
 }
 
-//Judiths respond Version. 
-//In general we need routing, where we also check for CGI
-bool Server::respond(Client& cli, int fd)
-{
-	HttpRequest request = cli.parser.request();
-	ServerBlock ServerBlock = cli.ServerBlock;
-	LocationBlock LocationBlock;
-	uri_
-
-	//maybe do 1,2,3,4 while parsing the HTTP Reuqest!
-
-	// 1. Routing. Check Uri path against servers{} location blocks in config file
-		locationBlock = findLocationBlock(ServerBlock, ) 
-	// 2. Check if request method is allowed in the block
-	// 3. Create actual Filepath using root + URI path
-		std::string fullPath = root(from config file) + cli.parser.req_.uri.path; //full path to file on disk
-	/* 4. Check if the Filepath matches an existing file
-		- check for file or directory
-		-> if its a directory: exit and handle directory!*\
-	
-	// ---- At this point its true: The requested File exists!
-
-	/* 5. Extension Matching: CGI Check!
-		-- check for .py
-		-> if `cgi: exit and handle CGI request*/
-
-	if (CgiHandler::isCgiRequest(cli.parser.req_.uri.path)) //check uri extension for .py
-	{
-    	// Lookup the interpreter configured for this location block (e.g., from location.cgi_pass)
-        std::string interpreterPath = locationBlock.getCgiInterpreter(".py");
-		
-		CgiHandler::validateCgiFiles(fullpath, cli);
-		CgiHandler::startProcess(request, cli); // this fills cli with CGI infos especially the fds
-		
-		//std::map<int, Client*> _client_map; is general epoll map
-		//its possible to distinguish pipe and Socket fds because fd is stored inside Cli Struct, which stores info abput fd
-		// Register the new CGI pipe file descriptors with epoll
-		if (cli->cgi.parent_out != -1) { //Only true if POST Request/ a body to send to pipe
-			_client_map[cli->cgi.parent_out] = cli;
-			addToEpoll(cli->cgi.parent_out, EPOLLOUT);
-		}
-		_client_map[cli->cgi.parent_in] = cli; //always need to listen to scripts output
-		addToEpoll(cli->cgi.parent_in, EPOLLIN);
-
-		//to discuss if the Clients Socket fd should be muted while waiting on CGI to finish
-
-    	return true;
-	}
-	
-	// ---- At this point its true: The request is Static, non CGI
-
-	/* 6. Execute Static path
-		- Serve the Static file
-		- (always a GET request bytheway)*/
-	
-}
-
-
-//Timo respond version:
+// respond() — routes and serves an HTTP request.
+//
+// TODO (Dev 3 — HTTP & CGI Master): implement full routing here using:
+//   1. cfg.matchServer(host_header, port)  -> const ServerBlock*
+//   2. cfg.findLocation(srv, uri_path)     -> const LocationBlock*
+//   3. Method check against loc.allowed_methods  (405 if not allowed)
+//   4. Build fullPath = (loc.root || srv.root) + uri_path
+//   5. stat() the fullPath: 404 if missing, handle dir vs file
+//   6. CGI check: if uri ends with loc.cgi_ext -> CgiHandler::startProcess()
+//   7. Otherwise: serve static file
+//
 bool Server::respond(Client& cli, int fd)
 {
 	if (send(fd, TEST_RESPONSE, strlen(TEST_RESPONSE), 0) == -1)
@@ -237,6 +190,7 @@ bool Server::respond(Client& cli, int fd)
 	}
 	return (true);
 }
+
 
 void Server::handleClient(Client& cli)
 {

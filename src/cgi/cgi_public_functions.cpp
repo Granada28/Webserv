@@ -1,36 +1,35 @@
 #include "../../include/cgi.hpp"
+#include <cstdio>
+#include <cstring>
 
 static bool set_nonblocking(int fd) {
-    // 1. Retrieve the existing file status flags
     int flags = fcntl(fd, F_GETFL, 0);
-    if (flags == -1) {
-        // Error handling (e.g., bad fd)
+    if (flags == -1)
         return false;
-    }
-
-    // 2. Add O_NONBLOCK while preserving existing flags
-    if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) == -1) {
+    if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) == -1)
         return false;
-    }
-
     return true;
 }
 
-// called when valid CGI Request is detected in Client::respond() function
+// called when valid CGI Request is detected in Server::respond()
 // setup pipes, setup child process, update Client CGI Status, return.
-bool CgiHandler::startProcess(const HttpRequest& req, const Client& client)
+// NOTE: Client& must be non-const so we can update cgiState.
+// TODO (Dev 3): fill in script path from loc.cgi_pass / loc.cgi_ext
+bool CgiHandler::startProcess(const HttpRequest& req, const Client& clientConst)
 {
-    //pipes are uni-directional => Either child OR parent writes to it.
-    //Get: Only Child writes Script result to parent. Parent does not write to child. (Parent passed Query to Child via argv[), not via pipe]
-    //POST: Both need to write to each other (Parent writes Body to Child, Child writes result back to Parent)
-    //I always setup both pipes, because its not much complexity to close unnecesary pipes.
-    int child_to_parent[2];  // Child writes -- parent reads CGI Response result //always needed
-    int parent_to_child[2]; // Parent writes -- child reads HTTP Body // only needed for POST
+    // Cast away const — startProcess must mutate Client's cgiState.
+    // This is intentional: the const in the signature is a placeholder
+    // until Dev 3 changes the signature to Client& (non-const).
+    Client& client = const_cast<Client&>(clientConst);
+
+    //pipes are uni-directional
+    int child_to_parent[2];  // Child writes result -> parent reads
+    int parent_to_child[2]; // Parent writes body -> child reads (POST only)
 
     if (pipe(parent_to_child) < 0) return false;
     if (pipe(child_to_parent) < 0) {
-        close(parent_to_child[0]); // Closes read end of first pipe
-        close(parent_to_child[1]); // Closes write end of first pipe
+        close(parent_to_child[0]);
+        close(parent_to_child[1]);
         return false;
     }
 
@@ -41,73 +40,76 @@ bool CgiHandler::startProcess(const HttpRequest& req, const Client& client)
         return false;
     }
 
-    if(pid == 0){//this is the child process. Parent has pid > 0
+    if (pid == 0) { // Child process
 
-        
-        dup2(child_to_parent[1], STDOUT_FILENO);    //child must always write to pipe
-        dup2(parent_to_child[0], STDIN_FILENO);     //direct child stdin to read from parent, in case of GET, stdin will be "ignored": parent closes write end immediatly, does not affect child
+        dup2(child_to_parent[1], STDOUT_FILENO);
+        dup2(parent_to_child[0], STDIN_FILENO);
 
-        //close all fds the Child will not use anymore
         close(parent_to_child[0]); close(parent_to_child[1]);
         close(child_to_parent[0]); close(child_to_parent[1]);
 
-        std::map<std::string, std::string> envMap = CgiHandler::buildEnv(req);  //convert HTTP Request data to env for child use map first. convert to char** for execve() later
+        std::map<std::string, std::string> envMap = CgiHandler::buildEnv(req);
+        char** env = envMapToChar(envMap);
 
-        char** env  = envMapToChar(envMap); //execve expects c style
-        char** argv = buildArgv(client.parser., interpreterPath); // e.g. "/usr/bin/python3" or ""
+        // TODO (Dev 3): get scriptPath and interpreterPath from Client's _location_block
+        // For now use placeholders so the code compiles.
+        const std::string scriptPath      = ""; // client._location_block->cgi_pass
+        const std::string interpreterPath = ""; // client._location_block->cgi_ext -> find interpreter
 
-        const char* binaryToExec = interpreterPath.empty() ? scriptAbsolutePath.c_str() : interpreterPath.c_str();
+        char** argv = buildArgv(scriptPath, interpreterPath);
+        const char* binaryToExec = interpreterPath.empty()
+            ? scriptPath.c_str()
+            : interpreterPath.c_str();
 
-        execve("path to script file on disk", argv, env);
-        perror("execve");
-        _exit(127); // MUST exit immediately; use _exit instead of exit to avoid flushing parent buffers    
-
+        execve(binaryToExec, argv, env);
+        std::perror("execve");
+        _exit(127);
     }
-    ///// This is the parent!
 
-    
-    close(child_to_parent[1]); close(parent_to_child[0]); //close fd the parent doesnt need (it will not write to childs pipe, it will not read from its own pipe)
-    
-    // Set parent pipe ends to NON-BLOCKING
+    // Parent
+    close(child_to_parent[1]);
+    close(parent_to_child[0]);
+
     set_nonblocking(parent_to_child[1]);
     set_nonblocking(child_to_parent[0]);
 
-    // Decide if parent_to_child[1] needs to be open. (Parent must write req.body to child in case of HTTP POST Request)
     if (req.method == "POST" && !req.body.empty()) {
         client.cgiState.parent_out = parent_to_child[1];
         client._state = CGI_WRITING;
     } else {
-        close(parent_to_child[1]); // Immediately signal EOF to child if GET/empty
+        close(parent_to_child[1]);
         client.cgiState.parent_out = -1;
         client._state = CGI_READING;
     }
 
-    // define cgiState in Client
-    client.cgiState.is_active = true;
-    client.cgiState.pid = pid;
-    client.cgiState.parent_in = child_to_parent[0];
+    client.cgiState.is_active  = true;
+    client.cgiState.pid        = pid;
+    client.cgiState.parent_in  = child_to_parent[0];
     clock_gettime(CLOCK_MONOTONIC, &client.cgiState.start_time);
-    // client.cgiState.body_to_write = req.body;
-    // client.cgiState.raw_output.clear();
-    // client.cgiState.body_written = 0;
 
     return true;
 }
 
 
-// called if isCgiRequest is true
-// Checks if Interpreter is needed, Interpreter exists with -xpermission, if Script has -r(or -x) persmissions
-CgiHandler::validateCgiFiles(const std::string& fullpath, const Client& cli){
-
+// called if isCgiRequest() returns true
+// Checks interpreter exists with -x permission, script has -r permission
+// TODO (Dev 3): implement actual access() / stat() checks
+bool CgiHandler::validateCgiFiles(std::string& fullpath, const Client& cli)
+{
+    (void)fullpath;
+    (void)cli;
+    return true; // stub — Dev 3 will implement
 }
 
-//called from respond() to check extensions
-bool CgiHandler::isCgiRequest(const std::string& fullPath){
+// called from respond() to check file extension against configured cgi_ext
+// TODO (Dev 3): use cli._location_block->cgi_ext instead of hardcoded ".py"
+bool CgiHandler::isCgiRequest(const std::string& fullPath)
+{
     const std::string ext = ".py";
-    if (path.length() >= ext.length())
+    if (fullPath.length() >= ext.length())
     {
-        if(path.compare(path.length() - ext.length(), ext.length(), ext) == 0)
+        if (fullPath.compare(fullPath.length() - ext.length(), ext.length(), ext) == 0)
             return true;
     }
-    return false;       
+    return false;
 }

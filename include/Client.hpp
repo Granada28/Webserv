@@ -14,6 +14,7 @@
 # define CLIENT_HPP
 
 #include "HttpParser.hpp"
+#include "ConfigParser.hpp"
 
 # define CLIENT_BUFFER_SIZE 4096
 
@@ -64,10 +65,21 @@ struct Client
 	ClientState			_state;
 	timespec			_last_activity;
 
-	//Judith:
-	CgiState			cgiState;
-	HttpResponse		HttpResponse;
-	const ServerBlock&	ServerBlock; //setup while parsing HttpRequest
+	// Judith / Config-layer:
+	// Set to NULL on construction; assigned by matchServer() once the
+	// HTTP Host: header is known. Never deallocate — owned by Config.
+	CgiState				cgiState;
+	HttpResponse			_response;
+	const ServerBlock*		_server_block;  // NULL until Host: header is parsed
+	const LocationBlock*	_location_block; // NULL until URI is routed
+
+	Client()
+		: _client_fd(-1)
+		, keep_alive(false)
+		, _state(WAITING_FOR_REQUEST)
+		, _server_block(NULL)
+		, _location_block(NULL)
+	{}
 };
 
 // class Client

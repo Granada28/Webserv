@@ -15,11 +15,12 @@
 
 #include "tempMono.hpp"
 #include "Client.hpp"
+#include "ConfigParser.hpp"
 class Server
 {
 	public:
 		Server();
-		Server(const sockaddr_in& config);
+		Server(const sockaddr_in& addr, const ConfigParser& cfg);
 		~Server();
 		//make copy (=) and copy assignment constructor(Server(Server))
 		bool	createServer();
@@ -41,6 +42,7 @@ class Server
 		std::map<int, Client>	_client_map;
 		epoll_event				_events[MAX_CLIENT_AMOUNT];
 		timespec				_last_sweep;
+		const ConfigParser*			_config; // NULL when default-constructed
 };
 
 #endif
