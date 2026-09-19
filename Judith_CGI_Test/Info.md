@@ -4,7 +4,7 @@ Suppose these are true:
     - isCgiRequest(const std::string& uri) == true
     - validateCgiFiles(std::string& fullpath, const Client& client) == true (CGI Files exist with correct persmission)
 
-My function startProcess(const HttpRequest& req, const Client& client);
+My function execCgi(const HttpRequest& req, const Client& client);
     - gets a fully parsed HTTP CGI Request
     - gets a correctly setup Client
 

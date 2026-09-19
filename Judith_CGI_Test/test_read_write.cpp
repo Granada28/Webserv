@@ -13,80 +13,66 @@ HttpResponse CgiHandler::CgiToHttpResponse(const CgiResponse& cgi_response)
 }
 
 
-void CgiHandler::handleCgiWrite(const Client& cli){
+void CgiHandler::writeCgi(Client& cli){
+    // Parent must write HTTP req.body (std::string) to Script Child in case of HTTP POST Request)
+    // HTTP Request Headers have been passed to Child via envMap
 
-/* Old code, but concept right
+    cli.cgiState.bytes_written = 0;
+    const char* buf = cli.parser.req_.body.data();
+    size_t bytes_left = cli.parser.req_.body.size();
+    size_t total_written = 0;
 
-    //Writing to child
-    if (req.method == "POST" && !req.body.empty()) {
-        write(fd_parent[1], req.body.data(), req.body.size());    //data is send to parent_pipe and gets stored in kernel buffer until the Child(execve) reads the data from it! Child/Scripts is stuck reading until the parent closes the write end of the parent_pipe
-    }
-    
-    //Closing write end from parent pipe. Signals EOF to child reading from the pipe (fd_parent[0]/stdin)
-    //POST: Body has already been sent // GET: 0 bytes read, just continiues
-    close(fd_parent[1]);
-
-    // 4. Always read stdout the same way
-    std::string cgi_output = readcgiState.output(fd_child[0]);
-
-    close(fd_child[0]);
-
-    int	status = 0;
-    waitpid(pid, &status, 0);
-
-
-    /*
-    Important: Always check WIFEXITED(status) before calling WEXITSTATUS(status). 
-    WEXITSTATUS is only reliable if Pocess was not terminated by an unhandeled signal.
-    If the process was terminated by an unhandled signal (such as a segfault or abort), 
-    WEXITSTATUS returns garbage data.
-    */
-/*
-    if (WIFEXITED(status)) //true (non-zero) if Child ended normally (no unhandeled signal (e.g., SIGSEGV, SIGKILL))
-    { 
-        int exit_code = WEXITSTATUS(status);
-
-        if (exit_code == 127){ // execve failed, reason not important
-            return http_error_response(502);
-        } 
-        else if (exit_code != 0){ //Script Process crashed, exit code != 0
-            return http_error_response(502);
+    while (bytes_left > 0) {
+        ssize_t written = write(cli.cgiState.parent_out, buf + total_written, bytes_left);
+        if (written <= 0) {
+            //close all pipes, delete their epoll
+            //register client fd for EPOLLOUT
+            //write HTTP Response to CLIENT FD =  trigger handleClientWrite()
         }
+        total_written += written;
+        bytes_left -= written;
     }
-    else if (WIFSIGNALED(status))
-    {
-        // Child was killed by a signal (e.g., SIGSEGV, SIGKILL)
-        int term_sig = WTERMSIG(status);
-        std::cerr << "CGI process terminated by signal: " << term_sig << "\n";
+    if(bytes_left == 0){
+        //close parent_out pipe, delete their epoll
+        //closing pipe meand Child has complete input and can now run.
+        //function needs to return safely
     }
-
-    CgiHandler::CgiResponse cgi_response;
-    if(!CgiHandler::parseCgiOutput(cgi_output, cgi_response))
-        return http_error_response(502);
-
-    return CgiHandler::CgiToHttpResponse(cgi_response);
-
-*/
-    
 }
 
 
 //called from cgi_execute
 //reads Scripts output from the pipe chunkwise in raw bytes
-void CgiHandler::handleCgiRead(const Client& cli)
+//if ouput is complete (read()=0) this function parses the Output
+void CgiHandler::readCgi(Client& cli)
 {
-    std::string output;
     char buffer[4096]; // Read in chunks of 4 KB
     ssize_t bytes_read;
     
-    // Loop until read() returns 0 (EOF) or -1 (error)
-    while ((bytes_read = read(client.pipe_, buffer, sizeof(buffer))) > 0) {
-        output.append(buffer, bytes_read); //handles binary safety internally (it does not stop at null \0 bytes if you provide the length (bytes_read)).
+    // Loop until EOF (0) or error / non-blocking drain (-1)
+    while ((bytes_read = read(cli.cgiState.parent_in, buffer, sizeof(buffer))) > 0) {
+        // Appends raw bytes safely, preserving null bytes (\0) for binary output (e.g. images)
+        cli.cgiState.raw_output.append(buffer, static_cast<size_t>(bytes_read));
     }
-    if (bytes_read < 0) {
-        perror("read");   // Handle read error ?
-    }
-    return output;
+
+    if(bytes_read < 0 && (errno != EAGAIN || errno != EWOULDBLOCK || errno != EINTR))
+        //send Error Response
+
+    // Child finished output (EOF) bytes read = 0
+        // --- A. Unregister and close the pipe cli.cgiState.parent_in ---
+        // --- B. Reap the child process ---
+        int exit_status = 0;
+        waitpid(cli.cgiState.pid, &exit_status, WNOHANG);
+        cli.cgiState.is_active = false;
+        // --- C. Parse output into HTTP response ---
+        if (WIFEXITED(exit_status) && WEXITSTATUS(exit_status) != 0) {// Script crashed or exited with error
+            //send Error Response
+        } else {
+            // Build proper HTTP/1.1 200 OK + CGI headers + CGI body
+            if(CgiHandler::parseCgiOutput(cli))
+
+        }
+    
+
 }
 
 

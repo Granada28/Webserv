@@ -1,6 +1,48 @@
 #include "t_test.hpp"
 
-//called from CgiHandler::startProcess in ChildProcess to populate argv
+/* helper EPOLL
+bool Server::addToEpoll(int fd, uint32_t events) {
+    struct epoll_event ev;
+    ev.events = events;
+    ev.data.fd = fd; // Just pass the integer FD!
+
+    if (epoll_ctl(this->epoll_fd, EPOLL_CTL_ADD, fd, &ev) == -1) {
+        perror("epoll_ctl: add");
+        return false;
+    }
+    return true;
+}
+
+
+//Make PIPES non blocking 
+//register PIPES them with EPOLL -> NEED ACCESS TO SERVER CLIENT MAP
+//Set CGIStatus as active and register CLIENT for active CGI Process
+void CgiHandler::epollSetupCGI(Client& cli){
+
+
+    //Setupepoll for writing HTTP Request to Child
+
+    //Setup epoll for READING output
+    set_nonblocking(cli.cgiState.parent_in);
+    add_to_epoll(cli.cgiState.parent_in, EPOLLIN);
+
+    if (cli.parser.req_.method == "POST" && !cli.parser.req_.body.empty()){
+        set_nonblocking(cli.cgiState.parent_out);
+        add_to_epoll(cli.cgiState.parent_out, EPOLLOUT);
+    } else { // If GET or empty body, close write end immediately so the child gets EOF on stdin
+        
+        close(cli.cgiState.parent_out);
+        cli.cgiState.parent_out = -1;
+    }
+    cli.cgiState.is_active = true;
+    //cli.cgiState.start_time = std::time(NULL);
+    // RETURN TO MAIN LOOP. Do not write, do not read here!
+    
+    //server.active_cgi_clients.push_back(&cli); // Maybe For Fast (timeout) tracking with direct pointer access: std::list<Client*> active_cgi_clients;
+}
+*/
+
+//called from CgiHandler::execCgi in ChildProcess to populate argv
 char** CgiHandler::buildArgv(const Client& cli){
 
     char **argv = new char*[3];
@@ -34,7 +76,7 @@ char** CgiHandler::buildArgv(const Client& cli){
 }
 
 
-//called from CgiHandler::startProcess in ChildProcess to populate argv
+//called from CgiHandler::execCgi in ChildProcess to populate argv
 char** CgiHandler::envMapToChar(const std::map<std::string, std::string>& envMap){
     // Allocate space for N pointers + 1 terminating NULL pointer
     char** envp = new char*[envMap.size() + 1];
@@ -59,7 +101,7 @@ char** CgiHandler::envMapToChar(const std::map<std::string, std::string>& envMap
 }
 
 
-//called from CgiHandler::startProcess in ChildProcess to populate env[][]
+//called from CgiHandler::execCgi in ChildProcess to populate env[][]
 std::map<std::string, std::string> CgiHandler::buildEnv(const HttpRequest& req, const Client& cli)
 {
     std::map<std::string, std::string> env;

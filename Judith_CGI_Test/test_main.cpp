@@ -56,15 +56,6 @@ bool checkextension(const std::string& path, const std::string& ext){
     return false;       
 }
 
-//called from respond() to check extensions
-bool CgiHandler::isCgiRequest(const std::string& path){
-    const std::string ext = ".py";
-
-    if (checkextension(path, ".py") || checkextension(path, ".cgi")){
-        return true;
-    }
-    return false;
-}
 
 int main(){
 
@@ -107,6 +98,9 @@ int main(){
     Client cli(-1, srv);    //Client has a default CgiState when created
     cli.parser.req_ = req;
 
+    //run this inside handleClientRead
+    //When the full HTTP request has been received from the browser, launch the CGI and mute EPOLLIN on the client socket so you don't read garbage while waiting for Python
+    //....
 
 
     // bool test = CgiHandler::isCgiRequest(cli.parser.req_.uri.path);
@@ -117,10 +111,11 @@ int main(){
             printf("Error from validateCgiFiles()");
             return 0;
         }
-        printf("save return from validate cgi function");
+        printf("save return from validate cgi function\n");
 
-		CgiHandler::startProcess(req, cli); // this fills cli with CGI infos especially the fds
-		
+        CgiHandler::runCGI(cli);
+
+        
 		//std::map<int, Client*> _client_map; is general epoll map
 		//its possible to distinguish pipe and Socket fds because fd is stored inside Cli Struct, which stores info abput fd
 		// Register the new CGI pipe file descriptors with epoll

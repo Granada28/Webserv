@@ -119,7 +119,7 @@ int main(){
         }
         printf("save return from validate cgi function");
 
-		CgiHandler::startProcess(req, cli); // this fills cli with CGI infos especially the fds
+		CgiHandler::execCgi(req, cli); // this fills cli with CGI infos especially the fds
 		
 		//std::map<int, Client*> _client_map; is general epoll map
 		//its possible to distinguish pipe and Socket fds because fd is stored inside Cli Struct, which stores info abput fd
