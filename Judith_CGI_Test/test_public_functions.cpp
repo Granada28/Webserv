@@ -58,35 +58,17 @@ bool test_waitpid(Client& cli){
 void CgiHandler::runCGI(Client& cli){
 
 /// Setup pipes, fork(), and execve()
-    if(CgiHandler::execCgi(cli) != 0){ // Only for testing
+    int exitcode = CgiHandler::execCgi(cli);
+
+//// This is the parent! basically directly after fork()
+    if(exitcode != 0){ // 🚧  Only for testing
 	    std::cout << "syscall errors in parent process"<< std::endl;
     }
+    //🚧  Testing Child Process with waitpid, dont do that in real webserv!
     if(test_waitpid(cli) != 0)
         return;
 
-//// This is the parent! basically directly after fork()
-//    CgiHandler::epollSetupCGI(cli);
-
-///// In webserv: return here, only read and write if epoll get triggered in epoll eventloop!
-
-
-//// Write to Child Process
-    if (cli.parser.req_.method == "POST" && !cli.parser.req_.body.empty())
-        writeCgi(cli);
-
-//// Close write end
-    close(cli.cgiState.parent_out); // signal EOF to child, triggers epoll
-    cli.cgiState.parent_out = -1;
-
-//// Read from Child Process
-    //std::string cgi_output = readcgiState.output(fd_child[0]);
-    readCgi(cli);
-    
-// CgiHandler::CgiResponse cgi_response;
-    //if(!CgiHandler::parseCgiOutput(cgi_output, cgi_response))
-    //  return http_error_response(502);
-
-    //return CgiHandler::CgiToHttpResponse(cgi_response);
+//      CgiHandler::epollSetupCGI(cli); // 🚧   test later in real program 🚧 
 
 
 }
@@ -133,7 +115,7 @@ int CgiHandler::execCgi(Client& cli)
         char** env  = envMapToChar(envMap); //execve expects c style
         char** argv = buildArgv(cli);// e.g. "/usr/bin/python3" or ""
 
-/////////// TESTING envMap and char** env
+/////////// 🚧 TESTING envMap and char** env
         std::cerr << "--- MAP CGI Environment Variables (" << envMap.size() << ") ---" << std::endl;
         for (std::map<std::string, std::string>::const_iterator it = envMap.begin(); it != envMap.end(); ++it) {
             std::cerr << it->first << "=" << it->second << std::endl;
@@ -146,9 +128,9 @@ int CgiHandler::execCgi(Client& cli)
             std::cerr << "[" << i << "] " << env[i] << std::endl;
         }
         std::cerr << "----------------------------" << std::endl;    
-/////////// end
+/////////// 🚧 end
         
-        //const char* binaryToExec = "Quatsch";
+        //const char* binaryToExec = "Quatsch";     //🚧 
         const char* binaryToExec = cli.cgiState.interpreter_path.empty() ? cli.cgiState.script_path.c_str() : cli.cgiState.interpreter_path.c_str();
 
         execve(binaryToExec, argv, env);

@@ -30,11 +30,11 @@ struct HttpResponse{
 };
 
 struct CgiResponse{
-  int statusCode;
-  std::string statusMessage;
-  std::map<std::string, std::string> headers;
-  std::string body;
-};
+    int cgi_statusCode;
+    std::string cgi_statusMessage;
+    std::map<std::string, std::string> cgi_headers;
+    std::string cgi_body;
+  };
 
 struct Uri {
   std::string path;
@@ -77,8 +77,22 @@ struct ServerBlock {
     std::vector<LocationBlock> locations; //stores individual location{} blocks of the server{} block
 };
 
-struct CgiState
-{
+
+
+//dummy
+class HttpParser {
+  public:
+    HttpParser() {}
+    HttpParser(const HttpParser &src) { (void)src; }
+    HttpParser &operator=(const HttpParser &src) { (void)src; return *this; }
+    ~HttpParser() {}
+
+    HttpRequest req_;
+};
+
+
+ struct CgiState
+  {
     pid_t       pid;
     int         parent_out;     // Write end: send body to CGI stdin (-1 if closed/unused)
     int         parent_in;      // Read end: read output from CGI stdout (-1 if closed)
@@ -96,18 +110,7 @@ struct CgiState
     std::string raw_output;     // Raw data collected from CGI stdout
     CgiResponse cgi_response;
     CgiState() : pid(-1), parent_out(-1), parent_in(-1), bytes_written(0), is_active(false), script_path(""), interpreter_path(""){}
-};
-
-//dummy
-class HttpParser {
-  public:
-    HttpParser() {}
-    HttpParser(const HttpParser &src) { (void)src; }
-    HttpParser &operator=(const HttpParser &src) { (void)src; return *this; }
-    ~HttpParser() {}
-
-    HttpRequest req_;
-};
+  };
 
 struct Client
 {
@@ -192,25 +195,17 @@ public:
   static bool isCgiRequest(const std::string& uri);
 
   // Public CGI Read-Write functions called if epoll triggers
-  static bool readCgi(Client& cli);
+  static void readCgi(Client& cli);
   static void writeCgi(Client& cli);
 
 private:
   CgiHandler(); //inhibit instantiation
 
-  struct CgiResponse {
-    int statusCode;
-    std::string statusMessage;
-    std::map<std::string, std::string> headers;
-    std::string body;
-
-    CgiResponse() : statusCode(0), statusMessage("") {}
-  };
 
   // CGI Output parsing&validation. Need to be public because called from within readCGI
   static bool parseCgiOutput(Client& cli);
-  static bool parseHeaderBlock(Client& cli, const std::string& HeaderBlock);
-  static bool isValidStatus(Client& cli, const std::string& val);
+  static bool parseHeaderBlock(CgiResponse& cgi_response, const std::string& HeaderBlock);
+  static bool getValidStatus(CgiResponse& cgi_response, const std::string& value);
   static bool isValidContentType(const std::string& ct);
   static bool isValidKey(const std::string& key);
   static bool isValidCgiOutput(std::string& cgi_output, CgiResponse& cgi_response);

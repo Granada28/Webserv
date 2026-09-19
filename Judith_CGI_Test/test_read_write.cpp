@@ -60,17 +60,20 @@ void CgiHandler::readCgi(Client& cli)
     // Child finished output (EOF) bytes read = 0
         // --- A. Unregister and close the pipe cli.cgiState.parent_in ---
         // --- B. Reap the child process ---
-        int exit_status = 0;
-        waitpid(cli.cgiState.pid, &exit_status, WNOHANG);
-        cli.cgiState.is_active = false;
-        // --- C. Parse output into HTTP response ---
-        if (WIFEXITED(exit_status) && WEXITSTATUS(exit_status) != 0) {// Script crashed or exited with error
-            //send Error Response
+    /* 
+        // int exit_status = 0;
+        // waitpid(cli.cgiState.pid, &exit_status, WNOHANG);
+        // cli.cgiState.is_active = false;
+        // // --- C. Parse output into HTTP response ---
+        // if (WIFEXITED(exit_status) && WEXITSTATUS(exit_status) != 0) {// Script crashed or exited with error
+        //     //send Error Response
         } else {
+    */
             // Build proper HTTP/1.1 200 OK + CGI headers + CGI body
-            if(CgiHandler::parseCgiOutput(cli))
 
-        }
+            //if(CgiHandler::parseCgiOutput(cli))
+
+    //    
     
 
 }

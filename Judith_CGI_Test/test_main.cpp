@@ -95,7 +95,7 @@ int main(){
     req.content_length = 0;
     
     // 3. Instantiate the Client (passing dummy fd = -1 and our server block)
-    Client cli(-1, srv);    //Client has a default CgiState when created
+    Client cli(-1, srv);    //Client has a default CgiState when created 
     cli.parser.req_ = req;
 
     //run this inside handleClientRead
@@ -103,30 +103,36 @@ int main(){
     //....
 
 
-    // bool test = CgiHandler::isCgiRequest(cli.parser.req_.uri.path);
-    // std::cout << test<< std::endl;
+    // bool test = CgiHandler::isCgiRequest(cli.parser.req_.uri.path); //🚧 
+    // std::cout << test<< std::endl;                                   //🚧 
     if (CgiHandler::isCgiRequest(cli.parser.req_.uri.path)) //check uri extension for .py
 	{	
 		if(CgiHandler::validateCgiFiles(cli) != 200){
             printf("Error from validateCgiFiles()");
             return 0;
-        }
         printf("save return from validate cgi function\n");
 
         CgiHandler::runCGI(cli);
+    }
+    //
+///// ❗ 🚧 In webserv: return here with void to epoll eventloop,
+//          If anything went wrong during runCGI(cli), fd and epoll are set to send error response to client via epoll eventloop
+//          Only ever read and write if epoll gets triggered in epoll eventloop! 🚧 ❗\\\\\\
 
-        
-		//std::map<int, Client*> _client_map; is general epoll map
-		//its possible to distinguish pipe and Socket fds because fd is stored inside Cli Struct, which stores info abput fd
-		// Register the new CGI pipe file descriptors with epoll
-		// if (cli->cgi.parent_out != -1) { //Only true if POST Request/ a body to send to pipe
-		// 	_client_map[cli->cgi.parent_out] = cli;
-		// 	addToEpoll(cli->cgi.parent_out, EPOLLOUT);
-		// }
-		// _client_map[cli->cgi.parent_in] = cli; //always need to listen to scripts output
-		// addToEpoll(cli->cgi.parent_in, EPOLLIN);
 
-		//to discuss if the Clients Socket fd should be muted while waiting on CGI to finish
+//// Write to Child Process
+    if (cli.parser.req_.method == "POST" && !cli.parser.req_.body.empty())
+        writeCgi(cli);
+
+//// Close write end
+    close(cli.cgiState.parent_out); // signal EOF to child, triggers epoll
+    cli.cgiState.parent_out = -1;
+
+//// Read from Child Process
+    //std::string cgi_output = readcgiState.output(fd_child[0]);
+    readCgi(cli);
+
+        //to discuss if the Clients Socket fd should be muted while waiting on CGI to finish
 
     	return 0;
 	}
