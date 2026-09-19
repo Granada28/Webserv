@@ -18,17 +18,18 @@ RM = rm -f
 MAKEFLAGS += --silent
 
 SRC = $(wildcard src/*.cpp) \
-# SRC =	src/main.cpp \
+      $(wildcard src/cgi/*.cpp)
 
-OBJ = $(SRC:src/%.cpp=obj/%.o)
+OBJ_DIR = obj
+OBJ = $(patsubst src/%.cpp,$(OBJ_DIR)/%.o,$(SRC))
 
 all: $(NAME)
 
 $(NAME): $(OBJ)
 	@$(CXX) $(CXXFLAGS) $(OBJ) -o $(NAME)
 
-obj/%.o: src/%.cpp
-	@mkdir -p obj
+$(OBJ_DIR)/%.o: src/%.cpp
+	@mkdir -p $(dir $@)
 	@$(CXX) $(CXXFLAGS) -c $< -o $@
 
 clean:
