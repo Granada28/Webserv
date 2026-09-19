@@ -1,0 +1,529 @@
+/* ************************************************************************** */
+/*                                                                            */
+/*                                                        :::      ::::::::   */
+/*   ConfigParser.cpp                                   :+:      :+:    :+:   */
+/*                                                    +:+ +:+         +:+     */
+/*   By: webserv <webserv@student.42wolfsburg.de>   +#+  +:+       +#+        */
+/*                                                +#+#+#+#+#+   +#+           */
+/*   Created: 2026/09/19 by webserv                #+#    #+#                 */
+/*   Updated: 2026/09/19 by webserv               ###   ########.fr           */
+/*                                                                            */
+/* ************************************************************************** */
+
+#include "../include/ConfigParser.hpp"
+
+#include <cctype>
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+// ════════════════════════════════════════════════════════════════════════════
+// Static utility helpers (file-scope only, not part of the class)
+// ════════════════════════════════════════════════════════════════════════════
+
+static std::string makeError(const std::string& msg, int line)
+{
+    std::ostringstream oss;
+    oss << "Config error (line " << line << "): " << msg;
+    return oss.str();
+}
+
+// Parse "10M", "512K", "2G" -> bytes as size_t
+static size_t parseSizeValue(const std::string& raw, int line)
+{
+    if (raw.empty())
+        throw ConfigParser::ConfigException(makeError("empty size value", line));
+
+    std::string digits = raw;
+    size_t      mult   = 1;
+    char        last   = raw[raw.size() - 1];
+
+    if (std::isalpha(last))
+    {
+        digits = raw.substr(0, raw.size() - 1);
+        char ul = static_cast<char>(std::toupper(last));
+        if      (ul == 'K') mult = 1024UL;
+        else if (ul == 'M') mult = 1024UL * 1024UL;
+        else if (ul == 'G') mult = 1024UL * 1024UL * 1024UL;
+        else
+            throw ConfigParser::ConfigException(makeError(
+                "unknown size suffix '" + std::string(1, last) + "' (use K, M or G)", line));
+    }
+
+    for (size_t i = 0; i < digits.size(); ++i)
+        if (!std::isdigit(digits[i]))
+            throw ConfigParser::ConfigException(makeError("invalid size value '" + raw + "'", line));
+
+    if (digits.empty())
+        throw ConfigParser::ConfigException(makeError("invalid size value '" + raw + "'", line));
+
+    size_t val = static_cast<size_t>(std::atol(digits.c_str()));
+    return val * mult;
+}
+
+// Parse "host:port" or just "port"
+static void parseListenValue(const std::string& raw, int line,
+                              std::string& host, int& port)
+{
+    size_t      colon = raw.find(':');
+    std::string portStr;
+
+    if (colon != std::string::npos)
+    {
+        host    = raw.substr(0, colon);
+        portStr = raw.substr(colon + 1);
+    }
+    else
+    {
+        host    = "0.0.0.0";
+        portStr = raw;
+    }
+
+    for (size_t i = 0; i < portStr.size(); ++i)
+        if (!std::isdigit(portStr[i]))
+            throw ConfigParser::ConfigException(makeError("invalid port '" + portStr + "'", line));
+
+    port = std::atoi(portStr.c_str());
+    if (port < 1 || port > 65535)
+        throw ConfigParser::ConfigException(makeError(
+            "port " + portStr + " out of range (1-65535)", line));
+}
+
+static bool isValidMethod(const std::string& m)
+{
+    return m == "GET" || m == "POST" || m == "DELETE";
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// ConfigParser — constructor / destructor
+// ════════════════════════════════════════════════════════════════════════════
+
+ConfigParser::ConfigParser() : _pos(0) {}
+ConfigParser::~ConfigParser() {}
+
+// ════════════════════════════════════════════════════════════════════════════
+// ConfigParser::tokenize
+// Reads the raw source string and fills _tokens.
+// ════════════════════════════════════════════════════════════════════════════
+
+void ConfigParser::tokenize(const std::string& src)
+{
+    _tokens.clear();
+    size_t i    = 0;
+    int    line = 1;
+
+    while (i < src.size())
+    {
+        char c = src[i];
+
+        // Skip whitespace
+        if (c == '\n') { ++line; ++i; continue; }
+        if (std::isspace(c)) { ++i; continue; }
+
+        // Skip # comments
+        if (c == '#')
+        {
+            while (i < src.size() && src[i] != '\n')
+                ++i;
+            continue;
+        }
+
+        if (c == '{') { _tokens.push_back(Token(TOK_OPEN_BRACE,  "{", line)); ++i; continue; }
+        if (c == '}') { _tokens.push_back(Token(TOK_CLOSE_BRACE, "}", line)); ++i; continue; }
+        if (c == ';') { _tokens.push_back(Token(TOK_SEMICOLON,   ";", line)); ++i; continue; }
+
+        // Word token (quoted or unquoted)
+        std::string word;
+        if (c == '"' || c == '\'')
+        {
+            char quote = c;
+            ++i;
+            while (i < src.size() && src[i] != quote)
+            {
+                if (src[i] == '\n') ++line;
+                word += src[i++];
+            }
+            if (i < src.size()) ++i; // consume closing quote
+        }
+        else
+        {
+            while (i < src.size() && !std::isspace(src[i]) &&
+                   src[i] != '{' && src[i] != '}' && src[i] != ';' && src[i] != '#')
+                word += src[i++];
+        }
+        if (!word.empty())
+            _tokens.push_back(Token(TOK_WORD, word, line));
+    }
+    _tokens.push_back(Token(TOK_EOF, "", line));
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// ConfigParser — token access helpers
+// ════════════════════════════════════════════════════════════════════════════
+
+const ConfigParser::Token& ConfigParser::peek() const
+{
+    return _tokens[_pos];
+}
+
+ConfigParser::Token ConfigParser::nextToken()
+{
+    Token t = _tokens[_pos];
+    if (t.type != TOK_EOF) ++_pos;
+    return t;
+}
+
+ConfigParser::Token ConfigParser::consume(TokenType expected)
+{
+    Token t = nextToken();
+    if (t.type != expected)
+    {
+        std::string got;
+        if      (t.type == TOK_OPEN_BRACE)  got = "'{'";
+        else if (t.type == TOK_CLOSE_BRACE) got = "'}'";
+        else if (t.type == TOK_SEMICOLON)   got = "';'";
+        else if (t.type == TOK_EOF)          got = "end of file";
+        else                                 got = "'" + t.value + "'";
+
+        std::string exp;
+        if      (expected == TOK_OPEN_BRACE)  exp = "'{'";
+        else if (expected == TOK_CLOSE_BRACE) exp = "'}'";
+        else if (expected == TOK_SEMICOLON)   exp = "';'";
+        else                                   exp = "a word";
+
+        throw ConfigException(makeError("expected " + exp + ", got " + got, t.line));
+    }
+    return t;
+}
+
+// Collect all WORD tokens until ';', consume the ';', return values.
+std::vector<std::string> ConfigParser::collectArgs(int& outLine)
+{
+    std::vector<std::string> args;
+    outLine = peek().line;
+    while (peek().type == TOK_WORD)
+        args.push_back(nextToken().value);
+    consume(TOK_SEMICOLON);
+    return args;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// ConfigParser::runParser
+// Top-level loop: expects zero or more `server { }` blocks.
+// ════════════════════════════════════════════════════════════════════════════
+
+std::vector<ServerBlock> ConfigParser::runParser()
+{
+    std::vector<ServerBlock> servers;
+
+    while (peek().type != TOK_EOF)
+    {
+        Token t = consume(TOK_WORD);
+        if (t.value != "server")
+            throw ConfigException(makeError(
+                "expected 'server', got '" + t.value + "'", t.line));
+        servers.push_back(parseServer());
+    }
+
+    if (servers.empty())
+        throw ConfigException(makeError("config file has no server blocks", 0));
+
+    return servers;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// ConfigParser::parseServer
+// Parses one `server { ... }` block.
+// ════════════════════════════════════════════════════════════════════════════
+
+ServerBlock ConfigParser::parseServer()
+{
+    ServerBlock srv;
+    bool        hasListen = false;
+
+    consume(TOK_OPEN_BRACE);
+
+    while (peek().type != TOK_CLOSE_BRACE)
+    {
+        if (peek().type == TOK_EOF)
+            throw ConfigException(makeError("unexpected end of file in server block", peek().line));
+
+        Token key = consume(TOK_WORD);
+        int   argLine;
+
+        if (key.value == "listen")
+        {
+            if (hasListen)
+                throw ConfigException(makeError("duplicate 'listen' directive", key.line));
+            std::vector<std::string> args = collectArgs(argLine);
+            if (args.empty())
+                throw ConfigException(makeError("'listen' requires a value", key.line));
+            parseListenValue(args[0], key.line, srv.host, srv.port);
+            hasListen = true;
+        }
+        else if (key.value == "server_name")
+        {
+            std::vector<std::string> args = collectArgs(argLine);
+            for (size_t i = 0; i < args.size(); ++i)
+                srv.server_names.push_back(args[i]);
+        }
+        else if (key.value == "root")
+        {
+            std::vector<std::string> args = collectArgs(argLine);
+            if (args.empty())
+                throw ConfigException(makeError("'root' requires a path", key.line));
+            if (!srv.root.empty())
+                throw ConfigException(makeError("duplicate 'root' directive", key.line));
+            srv.root = args[0];
+        }
+        else if (key.value == "client_max_body_size")
+        {
+            std::vector<std::string> args = collectArgs(argLine);
+            if (args.empty())
+                throw ConfigException(makeError("'client_max_body_size' requires a value", key.line));
+            srv.client_max_body_size = parseSizeValue(args[0], key.line);
+        }
+        else if (key.value == "error_page")
+        {
+            std::vector<std::string> args = collectArgs(argLine);
+            if (args.size() < 2)
+                throw ConfigException(makeError("'error_page' requires code(s) and a path", key.line));
+            std::string path = args.back();
+            for (size_t i = 0; i < args.size() - 1; ++i)
+            {
+                for (size_t j = 0; j < args[i].size(); ++j)
+                    if (!std::isdigit(args[i][j]))
+                        throw ConfigException(makeError(
+                            "invalid error code '" + args[i] + "'", key.line));
+                int code = std::atoi(args[i].c_str());
+                if (code < 300 || code > 599)
+                    throw ConfigException(makeError(
+                        "error_page code " + args[i] + " out of range (300-599)", key.line));
+                srv.error_pages[code] = path;
+            }
+        }
+        else if (key.value == "location")
+        {
+            if (peek().type != TOK_WORD)
+                throw ConfigException(makeError("'location' requires a path", key.line));
+            std::string locPath = nextToken().value;
+            srv.locations.push_back(parseLocation(locPath));
+        }
+        else
+        {
+            std::cerr << "Config warning (line " << key.line
+                      << "): unknown server directive '" << key.value << "', ignoring.\n";
+            while (peek().type == TOK_WORD) nextToken();
+            consume(TOK_SEMICOLON);
+        }
+    }
+
+    consume(TOK_CLOSE_BRACE);
+
+    if (!hasListen)
+        throw ConfigException(makeError("server block is missing 'listen' directive", 0));
+
+    return srv;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// ConfigParser::parseLocation
+// Parses one `location <path> { ... }` block.
+// ════════════════════════════════════════════════════════════════════════════
+
+LocationBlock ConfigParser::parseLocation(const std::string& path)
+{
+    LocationBlock loc;
+    loc.path = path;
+
+    consume(TOK_OPEN_BRACE);
+
+    while (peek().type != TOK_CLOSE_BRACE)
+    {
+        if (peek().type == TOK_EOF)
+            throw ConfigException(makeError("unexpected end of file in location block", peek().line));
+
+        Token key = consume(TOK_WORD);
+        int   argLine;
+
+        if (key.value == "allowed_methods")
+        {
+            std::vector<std::string> args = collectArgs(argLine);
+            if (args.empty())
+                throw ConfigException(makeError("'allowed_methods' requires at least one method", key.line));
+            for (size_t i = 0; i < args.size(); ++i)
+            {
+                if (!isValidMethod(args[i]))
+                    throw ConfigException(makeError(
+                        "unknown HTTP method '" + args[i] + "' (allowed: GET POST DELETE)", key.line));
+                loc.allowed_methods.push_back(args[i]);
+            }
+        }
+        else if (key.value == "root")
+        {
+            std::vector<std::string> args = collectArgs(argLine);
+            if (args.empty())
+                throw ConfigException(makeError("'root' requires a path", key.line));
+            loc.root = args[0];
+        }
+        else if (key.value == "index")
+        {
+            std::vector<std::string> args = collectArgs(argLine);
+            if (args.empty())
+                throw ConfigException(makeError("'index' requires a filename", key.line));
+            loc.index = args[0];
+        }
+        else if (key.value == "autoindex")
+        {
+            std::vector<std::string> args = collectArgs(argLine);
+            if (args.empty())
+                throw ConfigException(makeError("'autoindex' requires 'on' or 'off'", key.line));
+            if (args[0] == "on")
+                loc.autoindex = true;
+            else if (args[0] == "off")
+                loc.autoindex = false;
+            else
+                throw ConfigException(makeError(
+                    "invalid 'autoindex' value '" + args[0] + "' (use 'on' or 'off')", key.line));
+        }
+        else if (key.value == "upload_store")
+        {
+            std::vector<std::string> args = collectArgs(argLine);
+            if (args.empty())
+                throw ConfigException(makeError("'upload_store' requires a path", key.line));
+            loc.upload_store = args[0];
+        }
+        else if (key.value == "cgi_pass")
+        {
+            std::vector<std::string> args = collectArgs(argLine);
+            if (args.empty())
+                throw ConfigException(makeError("'cgi_pass' requires an interpreter path", key.line));
+            loc.cgi_pass = args[0];
+        }
+        else if (key.value == "cgi_ext")
+        {
+            std::vector<std::string> args = collectArgs(argLine);
+            if (args.empty())
+                throw ConfigException(makeError("'cgi_ext' requires a file extension", key.line));
+            loc.cgi_ext = (args[0][0] != '.') ? "." + args[0] : args[0];
+        }
+        else if (key.value == "client_max_body_size")
+        {
+            std::vector<std::string> args = collectArgs(argLine);
+            if (args.empty())
+                throw ConfigException(makeError("'client_max_body_size' requires a value", key.line));
+            loc.client_max_body_size = parseSizeValue(args[0], key.line);
+        }
+        else if (key.value == "return")
+        {
+            std::vector<std::string> args = collectArgs(argLine);
+            if (args.size() < 2)
+                throw ConfigException(makeError("'return' requires a status code and a URL", key.line));
+            for (size_t j = 0; j < args[0].size(); ++j)
+                if (!std::isdigit(args[0][j]))
+                    throw ConfigException(makeError(
+                        "invalid redirect code '" + args[0] + "'", key.line));
+            int code = std::atoi(args[0].c_str());
+            if (code < 300 || code > 599)
+                throw ConfigException(makeError(
+                    "return code " + args[0] + " out of range (300-599)", key.line));
+            loc.redirect_code = code;
+            loc.redirect_url  = args[1];
+        }
+        else
+        {
+            std::cerr << "Config warning (line " << key.line
+                      << "): unknown location directive '" << key.value << "', ignoring.\n";
+            while (peek().type == TOK_WORD) nextToken();
+            consume(TOK_SEMICOLON);
+        }
+    }
+
+    consume(TOK_CLOSE_BRACE);
+    return loc;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// ConfigParser — public interface
+// ════════════════════════════════════════════════════════════════════════════
+
+void ConfigParser::parse(const std::string& path)
+{
+    // 1. Read file
+    std::ifstream file(path.c_str());
+    if (!file.is_open())
+        throw ConfigException("cannot open config file: '" + path + "'");
+
+    std::ostringstream buf;
+    buf << file.rdbuf();
+    std::string src = buf.str();
+
+    // 2. Tokenize into _tokens
+    tokenize(src);
+
+    // 3. Parse token stream into _servers
+    _pos     = 0;
+    _servers = runParser();
+}
+
+const std::vector<ServerBlock>& ConfigParser::getServers() const
+{
+    return _servers;
+}
+
+// matchServer():
+//   Priority: exact server_name+port > first server on port
+const ServerBlock* ConfigParser::matchServer(const std::string& host, int port) const
+{
+    const ServerBlock* fallback = NULL;
+
+    for (size_t i = 0; i < _servers.size(); ++i)
+    {
+        const ServerBlock& srv = _servers[i];
+        if (srv.port != port)
+            continue;
+
+        if (fallback == NULL)
+            fallback = &srv;
+
+        const std::vector<std::string>& names = srv.server_names;
+        for (size_t j = 0; j < names.size(); ++j)
+        {
+            if (names[j] == host)
+                return &srv;
+        }
+    }
+    return fallback;
+}
+
+// findLocation():
+//   Longest-prefix match (no regex, 42-compliant).
+const LocationBlock* ConfigParser::findLocation(const ServerBlock& srv,
+                                                 const std::string& uri_path) const
+{
+    const LocationBlock* best    = NULL;
+    size_t               bestLen = 0;
+
+    for (size_t i = 0; i < srv.locations.size(); ++i)
+    {
+        const LocationBlock& loc = srv.locations[i];
+        const std::string&   p   = loc.path;
+
+        if (uri_path.size() < p.size())
+            continue;
+        if (uri_path.substr(0, p.size()) != p)
+            continue;
+        if (p.size() < uri_path.size() && uri_path[p.size()] != '/')
+            continue;
+
+        if (p.size() >= bestLen)
+        {
+            bestLen = p.size();
+            best    = &loc;
+        }
+    }
+    return best;
+}

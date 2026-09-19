@@ -50,6 +50,18 @@ struct HttpRequest {
   HttpRequest() : content_length(0) {}
 };
 
+// ── HttpResponse stub ─────────────────────────────────────────────────────
+// Minimal definition so Client.hpp compiles.
+// Dev 3 (HTTP & CGI Master) will expand this struct with full response logic.
+struct HttpResponse {
+  int                                status_code;   // e.g. 200, 404
+  std::string                        status_text;   // e.g. "OK", "Not Found"
+  std::map<std::string, std::string> headers;
+  std::string                        body;
+
+  HttpResponse() : status_code(0) {}
+};
+
 
 class HttpParser {
 public:
