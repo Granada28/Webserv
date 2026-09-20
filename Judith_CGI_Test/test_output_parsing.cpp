@@ -1,7 +1,4 @@
-#include "t_test.hpp"
-
-bool set_nonblocking(int fd);
-
+#include "test.hpp"
 
 //called from cgi_HeaderBlock_parsing() IF the cgi response provided a Status: Header
 //Per RFC 3875 (Section 6.2.1), the Status: header from a CGI script is optional, not mandatory.

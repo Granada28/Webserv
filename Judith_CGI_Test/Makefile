@@ -6,6 +6,7 @@ RM = rm -rf
 MAKEFLAGS += --silent
 
 SRC = test_main.cpp \
+		test_for_testing.cpp \
       test_public_functions.cpp \
       test_child_helper.cpp
 

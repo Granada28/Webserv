@@ -182,10 +182,11 @@ class Server
 
 //Here starts my code
 
-// File checking stuff basically still routing
-bool                 checkextension(const std::string& path, const std::string& ext);
-const LocationBlock* findMatchingLocation(const ServerBlock& server, const std::string& uriPath);
-std::string          getroot(const LocationBlock& loc, const ServerBlock& srv);
+//these functions do not belong in my cgi Class
+bool                  test_waitpid(Client& cli);
+const LocationBlock*  findMatchingLocation(const ServerBlock& server, const std::string& uriPath);
+std::string           getroot(const LocationBlock& loc, const ServerBlock& srv);
+bool                  checkextension(const std::string& path, const std::string& ext);
 
 class CgiHandler {
 public:
@@ -201,7 +202,6 @@ public:
 private:
   CgiHandler(); //inhibit instantiation
 
-
   // CGI Output parsing&validation. Need to be public because called from within readCGI
   static bool parseCgiOutput(Client& cli);
   static bool parseHeaderBlock(CgiResponse& cgi_response, const std::string& HeaderBlock);
@@ -214,11 +214,11 @@ private:
   static bool isValidLocation(const std::string& location);
 
   // CGI Child functions called from execCGI()
-  static void         epollSetupCGI(Client& cli);
+  static int      execCgi(Client& client);
+  static void     epollSetupCGI(Client& cli);
   static std::map<std::string, std::string> buildEnv(const HttpRequest& req, const Client& cli);
-  static char**       buildArgv(const Client& cli);
-  static char**       envMapToChar(const std::map<std::string, std::string>& envMap);
-  static int          execCgi(Client& client);
+  static char**   buildArgv(const Client& cli);
+  static char**   envMapToChar(const std::map<std::string, std::string>& envMap);
 
   // CGI to HTTP
   static HttpResponse CgiToHttpResponse(const CgiResponse& cgi_response);

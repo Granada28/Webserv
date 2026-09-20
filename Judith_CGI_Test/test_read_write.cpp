@@ -1,4 +1,4 @@
-#include "t_test.hpp"
+#include "test.hpp"
 
 // called from cgi_execute to convert the cgi response into a full http response
 // add status line, Content-Length: Header, Connection: Header
@@ -43,7 +43,7 @@ void CgiHandler::writeCgi(Client& cli){
 //called from cgi_execute
 //reads Scripts output from the pipe chunkwise in raw bytes
 //if ouput is complete (read()=0) this function parses the Output
-void CgiHandler::readCgi(Client& cli)
+void CgiHandler::read    Cgi(Client& cli)
 {
     char buffer[4096]; // Read in chunks of 4 KB
     ssize_t bytes_read;
@@ -53,9 +53,12 @@ void CgiHandler::readCgi(Client& cli)
         // Appends raw bytes safely, preserving null bytes (\0) for binary output (e.g. images)
         cli.cgiState.raw_output.append(buffer, static_cast<size_t>(bytes_read));
     }
+    printf("Reading child finished\n");
 
-    if(bytes_read < 0 && (errno != EAGAIN || errno != EWOULDBLOCK || errno != EINTR))
+    if(bytes_read < 0 && (errno != EAGAIN || errno != EWOULDBLOCK || errno != EINTR)){
+        printf("Error inside readCGI\n")
         //send Error Response
+    }
 
     // Child finished output (EOF) bytes read = 0
         // --- A. Unregister and close the pipe cli.cgiState.parent_in ---
@@ -74,7 +77,6 @@ void CgiHandler::readCgi(Client& cli)
             //if(CgiHandler::parseCgiOutput(cli))
 
     //    
-    
 
 }
 
