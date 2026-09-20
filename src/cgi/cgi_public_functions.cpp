@@ -1,113 +1,78 @@
 #include "../../include/cgi.hpp"
 
-static bool set_nonblocking(int fd) {
-    // 1. Retrieve the existing file status flags
-    int flags = fcntl(fd, F_GETFL, 0);
-    if (flags == -1) {
-        // Error handling (e.g., bad fd)
-        return false;
-    }
-
-    // 2. Add O_NONBLOCK while preserving existing flags
-    if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) == -1) {
-        return false;
-    }
-
-    return true;
-}
-
-// called when valid CGI Request is detected in Client::respond() function
-// setup pipes, setup child process, update Client CGI Status, return.
-bool CgiHandler::startProcess(const HttpRequest& req, const Client& client)
+void CgiHandler::runCGI(Client& cli)
 {
-    //pipes are uni-directional => Either child OR parent writes to it.
-    //Get: Only Child writes Script result to parent. Parent does not write to child. (Parent passed Query to Child via argv[), not via pipe]
-    //POST: Both need to write to each other (Parent writes Body to Child, Child writes result back to Parent)
-    //I always setup both pipes, because its not much complexity to close unnecesary pipes.
-    int child_to_parent[2];  // Child writes -- parent reads CGI Response result //always needed
-    int parent_to_child[2]; // Parent writes -- child reads HTTP Body // only needed for POST
+    //Setup pipes, fork(), and execve()
+    int exitcode = CgiHandler::execCgi(cli);
 
-    if (pipe(parent_to_child) < 0) return false;
-    if (pipe(child_to_parent) < 0) {
-        close(parent_to_child[0]); // Closes read end of first pipe
-        close(parent_to_child[1]); // Closes write end of first pipe
-        return false;
+    //CgiHandler::epollSetupCGI(cli); // 🚧   activate later in real program 🚧 
+
+    //This is the parent process basically directly after fork()
+    if(exitcode != 0){ // 🚧  Only for testing, check pid when readCgi() is triggered in epolleventloop
+	    std::cout << "syscall errors in parent process"<< std::endl;
     }
+    //🚧  Testing Child Process with waitpid, dont do this in real webserv!
+    if(test_waitpid(cli) != 0)
+        return;
 
-    pid_t pid = fork();
-    if (pid < 0) {
-        close(parent_to_child[0]); close(parent_to_child[1]);
-        close(child_to_parent[0]); close(child_to_parent[1]);
-        return false;
-    }
-
-    if(pid == 0){//this is the child process. Parent has pid > 0
-
-        
-        dup2(child_to_parent[1], STDOUT_FILENO);    //child must always write to pipe
-        dup2(parent_to_child[0], STDIN_FILENO);     //direct child stdin to read from parent, in case of GET, stdin will be "ignored": parent closes write end immediatly, does not affect child
-
-        //close all fds the Child will not use anymore
-        close(parent_to_child[0]); close(parent_to_child[1]);
-        close(child_to_parent[0]); close(child_to_parent[1]);
-
-        std::map<std::string, std::string> envMap = CgiHandler::buildEnv(req);  //convert HTTP Request data to env for child use map first. convert to char** for execve() later
-
-        char** env  = envMapToChar(envMap); //execve expects c style
-        char** argv = buildArgv(client.parser., interpreterPath); // e.g. "/usr/bin/python3" or ""
-
-        const char* binaryToExec = interpreterPath.empty() ? scriptAbsolutePath.c_str() : interpreterPath.c_str();
-
-        execve("path to script file on disk", argv, env);
-        perror("execve");
-        _exit(127); // MUST exit immediately; use _exit instead of exit to avoid flushing parent buffers    
-
-    }
-    ///// This is the parent!
-
-    
-    close(child_to_parent[1]); close(parent_to_child[0]); //close fd the parent doesnt need (it will not write to childs pipe, it will not read from its own pipe)
-    
-    // Set parent pipe ends to NON-BLOCKING
-    set_nonblocking(parent_to_child[1]);
-    set_nonblocking(child_to_parent[0]);
-
-    // Decide if parent_to_child[1] needs to be open. (Parent must write req.body to child in case of HTTP POST Request)
-    if (req.method == "POST" && !req.body.empty()) {
-        client.cgiState.parent_out = parent_to_child[1];
-        client._state = CGI_WRITING;
-    } else {
-        close(parent_to_child[1]); // Immediately signal EOF to child if GET/empty
-        client.cgiState.parent_out = -1;
-        client._state = CGI_READING;
-    }
-
-    // define cgiState in Client
-    client.cgiState.is_active = true;
-    client.cgiState.pid = pid;
-    client.cgiState.parent_in = child_to_parent[0];
-    clock_gettime(CLOCK_MONOTONIC, &client.cgiState.start_time);
-    // client.cgiState.body_to_write = req.body;
-    // client.cgiState.raw_output.clear();
-    // client.cgiState.body_written = 0;
-
-    return true;
 }
 
-
-// called if isCgiRequest is true
 // Checks if Interpreter is needed, Interpreter exists with -xpermission, if Script has -r(or -x) persmissions
-CgiHandler::validateCgiFiles(const std::string& fullpath, const Client& cli){
+// Populates cli.cgiState.script_path and cli.cgiState.interpreter_path.
+// return 200 on success, or an HTTP error status code (403, 404, 500)
+int CgiHandler::validateCgiFiles(Client& cli){
 
+    const HttpRequest& req = cli.parser.req_;
+    const ServerBlock& srv = cli.serverBlock;   //to discuss if useful to store within a file struct inside Client struct
+    const LocationBlock* loc;                   //to discuss if useful to store within a file struct inside Client struct
+    
+    // Find the Script absolute Path: root + Uri
+    //get root:
+    // Locate the location block handling this URI to check root
+    loc = findMatchingLocation(srv, req.uri.path);
+    if (!loc) {
+        printf("Error validateCgiFiles: no location block match inside validate CGI files");
+        return 404;
+    }
+    if(srv.root.empty() && loc->root.empty()){
+        printf("Error validateCgiFiles: No root given for server nor location block");
+        return 500; //Server misonfiguration: Server OR location need a root!
+    }
+    std::string root = getroot(*loc, srv);
+    
+    //found script path:
+    cli.cgiState.script_path = root + cli.parser.req_.uri.path;
+
+    //std::cout <<"checkextension "<< checkextension(cli.cgiState.script_path, ".py")<< std::endl;
+    std::cout << "script_path: " << cli.cgiState.script_path << std::endl;
+    std::cout << "loc->cgiPath: " << loc->cgiPath << std::endl;
+    //loc->cgiPath exists, if location block in configfile had a member like this
+    //check Script file and if interpreter given by loc->cgiPath exists
+    if(checkextension(cli.cgiState.script_path, ".py")){
+        std::cout << "inside .py check file" << std::endl;
+        if(loc->cgiPath.empty())
+            return 500; //no path given to interpreter, host fault (Misconfiguration)
+        if (access(loc->cgiPath.c_str(), X_OK) != 0) //Interpreter MUST exist and be executable
+            return 500; //host fault (Misconfiguration)
+        // The script itself only needs read (-r) permissions because the interpreter reads it
+        if (access(cli.cgiState.script_path.c_str(), R_OK) != 0)
+            return 403; // Forbidden: script cannot be read
+        cli.cgiState.interpreter_path = loc->cgiPath; //overwrites initial "" state
+    }
+    else { //is binary with .cgi extension because of previous isCgi check
+        if (access(cli.cgiState.script_path.c_str(),R_OK | X_OK) != 0)
+            return 403; // Forbidden, server understands, but refuses request
+        cli.cgiState.interpreter_path = ""; //no interpreter needed
+    }
+    return 200;
 }
 
 //called from respond() to check extensions
-bool CgiHandler::isCgiRequest(const std::string& fullPath){
+bool CgiHandler::isCgiRequest(const std::string& path){
     const std::string ext = ".py";
-    if (path.length() >= ext.length())
-    {
-        if(path.compare(path.length() - ext.length(), ext.length(), ext) == 0)
-            return true;
+
+    if (checkextension(path, ".py") || checkextension(path, ".cgi")){
+        return true;
     }
-    return false;       
+    return false;
 }

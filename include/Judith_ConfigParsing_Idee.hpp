@@ -54,4 +54,18 @@ public:
     const std::vector<ServerBlocks>& getServers() const {
         return _serverBlocks;
     }
+
+    // 1. Get the first server block for a given port (the first one declared in the config file)
+    const ServerBlock* getDefaultServer(int port) const {
+        for (size_t i = 0; i < _serverBlocks.size(); ++i) {
+            if (_serverBlocks[i].port == port) {
+                return &_serverBlocks[i]; // Return first match
+            }
+        }
+        return NULL;
+    }
 };
+
+/// Default Server Block
+You need a default ServerBlock because real HTTP clients often send requests that don't match any domain, and the server is still required to respond with valid HTTP rather than crashing, dropping the connection silently, or ignoring the request.
+"If the Host request header field does not match any server name, or the request does not contain this header field at all, then nginx will route the request to the default server for this port. By default, the default server is the first one listed in the nginx.conf file."

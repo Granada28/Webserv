@@ -174,7 +174,7 @@ bool Server::respond(Client& cli, int fd)
         std::string interpreterPath = locationBlock.getCgiInterpreter(".py");
 		
 		CgiHandler::validateCgiFiles(fullpath, cli);
-		CgiHandler::startProcess(request, cli); // this fills cli with CGI infos especially the fds
+		CgiHandler::execCgi(request, cli); // this fills cli with CGI infos especially the fds
 		
 		//std::map<int, Client*> _client_map; is general epoll map
 		//its possible to distinguish pipe and Socket fds because fd is stored inside Cli Struct, which stores info abput fd

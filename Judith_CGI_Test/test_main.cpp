@@ -74,11 +74,11 @@ int main(){
     if (cli.parser.req_.method == "POST" && !cli.parser.req_.body.empty())
         CgiHandler::writeCgi(cli);
 
+*/
 //// Close write end
     close(cli.cgiState.parent_out); // signal EOF to child, triggers epoll
     cli.cgiState.parent_out = -1;
 
-*/
 //// Read from Child Process
     CgiHandler::readCgi(cli);
 

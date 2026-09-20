@@ -47,6 +47,7 @@ struct HttpRequest {
   std::map<std::string, std::string> headers;
   std::string body;
   size_t content_length;      //(J) brauche eventuell Noch Content Type Header
+  std::string content_type;
   HttpRequest() : content_length(0) {}
 };
 

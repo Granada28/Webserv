@@ -32,28 +32,30 @@ enum ClientState
 //Judith:
 struct CgiState
 {
-    pid_t       pid;
-    int         parent_out;        // Write end: send body to CGI stdin (-1 if closed/unused)
-    int         parent_in;       // Read end: read output from CGI stdout (-1 if closed)
-    
-    // std::string body_to_write;	// HTTP Request payload to be send to Script stdin if POST request
-    size_t      bytes_written;		// Progress counter for non-blocking writes
-    // std::string body_to_read;	// Raw data collected from CGI stdout
-    
-    timespec    start_time;     // For enforcing CGI execution timeouts (504)
-    bool        is_active;      // Quick flag to check if CGI is currently running
+  pid_t       pid;
+  int         parent_out;     // Write end: send body to CGI stdin (-1 if closed/unused)
+  int         parent_in;      // Read end: read output from CGI stdout (-1 if closed)
+  
+  std::string body_to_write;  // HTTP Request payload to be send to Script stdin if POST request
+  size_t      bytes_written;  // Progress counter for non-blocking writes
+  
+  timespec    start_time;     // For enforcing CGI execution timeouts (504)
+  bool        is_active;      // probably useless Quick flag to check if CGI is currently running
 
-	// Resolved paths for execution (I test them while Routing when I check if it is a cgi request)
-    std::string script_path;        // Absolute path to the .py/.php file on disk
-    std::string interpreter_path;   // Path to binary (e.g. "/usr/bin/python3"), or empty
+// Resolved paths for execution (I test them while Routing when I check if it is a cgi request)
+  std::string script_path;// = "/Users/Schule/Desktop/Webserv/Judith_CGI_Test/calc.py";
+  std::string interpreter_path;// = "/usr/bin/python3";
 
-    CgiState() : pid(-1), parent_out(-1), parent_in(-1), bytes_written(0), is_active(false) {}
+  std::string raw_output;     // Raw data collected from CGI stdout
+  CgiResponse cgi_response;
+  CgiState() : pid(-1), parent_out(-1), parent_in(-1), bytes_written(0), is_active(false), script_path(""), interpreter_path(""){}
 };
 
 struct Client
 {
 	HttpParser			parser;
 	int					_client_fd;
+	int                 _server_port; // stored at accept()
 	bool				keep_alive;
 	// std::ifstream		_client_stream;
 	
@@ -67,7 +69,17 @@ struct Client
 	//Judith:
 	CgiState			cgiState;
 	HttpResponse		HttpResponse;
-	const ServerBlock&	ServerBlock; //setup while parsing HttpRequest
+	const ServerBlock*	ServerBlock; //setup while parsing HttpRequest
+
+	Client(int fd, int port)
+        : _client_fd(fd),
+          _server_port(port),
+          keep_alive(true),
+          //_state(STATE_READING_REQUEST),
+          serverBlock(NULL)			//NGINX always assigns a default server block to every listening socket at configuration compile/start time.
+    {
+        _buffer[0] = '\0';
+    }
 };
 
 // class Client

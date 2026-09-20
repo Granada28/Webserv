@@ -78,6 +78,7 @@ std::map<std::string, std::string> CgiHandler::buildEnv(const HttpRequest& req, 
         env["QUERY_STRING"] = "";  //its ok if its empty
     env["SCRIPT_NAME"] = req.uri.path;
     env["SCRIPT_FILENAME"] =  cli.cgiState.script_path;     //absolute path on disk, maybe pass it to the function
+    env["PATH"] = "/usr/local/bin:/usr/bin:/bin";
     env["PATH_INFO"] = "x"; //need to reasearch more
 
     

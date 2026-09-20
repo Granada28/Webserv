@@ -91,26 +91,26 @@ class HttpParser {
 };
 
 
- struct CgiState
-  {
-    pid_t       pid;
-    int         parent_out;     // Write end: send body to CGI stdin (-1 if closed/unused)
-    int         parent_in;      // Read end: read output from CGI stdout (-1 if closed)
-    
-    std::string body_to_write;  // HTTP Request payload to be send to Script stdin if POST request
-    size_t      bytes_written;  // Progress counter for non-blocking writes
-    
-    timespec    start_time;     // For enforcing CGI execution timeouts (504)
-    bool        is_active;      // probably useless Quick flag to check if CGI is currently running
+struct CgiState
+{
+  pid_t       pid;
+  int         parent_out;     // Write end: send body to CGI stdin (-1 if closed/unused)
+  int         parent_in;      // Read end: read output from CGI stdout (-1 if closed)
+  
+  std::string body_to_write;  // HTTP Request payload to be send to Script stdin if POST request
+  size_t      bytes_written;  // Progress counter for non-blocking writes
+  
+  timespec    start_time;     // For enforcing CGI execution timeouts (504)
+  bool        is_active;      // probably useless Quick flag to check if CGI is currently running
 
-	// Resolved paths for execution (I test them while Routing when I check if it is a cgi request)
-    std::string script_path;// = "/Users/Schule/Desktop/Webserv/Judith_CGI_Test/calc.py";
-    std::string interpreter_path;// = "/usr/bin/python3";
+// Resolved paths for execution (I test them while Routing when I check if it is a cgi request)
+  std::string script_path;// = "/Users/Schule/Desktop/Webserv/Judith_CGI_Test/calc.py";
+  std::string interpreter_path;// = "/usr/bin/python3";
 
-    std::string raw_output;     // Raw data collected from CGI stdout
-    CgiResponse cgi_response;
-    CgiState() : pid(-1), parent_out(-1), parent_in(-1), bytes_written(0), is_active(false), script_path(""), interpreter_path(""){}
-  };
+  std::string raw_output;     // Raw data collected from CGI stdout
+  CgiResponse cgi_response;
+  CgiState() : pid(-1), parent_out(-1), parent_in(-1), bytes_written(0), is_active(false), script_path(""), interpreter_path(""){}
+};
 
 struct Client
 {

@@ -8,7 +8,8 @@ MAKEFLAGS += --silent
 SRC = test_main.cpp \
 		test_for_testing.cpp \
       test_public_functions.cpp \
-      test_child_helper.cpp
+      test_child_helper.cpp \
+	  test_read_write.cpp \
 
 # Replaces .cpp with obj/*.o
 OBJ = $(addprefix obj/, $(SRC:.cpp=.o))
@@ -28,6 +29,6 @@ clean:
 fclean: clean
 	@$(RM) $(NAME)
 
-re: fclean all
+re: fclean all  
 
 .PHONY: all clean fclean re

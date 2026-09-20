@@ -1,12 +1,9 @@
 #include "../../include/cgi.hpp"
 
-bool set_nonblocking(int fd);
-
-
 //called from cgi_HeaderBlock_parsing() IF the cgi response provided a Status: Header
 //Per RFC 3875 (Section 6.2.1), the Status: header from a CGI script is optional, not mandatory.
 //check if status is valid and save it in struct CgiResponse
-bool CgiHandler::isValidStatus(const std::string& value, CgiResponse& cgi_response){
+bool CgiHandler::getValidStatus(CgiResponse& cgi_response, const std::string& value){
 
     // Must have at least 3 characters, and all first 3 must be digits
     if (value.size() < 3 ||
@@ -22,19 +19,19 @@ bool CgiHandler::isValidStatus(const std::string& value, CgiResponse& cgi_respon
     }
 
     // Extract the integer code
-    cgi_response.statusCode = std::atoi(value.substr(0, 3).c_str());
+    cgi_response.cgi_statusCode = std::atoi(value.substr(0, 3).c_str());
 
     // (HTTP status codes are 100-599)
-    if (cgi_response.statusCode < 100 || cgi_response.statusCode > 599) {
+    if (cgi_response.cgi_statusCode < 100 || cgi_response.cgi_statusCode > 599) {
         return false;
     }
 
     //extract statusMessage after the statuscode if there is one 
     size_t msgStart = value.find_first_not_of(" \t", 3);
     if (msgStart == std::string::npos) {
-        cgi_response.statusMessage = ""; // Leave the Reason Phrase Empty (Standard & Fully RFC Compliant)
+        cgi_response.cgi_statusMessage = ""; // Leave the Reason Phrase Empty (Standard & Fully RFC Compliant)
     } else {
-        cgi_response.statusMessage = value.substr(msgStart);
+        cgi_response.cgi_statusMessage = value.substr(msgStart);
     }
     return true;
 }
@@ -112,7 +109,7 @@ bool CgiHandler::isValidContentType(const std::string& ct) {
     Problem: Some scripts emit \n instead of \r\n. 
     I need to check for \r after getline stripped away \n automatically and take away \r manually.
 */
-bool CgiHandler::parseHeaderBlock(const std::string& HeaderBlock, CgiResponse& cgi_response){
+bool CgiHandler::parseHeaderBlock(CgiResponse& cgi_response, const std::string& HeaderBlock){
 
     std::istringstream stream(HeaderBlock);
     std::string line;
@@ -155,50 +152,49 @@ bool CgiHandler::parseHeaderBlock(const std::string& HeaderBlock, CgiResponse& c
 
         // Special check for CGI Header: "Status"
         if (lowerKey == "status") {
-            if(!CgiHandler::isValidStatus(val, cgi_response))
+            if(!CgiHandler::getValidStatus(cgi_response, val))
                 return false;
             continue; //dont store Status: in header map
         }
-        cgi_response.headers[lowerKey] = val;
+        cgi_response.cgi_headers[lowerKey] = val;
     }
 
     // RFC 3875 check: Must have at least Content-Type OR Location
-    bool hasContentType = cgi_response.headers.find("content-type") != cgi_response.headers.end();
-    bool hasLocation    = cgi_response.headers.find("location") != cgi_response.headers.end();
+    bool hasContentType = cgi_response.cgi_headers.find("content-type") != cgi_response.cgi_headers.end();
+    bool hasLocation    = cgi_response.cgi_headers.find("location") != cgi_response.cgi_headers.end();
     if (!hasContentType && !hasLocation) {
         return false; // Missing mandatory CGI directive -> 502
     }
-    if (hasContentType && !CgiHandler::isValidContentType(cgi_response.headers["content-type"])) {
+    if (hasContentType && !CgiHandler::isValidContentType(cgi_response.cgi_headers["content-type"])) {
         return false; // Missing mandatory CGI directive -> 502
     }
-    if (hasLocation || !CgiHandler::isValidLocation(cgi_response.headers["location"])) {
+    if (hasLocation || !CgiHandler::isValidLocation(cgi_response.cgi_headers["location"])) {
         return false; // Missing mandatory CGI directive -> 502
     }
 
     // Set default status code if the CGI script did not provide one
-    if (cgi_response.statusCode == 0) { //true if script didnt provide status: Header (common)
+    if (cgi_response.cgi_statusCode == 0) { //true if script didnt provide status: Header (common)
         if (hasLocation) {  //means this is Client Redirection (Redirect Client to another URL). (Expected HTTP status: 302 Found)
-            cgi_response.statusCode = 302;
-            cgi_response.statusMessage = "Found";
+            cgi_response.cgi_statusCode = 302;
+            cgi_response.cgi_statusMessage = "Found";
         } else {
-            cgi_response.statusCode = 200;  //if until this point cgi gave valid output, add status 200 OK
-            cgi_response.statusMessage = "OK";
+            cgi_response.cgi_statusCode = 200;  //if until this point cgi gave valid output, add status 200 OK
+            cgi_response.cgi_statusMessage = "OK";
         }
     }
-
     return true;
 }
 
 
 
 //called from  cgi_to_http_response
-bool CgiHandler::parseCgiOutput(const std::string& cgi_output, CgiResponse& cgi_response)
+bool CgiHandler::parseCgiOutput(Client& cli)
 {
     // Find the end of header (== find the empty line). Scripts use \r\n or \n as line delimiter => "\r\n\r\n" or "\n\n" as empty line
-    size_t header_end = cgi_output.find("\r\n\r\n");
+    size_t header_end = cli.cgiState.raw_output.find("\r\n\r\n");
     size_t delim_len = 4;
     if (header_end == std::string::npos) {
-        header_end = cgi_output.find("\n\n");
+        header_end = cli.cgiState.raw_output.find("\n\n");
         delim_len = 2;
     }
 
@@ -207,13 +203,12 @@ bool CgiHandler::parseCgiOutput(const std::string& cgi_output, CgiResponse& cgi_
         return false;
 
     //populate cgi_response struct
-    cgi_response.body = cgi_output.substr(header_end + delim_len);
+    cli.HttpResponse.body = cli.cgiState.raw_output.substr(header_end + delim_len);
 
     //Parse and validate HeaderBlock from cgi output
-    std::string cgi_HeaderBlock = cgi_output.substr(0, header_end); //Get Header part as string
-    if(!CgiHandler::parseHeaderBlock(cgi_HeaderBlock, cgi_response))
+    std::string cgi_HeaderBlock = cli.cgiState.raw_output.substr(0, header_end); //Get Header part as string
+    if(!CgiHandler::parseHeaderBlock(cli.cgiState.cgi_response, cgi_HeaderBlock))
         return false;
 
     return true;
 }
-

@@ -3,8 +3,16 @@ import os
 import sys
 import urllib.parse
 
+# --- TEST 1: Print directly to your terminal via STDERR ---
+print(">>> [CGI DEBUG STDERR] Python script successfully started!", file=sys.stderr, flush=True)
+
+
 # 1. Mandatory header seperated by crlf
-print("Content-Type: text/html\r\n\r\n", end="")
+print("Content-Type: text/html\r\n\r\n", end="", flush=True)
+
+# --- TEST 2: First pipe write test ---
+print(">>> [CGI DEBUG STDERR] Headers sent, writing HTML...", file=sys.stderr, flush=True)
+
 
 # Determine HTTP method (default to GET if not set)
 method = os.environ.get("REQUEST_METHOD", "GET").upper()
@@ -40,3 +48,7 @@ for key, values in parsed_data.items():
 print("</ul>")
 
 print("</body></html>")
+
+# --- TEST 3: Force flush everything into the pipe right before exiting ---
+sys.stdout.flush()
+print(">>> [CGI DEBUG STDERR] Python script finished cleanly and flushed stdout!", file=sys.stderr, flush=True)

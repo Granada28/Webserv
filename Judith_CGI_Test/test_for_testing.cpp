@@ -6,7 +6,6 @@ bool test_waitpid(Client& cli){
 
     int	status = 0;
     waitpid(cli.cgiState.pid, &status, 0);
-    close(cli.cgiState.parent_in);
     /*
     Important: Always check WIFEXITED(status) before calling WEXITSTATUS(status). 
     WEXITSTATUS is only reliable if Pocess was not terminated by an unhandeled signal.
@@ -32,7 +31,6 @@ bool test_waitpid(Client& cli){
         std::cerr << "CGI Child was killed by a signal (e.g., SIGSEGV, SIGKILL): " << term_sig << "\n";
         return term_sig;
     }
-
     return 0; //all good
 }
 
