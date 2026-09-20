@@ -1,6 +1,8 @@
-# Webserv — Was fehlt noch?
+# Webserv — Status & Was fehlt
 
-Status-Übersicht basierend auf dem aktuellen Commit (`755c58f` — Branch `max_working`).
+> Referenz: Commit `b3bb993` (Branch `max_working`) — **20. September 2026**
+>
+> ⚠️ **Das Projekt kompiliert im aktuellen Stand NICHT.** Die Kompilierungsfehler sind in Abschnitt 1 dokumentiert.
 
 ---
 
@@ -9,173 +11,277 @@ Status-Übersicht basierend auf dem aktuellen Commit (`755c58f` — Branch `max_
 | Symbol | Bedeutung |
 |:------:|-----------|
 | ✅ | Fertig und funktional |
-| 🔶 | Teilweise implementiert / Stub vorhanden |
+| 🔶 | Teilweise implementiert / enthält Bugs |
 | ❌ | Fehlt komplett |
+| 🚫 | Kompiliert nicht (Syntax-/Logikfehler) |
 
 ---
 
-## 1. Config-Parsing
+## 1. Kompilierungsfehler (Blocker)
 
-| Feature | Status | Datei | Anmerkung |
-|---------|:------:|-------|-----------|
-| Tokenizer (Lexer) | ✅ | `ConfigParser.cpp` | Vollständig |
-| `server {}` Block parsen | ✅ | `ConfigParser.cpp` | `listen`, `server_name`, `root`, `error_page`, `client_max_body_size` |
-| `location {}` Block parsen | ✅ | `ConfigParser.cpp` | `allowed_methods`, `root`, `index`, `autoindex`, `upload_store`, `cgi_pass`, `cgi_ext`, `return`, `client_max_body_size` |
-| `matchServer()` (Virtual Hosts) | ✅ | `ConfigParser.cpp` | Lookup per Host + Port |
-| `findLocation()` (Longest Prefix) | ✅ | `ConfigParser.cpp` | Longest-prefix match |
-| Fehlervalidierung | ✅ | `ConfigParser.cpp` | Port-Range, doppeltes listen, unbekannte Methoden, etc. |
-| ConfigParser-Tests | ✅ | `test_configparser.sh` | 30+ Testfälle |
+Der Code scheitert aktuell bei `make re`. Folgende Fehler müssen zuerst behoben werden:
 
----
+### Client.hpp (Zeile 69–70)
 
-## 2. HTTP-Parsing
+```cpp
+HttpResponse    HttpResponse;       // ← Member-Name = Type-Name → Compiler-Fehler
+const ServerBlock&  ServerBlock;    // ← ServerBlock ist nicht inkludiert + Reference-Member
+```
 
-| Feature | Status | Datei | Anmerkung |
-|---------|:------:|-------|-----------|
-| Request-Line parsen | ✅ | `HttpParser.cpp` | Method, URI, Version |
-| URI parsen (Path + Query) | ✅ | `HttpParser.cpp` | Percent-Decoding, Query-String Map |
-| Header parsen | ✅ | `HttpParser.cpp` | Case-insensitive, Header-Folding, Duplicate-Merge |
-| Body: Content-Length | ✅ | `HttpParser.cpp` | Streaming über mehrere recv()-Aufrufe |
-| Body: Chunked Transfer | ✅ | `HttpParser.cpp` | Chunk-Parsing mit Hex-Size |
-| Max-Header-Size Check | ✅ | `HttpParser.hpp` | 8192 Bytes |
-| Max-Body-Size Check | 🔶 | `HttpParser.hpp` | Hardcoded 1MB — nutzt **NICHT** die Config `client_max_body_size` |
-| Parser Reset nach Request | ❌ | — | Parser kann nicht für Keep-Alive wiederverwendet werden |
+**Fixes:**
+- Member umbenennen (z.B. `response` statt `HttpResponse`)
+- `#include "ConfigParser.hpp"` hinzufügen
+- `const ServerBlock&` → `const ServerBlock*` (Referenz-Member brauchen Konstruktor-Init)
 
----
+### main.cpp (Zeile 64)
 
-## 3. Networking / Event-Loop
+```cpp
+Server server(server_address, config);  // ← Server hat keinen 2-Argument-Konstruktor
+```
 
-| Feature | Status | Datei | Anmerkung |
-|---------|:------:|-------|-----------|
-| Socket erstellen (socket/bind/listen) | ✅ | `Server.cpp` | Non-blocking, `SO_REUSEADDR` |
-| epoll Event-Loop | ✅ | `Server.cpp` | `epoll_create1`, `epoll_wait` |
-| Client accept (non-blocking) | ✅ | `Server.cpp` | `accept()` + `fcntl(O_NONBLOCK)` |
-| Client-Map (fd → Client) | ✅ | `Server.cpp` | `std::map<int, Client>` |
-| recv() + Parser-Feed | ✅ | `Server.cpp` | `handleClient()` empfängt Daten, füttert Parser |
-| **Mehrere Ports/Server-Blöcke** | ❌ | `main.cpp:54` | Nur der **erste** Server-Block wird gestartet. Config hat 3 Blöcke (8080, 8081, 8080) — alle weiteren werden ignoriert |
-| **Config an Server übergeben** | ❌ | `Server.hpp` | Server hat keinen Zugriff auf `ConfigParser`. Braucht Referenz für Routing |
-| **Epoll: CGI-Pipe-FDs registrieren** | ❌ | `Server.cpp` | `addToEpoll()` fehlt. CGI-Pipes können nicht ins epoll eingehängt werden |
-| **Epoll: EPOLLOUT für Response-Senden** | ❌ | `Server.cpp` | Aktuell wird direkt `send()` aufgerufen (blockierend). Sollte non-blocking mit EPOLLOUT sein |
-| **Client Timeout-Sweep** | ❌ | `Server.cpp` | `check_and_rm_stale()` ist deklariert aber nicht implementiert. `_last_sweep` wird nie gesetzt |
-| **remove_all_clients()** | ❌ | `Server.hpp:35` | Deklariert, nicht implementiert |
-| **Graceful Shutdown** | 🔶 | `main.cpp` | `SIGINT` stoppt die Loop, aber offene Clients/FDs werden nicht sauber geschlossen |
-| **Copy/Move Konstruktoren** | ❌ | `Server.hpp:24` | Kommentar sagt „make copy/copy-assignment" — fehlt (Rule of Three) |
+**Fix:** Entweder `config` entfernen oder `Server`-Konstruktor erweitern, der ConfigParser akzeptiert.
 
----
+### cgi.hpp
 
-## 4. HTTP-Routing & Response-Building
+| Zeile | Fehler |
+|-------|--------|
+| 25 | `#include "Judith_ConfigParsing_Idee.hpp"` — Datei enthält Freitext, kein C++ |
+| 28–33 | `struct HttpResponse` — Redefinition (bereits in `HttpParser.hpp` definiert) |
+| 35–45 | `epoll_data`, `epoll_event` — Redefinition (bereits in `<sys/epoll.h>`) |
+| 74 | `static char** env   envMapToChar(...)` — Syntaxfehler (doppelter Identifier) |
 
-> **Das ist der größte fehlende Block.** Aktuell gibt es kein Routing — der Server schickt immer dieselbe hardcoded Test-Response.
+### cgi_child_helper.cpp
 
-| Feature | Status | Datei | Anmerkung |
-|---------|:------:|-------|-----------|
-| **Request → ServerBlock zuordnen** | ❌ | — | `matchServer()` existiert im ConfigParser, wird aber nie aufgerufen |
-| **Request → LocationBlock zuordnen** | ❌ | — | `findLocation()` existiert, wird nie aufgerufen |
-| **Methoden-Check (405)** | ❌ | — | `allowed_methods` aus Config wird nie geprüft |
-| **Filepath-Auflösung (root + URI)** | ❌ | — | Kein Code, der `root` + Request-Path zum Dateipfad zusammensetzt |
-| **Statische Dateien ausliefern** | ❌ | — | Kein Code für File-Read → Response. Aktuell wird eine hardcoded `TEST_FILE` gesendet |
-| **Content-Type Detection** | ❌ | — | Kein MIME-Type Lookup (z.B. `.html` → `text/html`) |
-| **Directory Listing (autoindex)** | ❌ | — | `autoindex on` wird geparst aber nie verarbeitet |
-| **Index-Datei Lookup** | ❌ | — | `index index.html` wird geparst aber nie verarbeitet |
-| **HTTP Redirect (return 301/302)** | ❌ | — | Redirect-Direktiven werden geparst aber nie ausgeführt |
-| **Error Pages (error_page)** | ❌ | — | Custom Error-Pages aus Config werden nie geladen |
-| **Response-Builder** | ❌ | — | Kein Code, der einen vollständigen HTTP-Response zusammenbaut (Status-Line + Headers + Body) |
-| **client_max_body_size Enforcement** | ❌ | — | Config-Wert wird geparst, aber HttpParser nutzt nur sein eigenes Hardcoded-Limit |
-| **Keep-Alive / Connection-Management** | ❌ | — | `keep_alive` Field existiert in Client, wird nie gesetzt. Parser wird nicht resetted |
-| **File Upload (POST + upload_store)** | ❌ | — | `upload_store` wird geparst, Upload-Handling fehlt komplett |
-| **DELETE-Methode** | ❌ | — | Kein Code, der Dateien löscht |
+| Zeile | Fehler |
+|-------|--------|
+| 7 | `new argv*[3]` → sollte `new char*[3]` sein |
+| 10, 15–16 | `scriptPath`/`interpreterPath` → Parameter heißen `ScriptPath`/`InterpreterPath` |
+| 82 | `std::to_string()` → nicht verfügbar in C++98 (Makefile: `-std=c++98`) |
+| 86–87 | `req.content_type` → Feld existiert nicht in `HttpRequest` |
+
+### cgi_read_write.cpp
+
+| Zeile | Fehler |
+|-------|--------|
+| 16 | `handleCgiWrite()` — nicht in `cgi.hpp` deklariert |
+| 38 | `/*` innerhalb eines Kommentars → Warnung als Fehler |
+| 76 | `handleCgiRead()` — nicht in `cgi.hpp` deklariert |
+| 83 | `client.pipe_` → Member existiert nicht in `Client` |
+| 89 | `return output` in `void`-Funktion |
+
+### Server.cpp
+
+| Zeile | Fehler |
+|-------|--------|
+| 147–200 | Erste `respond()` (Judith WIP): Pseudocode, nicht kompilierbarer Freitext |
+| 204–239 | Zweite `respond()` (Timo): Doppelte Definition derselben Funktion |
+| 150 | `cli.ServerBlock` → Member heißt `ServerBlock` = Type-Collision |
+| 152 | `uri_` — nicht deklariert |
+| 160 | `root(from config file)` — Freitext statt Code |
+| 171 | `cli.parser.req_` — privates Member |
+| 182–187 | `cli->cgi` → `cli` ist Referenz, nicht Pointer |
+| 184, 187 | `addToEpoll()` — Funktion existiert nicht |
+
+### Judith_ConfigParsing_Idee.hpp
+
+Enthält Freitext-Notizen und alte Struct-Redefinitionen (`ServerBlock`, `LocationBlock`). Wird von `cgi.hpp` inkludiert und bricht alles.
 
 ---
 
-## 5. CGI
+## 2. Config-Parsing
 
-| Feature | Status | Datei | Anmerkung |
-|---------|:------:|-------|-----------|
-| `isCgiRequest()` — Extension-Check | ✅ | `cgi_public_functions.cpp` | Nur `.py` — sollte `cgi_ext` aus Config nutzen |
-| `startProcess()` — fork/pipe/execve | 🔶 | `cgi_public_functions.cpp` | Grundgerüst steht, aber nutzt `const_cast` Hack. `startProcess()` wird aktuell **nie aufgerufen** |
-| `buildEnv()` — CGI Environment | 🔶 | `cgi_child_helper.cpp` | Grundlegende Vars gesetzt. `SCRIPT_FILENAME` und `PATH_INFO` haben Platzhalter-Werte `"x"` |
-| `buildArgv()` — exec-Argumente | ✅ | `cgi_child_helper.cpp` | |
-| `envMapToChar()` — Map → char** | ✅ | `cgi_child_helper.cpp` | |
-| `validateCgiFiles()` — Dateiberechtigungen | ❌ | `cgi_public_functions.cpp` | Stub — gibt immer `true` zurück |
-| **`handleCgiWrite()` — Body an Script senden** | ❌ | `cgi_read_write.cpp` | Stub — leerer Body, `(void)cli` |
-| **`handleCgiRead()` — Skript-Output lesen** | 🔶 | `cgi_read_write.cpp` | Liest raw-Bytes, aber parsed/verarbeitet nichts |
-| **CGI Output parsen** | 🔶 | `cgi_output_parsing.cpp` | Header-Parsing-Code existiert, wird aber nie aufgerufen |
-| **`CgiToHttpResponse()` — CGI → HTTP** | ❌ | `cgi_read_write.cpp` | Stub — gibt immer 200 OK zurück |
-| **CGI Timeout (504)** | ❌ | — | `start_time` wird gesetzt, aber nie gegen Timeout geprüft |
-| **CGI Process Cleanup** | ❌ | — | Kein `waitpid()` Call im Parent. Zombie-Prozesse möglich |
-| **Epoll-Integration für CGI-Pipes** | ❌ | `Server.cpp` | CGI-Pipe FDs werden nicht ins epoll registriert. Kein Dispatch in der Event-Loop |
-| **CGI mit cgi_ext aus Config** | ❌ | — | Hardcoded `.py`. Sollte `cgi_ext` und `cgi_pass` aus `LocationBlock` nutzen |
+| Feature | Status | Datei |
+|---------|:------:|-------|
+| Tokenizer (Lexer) | ✅ | `ConfigParser.cpp` |
+| `server {}` Block parsen | ✅ | `ConfigParser.cpp` |
+| `location {}` Block parsen | ✅ | `ConfigParser.cpp` |
+| `matchServer()` — Virtual Host Lookup | ✅ | `ConfigParser.cpp` |
+| `findLocation()` — Longest Prefix Match | ✅ | `ConfigParser.cpp` |
+| Fehlervalidierung | ✅ | `ConfigParser.cpp` |
+| ConfigParser-Tests | ✅ | `test_configparser.sh` |
+
+**→ Vollständig implementiert.** Der einzige fertige Bereich.
 
 ---
 
-## 6. Architektur & Code-Qualität
+## 3. HTTP-Parsing
 
-| Problem | Datei | Anmerkung |
-|---------|-------|-----------|
-| `Judith_ConfigParsing_Idee.hpp` ist noch im Repo | `include/` | Notizen/Draft-Datei, kein gültiges C++. Wird nicht mehr included, aber sollte entfernt werden |
-| `StateMachine.hpp` ist leer | `include/` | Leere Struct + leere Klasse, wird nirgends genutzt |
-| `oldServ.cpp` liegt noch in `src/` | `src/` | Alte Server-Version, wird nicht kompiliert aber liegt rum |
-| `tempMono.hpp` enthält hardcoded Test-Defines | `include/` | `TEST_PORT 9001`, `TEST_FILE`, `TEST_RESPONSE` — sollten entfernt werden sobald echtes Routing existiert |
-| `Server.o` und `main.o` liegen in `src/` | `src/` | Object-Files sollten nur in `obj/` liegen (`.gitignore` prüfen) |
-| `cgi.hpp` wird nicht von `Server.cpp` included | `Server.cpp:15` | Auskommentiert weil cgi.hpp Fixes brauchte — ist jetzt gefixt, Include kann wiederhergestellt werden |
-| Client hat keinen Konstruktor | `Client.hpp` | Members wie `_client_fd`, `keep_alive`, `_state`, `serverBlock` werden nie initialisiert |
-| `Client._state` wird nie gesetzt/abgefragt | `Server.cpp` | State-Machine (`WAITING_FOR_REQUEST`, etc.) existiert im Enum, wird nie genutzt |
+| Feature | Status | Datei |
+|---------|:------:|-------|
+| Request-Line parsen (Method, URI, Version) | ✅ | `HttpParser.cpp` |
+| URI parsen (Path + Query + Percent-Decoding) | ✅ | `HttpParser.cpp` |
+| Header parsen (case-insensitive, Folding) | ✅ | `HttpParser.cpp` |
+| Body: Content-Length | ✅ | `HttpParser.cpp` |
+| Body: Chunked Transfer-Encoding | ✅ | `HttpParser.cpp` |
+| Max-Header-Size Check (8192 Bytes) | ✅ | `HttpParser.hpp` |
+| Body-Size Limit aus Config nutzen | ❌ | — |
+| Parser-Reset für Keep-Alive | ❌ | — |
 
----
-
-## 7. Zusammenfassung: Prioritäten
-
-### 🔴 Kritisch (Server funktioniert ohne diese nicht korrekt)
-
-1. **Response-Builder** — HTTP-Responses korrekt zusammenbauen (Status-Line, Headers, Body)
-2. **Routing** — Request → ServerBlock → LocationBlock → Filepath auflösen
-3. **Statische Dateien ausliefern** — File lesen und als Response senden
-4. **Mehrere Ports** — Alle Server-Blöcke starten, nicht nur den ersten
-5. **Config an Server übergeben** — Server braucht Zugriff auf ConfigParser für Routing
-
-### 🟡 Wichtig (Subject-Anforderungen)
-
-6. **Error-Pages** — Custom 404, 500, etc. aus Config laden
-7. **CGI komplett durchverbinden** — startProcess → epoll → handleRead → parseOutput → Response
-8. **Directory Listing** (autoindex)
-9. **Redirects** (return 301/302)
-10. **DELETE-Methode**
-11. **File Upload** (POST + upload_store)
-12. **Client Timeout**
-13. **Keep-Alive**
-
-### 🟢 Nice-to-have / Cleanup
-
-14. Client Konstruktor mit Default-Werten
-15. State-Machine tatsächlich nutzen
-16. Draft-/Dead-Code entfernen
-17. Rule of Three für Server-Klasse
-18. Non-blocking send() mit EPOLLOUT
+**→ Fast vollständig.** Body-Limit ist hardcoded (1MB), nicht aus Config.
 
 ---
 
-## 8. Datei-Übersicht
+## 4. Networking / Event-Loop
+
+| Feature | Status | Datei |
+|---------|:------:|-------|
+| Socket erstellen (socket/bind/listen) | ✅ | `Server.cpp` |
+| epoll Event-Loop (create/wait) | ✅ | `Server.cpp` |
+| Client accept (non-blocking) | ✅ | `Server.cpp` |
+| Client-Map (fd → Client) | ✅ | `Server.cpp` |
+| recv() + Parser-Feed | ✅ | `Server.cpp` |
+| Mehrere Ports/Server-Blöcke starten | ❌ | `main.cpp` |
+| Config an Server übergeben | ❌ | `Server.hpp` |
+| `addToEpoll()` Helper | ❌ | `Server.cpp` |
+| EPOLLOUT für non-blocking send | ❌ | — |
+| `remove_all_clients()` | ❌ | deklariert, nicht implementiert |
+| `check_and_rm_stale()` — Timeout | ❌ | deklariert, nicht implementiert |
+| `connectClient()` | ❌ | deklariert, nicht implementiert |
+| Graceful Shutdown (alle FDs schließen) | ❌ | — |
+| Copy/Move Konstruktoren (Rule of Three) | ❌ | `Server.hpp` |
+
+**Aktueller Zustand:** main.cpp startet nur den **ersten** Server-Block. Server hat keinen Zugriff auf ConfigParser.
+
+---
+
+## 5. HTTP-Routing & Response (der fehlende Kern)
+
+> **Nichts davon existiert.** Die `respond()`-Funktion sendet eine hardcoded `"HTTP/1.1 200 OK\r\n\r\n"` + den Inhalt einer Testdatei. Es gibt zwei kollidierennde Versionen von `respond()` im Code.
+
+| Feature | Status |
+|---------|:------:|
+| Request → ServerBlock zuordnen (via `matchServer()`) | ❌ |
+| Request → LocationBlock zuordnen (via `findLocation()`) | ❌ |
+| Methoden-Check → 405 Method Not Allowed | ❌ |
+| Filepath auflösen (root + URI-Path) | ❌ |
+| Statische Datei ausliefern (File lesen → Response senden) | ❌ |
+| Content-Type Detection (MIME-Types) | ❌ |
+| Directory Listing (autoindex on/off) | ❌ |
+| Index-Datei Lookup (index.html) | ❌ |
+| HTTP Redirect (return 301/302) | ❌ |
+| Custom Error Pages (error_page 404 ...) | ❌ |
+| Default Error Responses (400, 403, 404, 405, 413, 500, 502) | ❌ |
+| Response-Builder (Status-Line + Headers + Body) | ❌ |
+| `client_max_body_size` Enforcement | ❌ |
+| Keep-Alive (Connection: keep-alive) | ❌ |
+| File Upload (POST + upload_store) | ❌ |
+| DELETE-Methode (Datei löschen) | ❌ |
+
+---
+
+## 6. CGI
+
+| Feature | Status | Datei |
+|---------|:------:|-------|
+| `isCgiRequest()` — Extension-Check | 🔶 | `cgi_public_functions.cpp` |
+| `startProcess()` — fork/pipe/execve | 🔶 | `cgi_public_functions.cpp` |
+| `buildEnv()` — CGI Environment | 🚫 | `cgi_child_helper.cpp` |
+| `buildArgv()` — exec-Argumente | 🚫 | `cgi_child_helper.cpp` |
+| `envMapToChar()` — Map → char** | ✅ | `cgi_child_helper.cpp` |
+| `validateCgiFiles()` — Berechtigungsprüfung | ❌ | Stub (leerer Body) |
+| `handleCgiWrite()` — Body an Script senden | 🚫 | `cgi_read_write.cpp` |
+| `handleCgiRead()` — Script-Output lesen | 🚫 | `cgi_read_write.cpp` |
+| CGI Output parsen (Header + Body trennen) | 🔶 | `cgi_output_parsing.cpp` |
+| `CgiToHttpResponse()` — CGI → HTTP | 🔶 | `cgi_read_write.cpp` |
+| CGI Timeout (504) | ❌ | — |
+| CGI Process Cleanup (`waitpid()`) | ❌ | — |
+| Epoll-Integration für CGI-Pipes | ❌ | — |
+| cgi_ext/cgi_pass aus Config nutzen | ❌ | Hardcoded `.py` |
+
+**Zusammenfassung:** Das CGI-Gerüst (fork/pipe/execve-Logik) hat die richtige Architektur, ist aber:
+1. Nicht kompilierbar (Syntax-/Logikfehler)
+2. Nie aufgerufen (kein Routing vorhanden)
+3. Nicht in die epoll-Loop integriert
+
+---
+
+## 7. Dead Code & Aufräumen
+
+| Datei | Problem |
+|-------|---------|
+| `Judith_ConfigParsing_Idee.hpp` | Freitext-Notizen, kein C++. Wird inkludiert und bricht den Build |
+| `StateMachine.hpp` | Leere Struct + leere Klasse, nirgends genutzt |
+| `oldServ.cpp` | Alte Server-Version in `src/`, wird nicht kompiliert |
+| `tempMono.hpp` | Hardcoded `TEST_PORT 9001`, `TEST_FILE`, `TEST_RESPONSE` |
+| `Server.cpp` Zeile 145–200 | Judith's WIP respond() — Pseudocode/Freitext im Quellcode |
+| `Client.hpp` Zeile 73–84 | Auskommentierte alte Class-Version |
+| `src/Server.o`, `src/main.o` | Object-Files im Source-Verzeichnis |
+
+---
+
+## 8. Aufgabenverteilung (Vorschlag)
+
+### 🔴 Sofort (Projekt kompiliert nicht)
+
+| # | Aufgabe | Wer | Geschätzte Dauer |
+|---|---------|-----|-----------------|
+| 1 | Kompilierungsfehler fixen (siehe Abschnitt 1) | Alle | 1–2 Stunden |
+| 2 | Dead Code entfernen + aufräumen | Alle | 30 Min |
+
+### 🟠 Kern-Features (ohne diese kein funktionierender Webserver)
+
+| # | Aufgabe | Abhängigkeiten |
+|---|---------|----------------|
+| 3 | **Response-Builder** — HTTP-Response zusammenbauen | — |
+| 4 | **Routing** — Request → ServerBlock → LocationBlock | Config an Server übergeben |
+| 5 | **Statische Dateien ausliefern** — File → Response | Routing, Response-Builder |
+| 6 | **Error Responses** — 400, 404, 405, 500 etc. | Response-Builder |
+| 7 | **Config an Server weitergeben** | — |
+| 8 | **Mehrere Ports** starten | #7 |
+
+### 🟡 Subject-Anforderungen
+
+| # | Aufgabe | Abhängigkeiten |
+|---|---------|----------------|
+| 9 | **CGI komplett durchverbinden** | Routing, Epoll-Integration |
+| 10 | **Directory Listing** (autoindex) | Routing |
+| 11 | **Redirects** (return 301/302) | Routing |
+| 12 | **DELETE-Methode** | Routing |
+| 13 | **File Upload** (POST + upload_store) | Routing |
+| 14 | **Client Timeout / Stale Connection Sweep** | — |
+| 15 | **Keep-Alive** + Parser-Reset | — |
+| 16 | **Custom Error Pages** aus Config | Error Responses |
+| 17 | **client_max_body_size** aus Config enforced | Routing |
+
+---
+
+## 9. Datei-Übersicht (Commit b3bb993)
 
 ```
 include/
-├── Client.hpp              ✅  Struct definiert, Members nicht initialisiert
-├── ConfigParser.hpp        ✅  Vollständig
-├── HttpParser.hpp          ✅  Vollständig
-├── Server.hpp              🔶  3 Methoden deklariert aber nicht implementiert
-├── cgi.hpp                 🔶  Deklarationen ok, viele Stubs
-├── tempMono.hpp            🔶  Hardcoded Test-Werte
-├── StateMachine.hpp        ❌  Leer
-└── Judith_ConfigParsing_Idee.hpp  ❌  Draft/Notizen (kein C++)
+├── Client.hpp                        🚫  Kompiliert nicht (Zeile 69–70)
+├── ConfigParser.hpp                  ✅  Vollständig
+├── HttpParser.hpp                    ✅  Vollständig
+├── Server.hpp                        🔶  3 Methoden deklariert, nicht implementiert
+├── cgi.hpp                           🚫  Redefinitionen, Syntaxfehler, falscher Include
+├── tempMono.hpp                      🔶  Hardcoded Test-Werte
+├── StateMachine.hpp                  ❌  Leer
+└── Judith_ConfigParsing_Idee.hpp     🚫  Notizen/Freitext (bricht den Build)
 
 src/
-├── main.cpp                🔶  Nur 1 Server-Block, Config nicht weitergereicht
-├── ConfigParser.cpp        ✅  Vollständig (530 Zeilen)
-├── HttpParser.cpp          ✅  Vollständig (427 Zeilen)
-├── Server.cpp              🔶  Event-Loop funktioniert, Routing + Response fehlen
-├── oldServ.cpp             ❌  Dead Code
+├── main.cpp                          🚫  Server(addr, config) — kein 2-Arg-Konstruktor
+├── ConfigParser.cpp                  ✅  530 Zeilen, vollständig
+├── HttpParser.cpp                    ✅  427 Zeilen, vollständig
+├── Server.cpp                        🚫  Doppeltes respond(), Pseudocode, undefinierte Vars
+├── oldServ.cpp                       ❌  Dead Code
 └── cgi/
-    ├── cgi_child_helper.cpp      🔶  buildArgv/envMapToChar ok, buildEnv Platzhalter
-    ├── cgi_public_functions.cpp  🔶  startProcess Gerüst, nie aufgerufen
-    ├── cgi_read_write.cpp        ❌  Alles Stubs
-    └── cgi_output_parsing.cpp    🔶  Parsing-Logik vorhanden, nie aufgerufen
+    ├── cgi_child_helper.cpp          🚫  Typfehler, falsche Variablennamen, C++11-Code
+    ├── cgi_public_functions.cpp      🔶  startProcess Gerüst, kompiliert nach Fix
+    ├── cgi_read_write.cpp            🚫  Nicht deklarierte Methoden, return in void
+    └── cgi_output_parsing.cpp        🔶  Parsing-Logik vorhanden, nie aufgerufen
 ```
+
+---
+
+## 10. Zusammenfassung
+
+| Bereich | Fortschritt |
+|---------|-------------|
+| Config-Parsing | ██████████ 100% |
+| HTTP-Parsing | █████████░ 90% |
+| Networking / epoll | ██████░░░░ 60% |
+| Routing & Response | ░░░░░░░░░░ 0% |
+| CGI | ███░░░░░░░ 30% |
+| Kompilierbarkeit | ░░░░░░░░░░ **BROKEN** |
+
+**Nächster Schritt:** Kompilierungsfehler fixen → dann Routing + Response-Builder implementieren.
