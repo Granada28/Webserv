@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:39:09 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/17 11:12:29 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/09/20 10:52:42 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -51,11 +51,13 @@ void Server::new_client(int fd)
 void Server::remove_client(int fd)
 {
 	std::map<int, Client>::iterator it = _client_map.find(fd);
+	if (it == _client_map.end())
+		return ;
 	if (fd != -1)
 	{
-		std::cout << "Timing client fd:" << fd << "out" << std::endl;
+		std::cout << "Removing client fd:" << fd << std::endl;
 		epoll_ctl(_epoll_fd, EPOLL_CTL_DEL, fd, NULL);
-		close (it->second._client_fd);
+		close (fd);
 		_client_map.erase(it);
 	}
 }
@@ -146,25 +148,31 @@ bool Server::epollSetup()
 
 int Server::acceptClient()
 {
-	Client new_Cli;
-	int client_fd = accept(this->_server_fd, NULL, NULL);
-	if (client_fd == -1)
-		return (-1);
-	if (fcntl(client_fd, F_SETFL, O_NONBLOCK) == -1)
+	// Client new_Cli;
+	int client_fd;
+	
+	while (true)
 	{
-		close (client_fd);
-		client_fd = -1;
-		return (client_fd);
+		client_fd = accept(this->_server_fd, NULL, NULL);
+		if (client_fd == -1)
+			break ;
+		if (fcntl(client_fd, F_SETFL, O_NONBLOCK) == -1)
+		{
+			close (client_fd);
+			client_fd = -1;
+			return (-1);
+		}
+		epoll_event event;
+		event.events = EPOLLIN;
+		event.data.fd = client_fd;
+		if (epoll_ctl(_epoll_fd, EPOLL_CTL_ADD, client_fd, &event) == -1)
+		{
+			close (client_fd);
+			client_fd = -1;
+			return (-1);
+		}
+		new_client(client_fd);
 	}
-	epoll_event event;
-	event.events = EPOLLIN;
-	event.data.fd = client_fd;
-	if (epoll_ctl(_epoll_fd, EPOLL_CTL_ADD, client_fd, &event) == -1)
-	{
-		close (client_fd);
-		client_fd = -1;
-	}
-	new_client(client_fd);
 	return client_fd;
 }
 
@@ -196,7 +204,7 @@ bool Server::respond(Client& cli, int fd)
 	if (cli.keep_alive != true)
 	{
 		remove_client(fd);
-		fd = -1;
+		// fd = -1;
 	}
 	else
 	{
@@ -244,7 +252,6 @@ void Server::handleClient(Client& cli)
 
 bool Server::epollLoop()
 {
-	// Client *clients = this->_clients;
 	epoll_event *events = this->_events;
 	
 	if(man_interrupt == false)
@@ -274,7 +281,7 @@ bool Server::epollLoop()
 				catch(const std::exception& e)
 				{
 					std::cerr << e.what() << '\n';
-					remove_client(it->first);
+					remove_client(epoll_notified_fd);
 				}
 			}
 		}
