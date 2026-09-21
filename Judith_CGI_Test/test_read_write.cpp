@@ -19,8 +19,8 @@ void CgiHandler::writeCgi(Client& cli){
     // HTTP Request Headers have been passed to Child via envMap
 
     cli.cgiState.bytes_written = 0;
-    const char* buf = cli.parser.req_.body.data();
-    size_t bytes_left = cli.parser.req_.body.size();
+    const char* buf = cli.parser._req.body.data();
+    size_t bytes_left = cli.parser._req.body.size();
     size_t total_written = 0;
 
     while (bytes_left > 0) {

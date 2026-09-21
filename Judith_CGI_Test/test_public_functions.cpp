@@ -22,14 +22,14 @@ void CgiHandler::runCGI(Client& cli)
 // return 200 on success, or an HTTP error status code (403, 404, 500)
 int CgiHandler::validateCgiFiles(Client& cli){
 
-    const HttpRequest& req = cli.parser.req_;
+    const HttpRequest& req = cli.parser._req;
     const ServerBlock& srv = cli.serverBlock;   //to discuss if useful to store within a file struct inside Client struct
     const LocationBlock* loc;                   //to discuss if useful to store within a file struct inside Client struct
     
     // Find the Script absolute Path: root + Uri
     //get root:
     // Locate the location block handling this URI to check root
-    loc = findMatchingLocation(srv, req.uri.path);
+    loc = findMatchingLocation(srv, req.path);
     if (!loc) {
         printf("Error validateCgiFiles: no location block match inside validate CGI files");
         return 404;
@@ -41,7 +41,7 @@ int CgiHandler::validateCgiFiles(Client& cli){
     std::string root = getroot(*loc, srv);
     
     //found script path:
-    cli.cgiState.script_path = root + cli.parser.req_.uri.path;
+    cli.cgiState.script_path = root + cli.parser._req.path;
 
     //std::cout <<"checkextension "<< checkextension(cli.cgiState.script_path, ".py")<< std::endl;
     std::cout << "script_path: " << cli.cgiState.script_path << std::endl;

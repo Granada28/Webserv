@@ -33,15 +33,15 @@ enum ParseState {
   PS_ERROR
 };
 
-struct Uri {
-  std::string path;
-  std::string raw_query;
-  std::map<std::string, std::string> query;
-};
+// struct Uri {                                     // search?q=cpp+struct&lang=en
+//   std::string path;                              // "/search"
+//   std::string raw_query;                         // "q=cpp+struct&lang=en"
+// };
 
 struct HttpRequest {
   std::string method;
-  Uri uri;
+  std::string path;
+  std::string query; 
   std::string version;
 
   std::map<std::string, std::string> headers;
@@ -61,6 +61,7 @@ public:
 
   void feed(const char *data, size_t len);
   void reset();
+  void process();
 
   bool is_complete() const;
   bool is_idle() const; 
@@ -76,9 +77,11 @@ private:
   std::string _raw;
   size_t bytes_remaining_;
 
-  void process();
-
+  //requestline
   bool parse_request_line();
+  bool parse_uri(std::string& raw_uri);
+  bool normalizePath();
+
   bool parse_headers();
   bool parse_body_content_length();
   bool parse_body_chunked();

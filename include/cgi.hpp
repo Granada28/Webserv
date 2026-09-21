@@ -34,11 +34,11 @@ struct HttpResponse{
 };
 
 struct CgiResponse{
-    int cgi_statusCode;
-    std::string cgi_statusMessage;
-    std::map<std::string, std::string> cgi_headers;
-    std::string cgi_body;
-  };
+  int cgi_statusCode;
+  std::string cgi_statusMessage;
+  std::map<std::string, std::string> cgi_headers;
+  std::string cgi_body;
+};
 
 
 //Here starts my code

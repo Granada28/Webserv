@@ -18,10 +18,10 @@ bool test_waitpid(Client& cli){
         int exit_code = WEXITSTATUS(status);
         std::cout << "Child ended normally. Exit_code " << exit_code << "\n";
         if (exit_code == 127){  // execve failed, reason not important
-            return 127;         //http_error_response(502);
+            return 127;         //http__errorresponse(502);
         } 
         else if (exit_code != 0){   //Script Process crashed, exit code != 0
-            return exit_code;       //http_error_response(502);
+            return exit_code;       //http__errorresponse(502);
         }
     }
     else if (WIFSIGNALED(status))

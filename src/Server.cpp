@@ -157,7 +157,7 @@ bool Server::respond(Client& cli, int fd)
 		locationBlock = findLocationBlock(ServerBlock, ) 
 	// 2. Check if request method is allowed in the block
 	// 3. Create actual Filepath using root + URI path
-		std::string fullPath = root(from config file) + cli.parser._req.uri.path; //full path to file on disk
+		std::string fullPath = root(from config file) + cli.parser._req.path; //full path to file on disk
 	/* 4. Check if the Filepath matches an existing file
 		- check for file or directory
 		-> if its a directory: exit and handle directory!*\
@@ -168,7 +168,7 @@ bool Server::respond(Client& cli, int fd)
 		-- check for .py
 		-> if `cgi: exit and handle CGI request*/
 
-	if (CgiHandler::isCgiRequest(cli.parser._req.uri.path)) //check uri extension for .py
+	if (CgiHandler::isCgiRequest(cli.parser._req.path)) //check uri extension for .py
 	{
     	// Lookup the interpreter configured for this location block (e.g., from location.cgi_pass)
         std::string interpreterPath = locationBlock.getCgiInterpreter(".py");

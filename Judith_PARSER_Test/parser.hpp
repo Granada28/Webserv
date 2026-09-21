@@ -70,7 +70,6 @@ public:
   // HttpParser &operator=(const HttpParser &src);
   // ~HttpParser();
 
-  void recv_ClientSocket(Client& cli);
   void reset();
 
   bool is_complete() const;

@@ -1,7 +1,8 @@
-#include "Server.hpp"
+#include "../include/Server.hpp"
 
 //to replace Server::handleClient() inside Server.cpp
-//in order to run, also amply changes to HttpParser files
+//important new function: serve_request (where we actually execute the request and get _client_fd epoll ready to respond!
+//in order to run, also aply changes to HttpParser files
 
 //this should be a Member Function of server class
 void Server::handleClientRead(Client& cli){
@@ -24,9 +25,9 @@ void Server::handleClientRead(Client& cli){
     remove_client(cli._client_fd);
     return;
   }
+  // 3. recv sucessfull
 
-  //Turn buf into _raw string and start one process loop until PS_COMPLETE
-  cli.parser.feed(buf, bytes);
+  cli.parser.feed(buf, bytes);  //Turn buf into _raw string and start one process loop until PS_COMPLETE
 
   if(parser.has_error()){
     send_bad_request_error(cli, parser.error_code());
@@ -45,7 +46,7 @@ void Server::handleClientRead(Client& cli){
     if(cli.is_closed()){
       return;
     }
-    cli.parser.reset_for_next_request();// Reset parser state to PS_REQUEST_LINE for the next request, // but retain unconsumed leftover bytes in _raw
+    cli.parser.reset();// Reset parser state to PS_REQUEST_LINE for the next request, // but retain unconsumed leftover bytes in _raw
     
     if(!cli.parser._raw.empty()){ //parser.has_unparsed_data()
       process();

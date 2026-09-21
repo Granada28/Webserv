@@ -73,10 +73,10 @@ std::map<std::string, std::string> CgiHandler::buildEnv(const HttpRequest& req, 
     env["REDIRECT_STATUS"]  = "200";        // only for php-cgi
     env["REQUEST_METHOD"]   = req.method;
     if(!req.uri.raw.empty())
-        env["QUERY_STRING"] = req.uri.query; //Per RFC 3875 (CGI 1.1, Section 4.1.7): "The QUERY_STRING variable contains a URL-encoded search or parse string; it is not decoded by the server."
+        env["QUERY_STRING"] = req.query; //Per RFC 3875 (CGI 1.1, Section 4.1.7): "The QUERY_STRING variable contains a URL-encoded search or parse string; it is not decoded by the server."
     else
         env["QUERY_STRING"] = "";  //its ok if its empty
-    env["SCRIPT_NAME"] = req.uri.path;
+    env["SCRIPT_NAME"] = req.path;
     env["SCRIPT_FILENAME"] =  cli.cgiState.script_path;     //absolute path on disk, maybe pass it to the function
     env["PATH"] = "/usr/local/bin:/usr/bin:/bin";
     env["PATH_INFO"] = "x"; //need to reasearch more
@@ -135,7 +135,7 @@ int CgiHandler::execCgi(Client& cli)
         close(parent_to_child[0]); close(parent_to_child[1]);
         close(child_to_parent[0]); close(child_to_parent[1]);
 
-        std::map<std::string, std::string> envMap = CgiHandler::buildEnv(cli.parser.req_, cli);  //convert HTTP Request data to env for child use map first. convert to char** for execve() later
+        std::map<std::string, std::string> envMap = CgiHandler::buildEnv(cli.parser._req, cli);  //convert HTTP Request data to env for child use map first. convert to char** for execve() later
         
         char** env  = envMapToChar(envMap); //execve expects c style
         char** argv = buildArgv(cli);// e.g. "/usr/bin/python3" or ""

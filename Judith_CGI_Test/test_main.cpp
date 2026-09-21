@@ -31,9 +31,9 @@ int main(){
     HttpRequest req;
     req.method  = "GET";
     req.version = "HTTP/1.1";
-    req.uri.path  = "/cgi-bin/calc.py";
-    req.uri.query = "input=Hello+World";
-    req.uri.raw  = req.uri.path + "?" + req.uri.query;
+    req.path  = "/cgi-bin/calc.py";
+    req.query = "input=Hello+World";
+    req.uri.raw  = req.path + "?" + req.query;
     req.headers["Host"]            = "localhost:8080";
     req.headers["User-Agent"]      = "Mozilla/5.0";
     req.headers["Accept"]          = "text/plain, text/html, */*";
@@ -43,16 +43,30 @@ int main(){
     
     // 3. Instantiate the Client (passing dummy fd = -1 and our server block)
     Client cli(-1, srv);    //Client has a default CgiState when created 
-    cli.parser.req_ = req;
+    cli.parser._req = req;
 
     //run this inside handleClientRead()
     //When the full HTTP request has been received from the browser, launch the CGI and mute EPOLLIN on the client socket so you don't read garbage while waiting for Python
     //....
 
+    //maybe do 1,2,3,4 while parsing the HTTP Reuqest!
 
-    // bool test = CgiHandler::isCgiRequest(cli.parser.req_.uri.path); //🚧 
+	// 1. Routing. Check Uri path against servers{} location blocks in config file
+		locationBlock = findLocationBlock(ServerBlock, ) 
+	// 2. Check if request method is allowed in the block
+	// 3. Create actual Filepath using root + URI path
+		std::string fullPath = root(from config file) + cli.parser._req.path; //full path to file on disk
+	/* 4. Check if the Filepath matches an existing file
+		- check for file or directory
+		-> if its a directory: exit and handle directory!*\
+	
+	// ---- At this point its true: The requested File exists!
+
+
+
+    // bool test = CgiHandler::isCgiRequest(cli.parser._req.path); //🚧 
     // std::cout << test<< std::endl;                                   //🚧 
-    if (CgiHandler::isCgiRequest(cli.parser.req_.uri.path)) //check uri extension for .py
+    if (CgiHandler::isCgiRequest(cli.parser._req.path)) //check uri extension for .py
 	{	
 		if(CgiHandler::validateCgiFiles(cli) != 200){
             printf("Error from validateCgiFiles()");
@@ -71,7 +85,7 @@ int main(){
 
 /*
 //// Write to Child Process
-    if (cli.parser.req_.method == "POST" && !cli.parser.req_.body.empty())
+    if (cli.parser._req.method == "POST" && !cli.parser._req.body.empty())
         CgiHandler::writeCgi(cli);
 
 */

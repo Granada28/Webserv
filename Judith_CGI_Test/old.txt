@@ -93,9 +93,9 @@ int main(){
     HttpRequest req;
     req.method  = "GET";
     req.version = "HTTP/1.1";
-    req.uri.path  = "/cgi-bin/calc.py";
-    req.uri.query = "input=Hello+World";
-    req.uri.raw  = req.uri.path + "?" + req.uri.query;
+    req.path  = "/cgi-bin/calc.py";
+    req.query = "input=Hello+World";
+    req.uri.raw  = req.path + "?" + req.query;
     req.headers["Host"]            = "localhost:8080";
     req.headers["User-Agent"]      = "Mozilla/5.0";
     req.headers["Accept"]          = "text/plain, text/html, */*";
@@ -105,13 +105,13 @@ int main(){
     
     // 3. Instantiate the Client (passing dummy fd = -1 and our server block)
     Client cli(-1, srv);    //Client has a default CgiState when created
-    cli.parser.req_ = req;
+    cli.parser._req = req;
 
 
 
-    // bool test = CgiHandler::isCgiRequest(cli.parser.req_.uri.path);
+    // bool test = CgiHandler::isCgiRequest(cli.parser._req.path);
     // std::cout << test<< std::endl;
-    if (CgiHandler::isCgiRequest(cli.parser.req_.uri.path)) //check uri extension for .py
+    if (CgiHandler::isCgiRequest(cli.parser._req.path)) //check uri extension for .py
 	{	
 		if(CgiHandler::validateCgiFiles(cli) != 200){
             printf("Error from validateCgiFiles()");

@@ -34,17 +34,13 @@ struct CgiResponse{
     std::string cgi_statusMessage;
     std::map<std::string, std::string> cgi_headers;
     std::string cgi_body;
-  };
-
-struct Uri {
-  std::string path;
-  std::string raw;      //cgi-bin/echo.py?input=Hello+World
-  std::string query;    //input=Hello+World
 };
+
 
 struct HttpRequest {
   std::string method;
-  Uri uri;
+  std::string path;
+  std::string query;
   std::string version;
 
   std::map<std::string, std::string> headers;
@@ -87,7 +83,7 @@ class HttpParser {
     HttpParser &operator=(const HttpParser &src) { (void)src; return *this; }
     ~HttpParser() {}
 
-    HttpRequest req_;
+    HttpRequest _req;
 };
 
 
