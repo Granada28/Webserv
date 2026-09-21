@@ -60,18 +60,20 @@ public:
   ~HttpParser();
 
   void feed(const char *data, size_t len);
+  void reset();
 
   bool is_complete() const;
-  bool has_error() const;
+  bool is_idle() const; 
+  bool is_incomplete() const;
   int error_code() const;
-
+  ParseState state();
   const HttpRequest &request() const;
 
 private:
-  ParseState state_;
-  ParseError error_;
-  std::string raw_; 
-  HttpRequest req_;
+  ParseState  _state;
+  ParseError  _error;
+  HttpRequest _req;
+  std::string _raw;
   size_t bytes_remaining_;
 
   void process();
