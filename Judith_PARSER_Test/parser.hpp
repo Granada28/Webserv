@@ -74,9 +74,12 @@ public:
   void reset();
 
   bool is_complete() const;
+  bool is_idle() const; 
+  bool is_incomplete() const;
   bool has_error() const;
   int _errorcode() const;
-  ParseState parser_getState();
+  ParseState state();
+  void feed(const char *data, size_t len);
 
   // Output inspection
   const HttpRequest &request() const;
@@ -89,8 +92,6 @@ private:
   size_t bytes_remaining_;
 
   void process();
-
-  void feed(const char *data, size_t len);
   bool parse_request_line();
   bool parse_headers();
   bool parse_body_content_length();

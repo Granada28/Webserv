@@ -152,7 +152,11 @@ void test_malformed_request() {
   std::cout << "[PASSED] Caught expected error code: " << parser.error_code() << "\n\n";
 }
 
-
+void HttpParser::feed(const char* buf, size_t bytesread) {
+  if (_state == PS_ERROR) return;
+  _raw.append(buf, bytesread);
+  process(); // parse as much as possible
+}
 
 
 void HttpParser::process() 
@@ -160,99 +164,40 @@ void HttpParser::process()
   while (true) {
     switch (_state) {
     case PS_REQUEST_LINE:
+    {
       if (!parse_request_line()) //Searches for the first \r\n
-        return;
-      break;
+        return; //error or not enough bytes have arrived yet, wait for new epolltrigger to call recv again
+      else
+      {
+        _state = PS_HEADERS; //can proceed
+        break;
+      }
+    }
     case PS_HEADERS:
+    {
       if (!parse_headers()) //Searches for \r\n\r\n
-        return;
-      break;
+        return; // error or not enough bytes have arrived yet,
+      break; // _state either content length or chunked now
+    }
     case PS_BODY_CONTENT_LENGTH:
       if (!parse_body_content_length())
         return;
-      break;
+      break; //_state should be COMPLETE
     case PS_BODY_CHUNKED:
       if (!parse_body_chunked())
         return;
-      break;
+      break; //_state should be COMPLETE
     case PS_COMPLETE:
-    case PS_ERROR:
+    case PS_ERROR: //should be covered already by returning false from previous functionss
       return;
     }
   }
 }
 
-void HttpParser::feed(const char *data, size_t len) 
-{
-  if (_state == PS_COMPLETE || _state == PS_ERROR)
-    return;
-  _raw.append(data, len);
-  process(); //this logic break: parse_request_line can return error if not all bytes of the header line have arrived
-}
 
-//this should be a Member Function of server class
-// so it has access to 
-void handleClientRead(Client& cli){
-
-  HttpParser& parser = cli.parser;
-
-  char buf[4096] = {0};
-  ssize_t bytes = recv(cli._client_fd, buf, sizeof(buf), 0);
-  
-
-  if (bytes > 0)
-  {
-    parser.feed(buf, bytes);
-    // Check completion via state, NOT buffer emptiness
-    while (parser.is_complete()) {
-        HttpRequest req = parser.request();
-        handle_request(cli, req); //http request is RFC syntax and format ok. //routing -> Check if Request fits the config rules, location blocks, files exist etc. //Serve CGI or Static BODY
-
-        // Reset parser state to PS_REQUEST_LINE for the next request,
-        // but retain unconsumed leftover bytes in _raw
-        parser.reset_for_next_request();
-        if (!parser._raw.empty())
-        {
-          process();
-        }
-    }
-
-  }
-  else if (bytes == 0) //Client Disconnected or EOF
-  { 
-    if(parser.is_complete()){
-      //http request is syntax and format ok.
-      //routing -> Check if Request fits the config rules, location blocks, files exist etc.
-      //Serve CGI or Static BODY
-      return;
-    }
-
-    if(parser.parser_getState() == PS_REQUEST_LINE && cli.parser._raw.empty()
-
-
-
-
-    if (!cli.parser.is_empty_or_complete()) {
-        // ERROR: The client closed the socket mid-request!
-        // You received partial data (like half a header) and will never get the rest.
-        close_connection(cli);
-    } else {
-        // Clean disconnect after a completed request
-        close_connection(cli);
-    }
-        } else if (rval < 0) {
-  // Socket error (handle EAGAIN/EWOULDBLOCK or fatal error)
-  } else {
-  // Normal data arrived
-  cli.parser.feed(buf, static_cast<size_t>(rval));
-
-}
 
 
 int main() {
-
-
-
 
   test_simple_get();
   //test_post_with_body();
