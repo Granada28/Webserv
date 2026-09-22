@@ -7,7 +7,7 @@
 
 void HttpParser::print_result()
 {
-    std::cout << "\n========== RESULT " << n << "==========\n";
+    std::cout << "\n========== RESULT " << _n << "==========\n";
 
     if (_state == PS_ERROR){
         std::cout << "State: ERROR\n";
@@ -43,6 +43,9 @@ void HttpParser::print_result()
 
     std::cout << "Content-Length: "
               << _req.content_length << "\n";
+
+    std::cout << "Body: "
+            << _req.body << "\n";
 
     std::cout << "============================\n";
 }

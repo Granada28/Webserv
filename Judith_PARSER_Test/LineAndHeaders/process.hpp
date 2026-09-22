@@ -26,57 +26,85 @@ enum ParseState {
   PS_ERROR
 };
 
-struct HttpRequest
-{
-    std::string method;
-    std::string path;
-    std::string query; 
-    std::string version;
+struct HttpRequest {
+  std::string method;
+  std::string path;
+  std::string query; 
+  std::string version;
 
-    std::map<std::string, std::string> headers;
-    std::string body;
-    size_t content_length;      //(J) brauche eventuell Noch Content Type Header
-    std::string content_type;
+  std::map<std::string, std::string> headers;
+  std::string body;
+  size_t content_length;      //(J) brauche eventuell Noch Content Type Header
+  std::string content_type;
+  
+  HttpRequest() {     // Definition needs to be moved
+    clear();
+  }
 
-    HttpRequest() : content_length(0) {}
+  void clear() {      // Definition needs to be moved. Used when parsing Http Request
+    method.clear();
+    path.clear();
+    query.clear();
+    version.clear();
+    headers.clear();
+    body.clear();
+    content_type.clear();
+    content_length = 0;
+  }
+
 };
 
-class HttpParser{
-public:
-    HttpParser(int number, const std::string& raw)
-        : _raw(raw), _state(PS_REQUEST_LINE)
-    {
-        n = number;
-    }
-    int n;
-    
-    
-    void feed(const char *data, size_t len);
-    void process();
 
-    void print_result(); //for testing
+class HttpParser {
+public:
+  HttpParser(int n, std::string& raw); //n for testing
+  HttpParser(const HttpParser &src);
+  HttpParser &operator=(const HttpParser &src);
+  ~HttpParser();
+
+  //for testing
+  void print_result();
+
+  void feed(const char *data, size_t len);
+  void reset();
+  void process();
+
+  bool is_complete() const;
+  bool is_idle() const; 
+  bool is_incomplete() const;
+  int error_code() const;
+  //ParseState state();
+  const HttpRequest &request() const;
 
 private:
-    std::string _raw;
-    HttpRequest _req;
-    ParseState  _state;
-    ParseError  _error;
+  ParseState  _state;
+  ParseError  _error;
+  HttpRequest _req;
+  std::string _raw;
+  size_t _bytes_remaining;
+  
+  //for testing
+  int   _n; 
 
+  bool set_error(ParseError err);
 
-    //requestline
-    bool parse_request_line();
-    bool parse_uri(std::string& raw_uri);
-    static bool percent_decode(const std::string &src, std::string &dest);
-    static void normalize_path(const std::string& src, std::string& dest);
+  //requestline
+  bool parse_request_line();
+  bool parse_uri(std::string& raw_uri);
+  static bool percent_decode(const std::string &src, std::string &dest);
+  static void normalize_path(const std::string& src, std::string& dest);
     
-    //headers
-    bool parse_headers();
-    bool headers_arrived();
-    bool check_host();
-    bool chunked_or_length();
-    static bool is_valid_key(const std::string& key);
-    static int hex_val(char c);
 
-    bool set_error(ParseError error);
+  //parse headers
+  bool parse_headers();
+  bool headers_arrived();
+  bool check_host();
+  bool chunked_or_length();
+  static bool is_valid_key(const std::string& key);
+  static int hex_val(char c);
 
+  //body
+  bool parse_body_content_length();
+  bool parse_body_chunked();
 };
+
