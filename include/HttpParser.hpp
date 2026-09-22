@@ -80,9 +80,19 @@ private:
   //requestline
   bool parse_request_line();
   bool parse_uri(std::string& raw_uri);
-  bool normalizePath();
+  static bool percent_decode(const std::string &src, std::string &dest);
+  static void normalize_path(const std::string& src, std::string& dest);
+    
 
+  //parse headers
   bool parse_headers();
+  bool headers_arrived();
+  bool check_host();
+  bool chunked_or_length();
+  static bool is_valid_key(const std::string& key);
+  static int hex_val(char c);
+
+
   bool parse_body_content_length();
   bool parse_body_chunked();
   bool set_error(ParseError err);
