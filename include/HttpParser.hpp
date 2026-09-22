@@ -48,13 +48,28 @@ struct HttpRequest {
   std::string body;
   size_t content_length;      //(J) brauche eventuell Noch Content Type Header
   std::string content_type;
-  HttpRequest() : content_length(0) {}
+  
+  HttpRequest() {     // Definition needs to be moved
+    clear();
+  }
+
+  void clear() {      // Definition needs to be moved. Used when parsing Http Request
+    method.clear();
+    path.clear();
+    query.clear();
+    version.clear();
+    headers.clear();
+    body.clear();
+    content_type.clear();
+    content_length = 0;
+  }
+
 };
 
 
 class HttpParser {
 public:
-  HttpParser();
+  HttpParser(std::string& raw);
   HttpParser(const HttpParser &src);
   HttpParser &operator=(const HttpParser &src);
   ~HttpParser();
@@ -67,7 +82,7 @@ public:
   bool is_idle() const; 
   bool is_incomplete() const;
   int error_code() const;
-  ParseState state();
+  //ParseState state();
   const HttpRequest &request() const;
 
 private:
@@ -75,7 +90,10 @@ private:
   ParseError  _error;
   HttpRequest _req;
   std::string _raw;
-  size_t bytes_remaining_;
+  size_t _bytes_remaining;
+  int   _n; //for testing
+
+  bool set_error(ParseError err);
 
   //requestline
   bool parse_request_line();
@@ -92,10 +110,9 @@ private:
   static bool is_valid_key(const std::string& key);
   static int hex_val(char c);
 
-
+  //body
   bool parse_body_content_length();
   bool parse_body_chunked();
-  bool set_error(ParseError err);
 };
 
 #endif // HTTPPARSER_HPP

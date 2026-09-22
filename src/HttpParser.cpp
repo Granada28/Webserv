@@ -274,10 +274,11 @@ bool HttpParser::parse_headers()
         return set_error(ERR_BAD_REQUEST);
   
     std::string line = _raw.substr(0, crlf);  //save line and erase it from _raw
-    _raw.erase(0, crlf + 2);
 
     // Empty line = end of headers.
     if (line.empty()) {
+
+      _raw.erase(0, 4); //get rid of empty line in _raw
 
       if(!check_host())
         return false;
@@ -288,6 +289,7 @@ bool HttpParser::parse_headers()
       return true;
     }
 
+    _raw.erase(0, crlf + 2);  //erase leftover /r/n
     // Header must contain ':'.
     size_t colon = line.find(':');
     if (colon == std::string::npos || colon == 0)
@@ -497,21 +499,95 @@ Then suppose the next recv() gives you:
 /*
 ** Reads exactly content_length bytes as body.
 ** Can arrive distributed over multiple recv() calls.
-*/
-bool HttpParser::parse_body_content_length() 
+*/// ────────────────────────────────────────────────────────────────────────
+//  Parse Body when ContentLength given
+// ────────────────────────────────────────────────────────────────────────
+
+bool HttpParser::parse_body_content_length()
 {
-  if (_raw.size() >= bytes_remaining_) {
-    // All body bytes have arrived
-    _req.body = _raw.substr(0, bytes_remaining_);
-    _raw.erase(0, bytes_remaining_);
-    bytes_remaining_ = 0;
-    _state = PS_COMPLETE;
-    return true;
+  size_t needed = _req.content_length - _req.body.size();
+  size_t to_take = std::min(_raw.size(), needed);
+  std::cout << "Printing _req.content_length " << _req.content_length << std::endl;
+  std::cout << "Test whats left in _raw: " << _raw << std::endl;
+  _req.body.append(_raw, 0, to_take);
+  _raw.erase(0, to_take);
+  std::cout << "Test whats was appendend to body: " << _req.body << std::endl;
+  if (_req.body.size() == _req.content_length)
+  {
+      _state = PS_COMPLETE;
+      return true;
   }
-  // Not enough data yet → wait
+
+  // Still waiting for the client socket to deliver more bytes
   return false;
 }
 
+// ────────────────────────────────────────────────────────────────────────
+//  Parse Transfer Encoding
+// ────────────────────────────────────────────────────────────────────────
+
+bool HttpParser::parse_body_chunked()
+{
+    // No current chunk -> read chunk size
+    if (_bytes_remaining == 0)
+    {
+        size_t pos = _raw.find("\r\n");
+
+        if (pos == std::string::npos)
+            return false;
+
+        std::string size_str = _raw.substr(0, pos);
+
+        std::stringstream ss;
+        ss << std::hex << size_str;
+        ss >> _bytes_remaining;
+
+        if (ss.fail())
+        {
+            _state = PS_ERROR;
+            return false;
+        }
+
+        _raw.erase(0, pos + 2);
+
+        // 0-size chunk = end of body
+        if (_bytes_remaining == 0)
+        {
+            if (_raw.size() < 2)
+                return false;
+
+            if (_raw.compare(0, 2, "\r\n") != 0)
+            {
+                _state = PS_ERROR;
+                return false;
+            }
+
+            _raw.erase(0, 2);
+
+            _state = PS_COMPLETE;
+            return true;
+        }
+    }
+
+    // We know how many bytes belong to this chunk.
+    if (_raw.size() < _bytes_remaining + 2)
+        return false;
+
+    _req.body.append(_raw, 0, _bytes_remaining);
+
+    // Chunk data must end with CRLF
+    if (_raw.compare(_bytes_remaining, 2, "\r\n") != 0)
+    {
+        _state = PS_ERROR;
+        return false;
+    }
+
+    _raw.erase(0, _bytes_remaining + 2);
+
+    _bytes_remaining = 0;
+
+    return true;
+}
 // ── State: BODY_CHUNKED ──────────────────────────────────────────────────
 /*
 ** Chunked transfer encoding (RFC 7230 §4.1):
@@ -525,57 +601,58 @@ bool HttpParser::parse_body_content_length()
 **   \r\n
 **
 ** We read chunk-by-chunk and build the body together.
-*/
-bool HttpParser::parse_body_chunked() 
-{
-  while (true) {
-    // Read chunk size line
-    size_t crlf = _raw.find("\r\n");
-    if (crlf == std::string::npos)
-      return false; // Wait
+*/ 
+//MAX VERSION:
+// bool HttpParser::parse_body_chunked() 
+// {
+//   while (true) {
+//     // Read chunk size line
+//     size_t crlf = _raw.find("\r\n");
+//     if (crlf == std::string::npos)
+//       return false; // Wait
 
-    std::string size_line = _raw.substr(0, crlf);
+//     std::string size_line = _raw.substr(0, crlf);
 
-    // Ignore chunk extensions (e.g. "a ; name=value")
-    size_t semi = size_line.find(';');
-    if (semi != std::string::npos)
-      size_line = size_line.substr(0, semi);
+//     // Ignore chunk extensions (e.g. "a ; name=value")
+//     size_t semi = size_line.find(';');
+//     if (semi != std::string::npos)
+//       size_line = size_line.substr(0, semi);
 
-    // Parse hex size
-    size_t chunk_size = 0;
-    std::istringstream hex_ss(trim(size_line));
-    if (!(hex_ss >> std::hex >> chunk_size))
-      return set_error(ERR_BAD_REQUEST);
+//     // Parse hex size
+//     size_t chunk_size = 0;
+//     std::istringstream hex_ss(trim(size_line));
+//     if (!(hex_ss >> std::hex >> chunk_size))
+//       return set_error(ERR_BAD_REQUEST);
 
-    // Check for integer overflow in body size calculation
-    if (chunk_size > MAX_BODY_SIZE || 
-        _req.body.size() > MAX_BODY_SIZE - chunk_size)
-      return set_error(ERR_TOO_LARGE);
+//     // Check for integer overflow in body size calculation
+//     if (chunk_size > MAX_BODY_SIZE || 
+//         _req.body.size() > MAX_BODY_SIZE - chunk_size)
+//       return set_error(ERR_TOO_LARGE);
 
-    // Last chunk (size 0) → end of body
-    if (chunk_size == 0) {
-      _raw.erase(0, crlf + 2); // Remove "0\r\n"
-      // Skip trailer headers until "\r\n\r\n" or "\r\n"
-      size_t end = _raw.find("\r\n");
-      if (end != std::string::npos)
-        _raw.erase(0, end + 2);
-      _state = PS_COMPLETE;
-      return true;
-    }
+//     // Last chunk (size 0) → end of body
+//     if (chunk_size == 0) {
+//       _raw.erase(0, crlf + 2); // Remove "0\r\n"
+//       // Skip trailer headers until "\r\n\r\n" or "\r\n"
+//       size_t end = _raw.find("\r\n");
+//       if (end != std::string::npos)
+//         _raw.erase(0, end + 2);
+//       _state = PS_COMPLETE;
+//       return true;
+//     }
 
-    // Check if the entire chunk + "\r\n" is already in the buffer
-    // Prevent overflow: check components separately
-    if (chunk_size > _raw.size() || 
-        crlf + 4 > _raw.size() ||
-        crlf + 4 + chunk_size > _raw.size())
-      return false; // Wait
-    size_t total_needed = crlf + 2 + chunk_size + 2;
+//     // Check if the entire chunk + "\r\n" is already in the buffer
+//     // Prevent overflow: check components separately
+//     if (chunk_size > _raw.size() || 
+//         crlf + 4 > _raw.size() ||
+//         crlf + 4 + chunk_size > _raw.size())
+//       return false; // Wait
+//     size_t total_needed = crlf + 2 + chunk_size + 2;
 
-    // Append chunk data to body
-    _req.body += _raw.substr(crlf + 2, chunk_size);
-    _raw.erase(0, total_needed); // Remove chunk completely
-  }
-}
+//     // Append chunk data to body
+//     _req.body += _raw.substr(crlf + 2, chunk_size);
+//     _raw.erase(0, total_needed); // Remove chunk completely
+//   }
+// }
 
 
 
@@ -587,29 +664,45 @@ bool HttpParser::parse_body_chunked()
 //
 // ════════════════════════════════════════════════════════════════════════
 
-HttpParser::HttpParser() : _state(PS_REQUEST_LINE), _error(ERR_NONE), bytes_remaining_(0) {}
-
-
-HttpParser::HttpParser(const HttpParser &src) 
-  : _state(src._state), _error(src._error), raw_(src.raw_), 
-    _req(src._req), bytes_remaining_(src.bytes_remaining_)
+HttpParser::HttpParser(std::string& raw)
+  : __raw(raw),
+    _state(PS_REQUEST_LINE), // 1st declared
+    _error(ERR_NONE),        // 2nd declared
+    _bytes_remaining(0)      // 5th declared
 {
-  
 }
 
-HttpParser &HttpParser::operator=(const HttpParser &src)
+
+HttpParser::HttpParser(const HttpParser &src)
+  : _state(src._state),
+    _error(src._error),
+    _req(src._req),
+    _raw(src._raw),
+    _bytes_remaining(src._bytes_remaining)
 {
-  if (this == &src)
-    return *this;
-  this->_state = src._state;
-  this->_error = src._error;
-  this->raw_ = src.raw_;
-  this->_req = src._req;
-  this->bytes_remaining_ = src.bytes_remaining_;
+}
+
+HttpParser &HttpParser::operator=(const HttpParser &src) {
+  if (this != &src) {
+    _state = src._state;
+    _error = src._error;
+    _req = src._req;
+    _raw = src._raw;
+    _bytes_remaining = src._bytes_remaining;
+  }
   return *this;
 }
 
 HttpParser::~HttpParser() {}
+
+
+void HttpParser::reset() {
+  _state = PS_REQUEST_LINE;
+  _error = ERR_NONE;
+  _req = _req.clear();
+  //do not reset _raw!
+  _bytes_remaining_ = 0;
+}
 
 bool HttpParser::is_complete() const 
 { 
