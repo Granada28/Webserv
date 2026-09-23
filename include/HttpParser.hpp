@@ -15,7 +15,7 @@
 #define RECV_BUF 4096
 #define TIMEOUT_MS 30000
 #define MAX_HEADER_SIZE 8192
-#define MAX_BODY_SIZE 1048576
+//#define MAX_BODY_SIZE 1048576 //not fit subject requirement
 
 enum ParseError {
   ERR_NONE = 0,
@@ -27,31 +27,40 @@ enum ParseError {
 enum ParseState {
   PS_REQUEST_LINE,
   PS_HEADERS,
+  PS_HEADERS_COMPLETE,
   PS_BODY_CONTENT_LENGTH,
   PS_BODY_CHUNKED,
   PS_COMPLETE,
   PS_ERROR
 };
 
-// struct Uri {                                     // search?q=cpp+struct&lang=en
-//   std::string path;                              // "/search"
-//   std::string raw_query;                         // "q=cpp+struct&lang=en"
-// };
-
 struct HttpRequest {
+  
+  enum ResourceType {
+    RES_STATIC_FILE,
+    RES_CGI_SCRIPT,
+    RES_DIRECTORY,
+    RES_HANDLED_OR_ERROR // A response (redirect, 404, 405, 403) was already queued
+  };
+
+  HttpRequest() {     // Definition needs to be moved
+    clear();
+  }
+
   std::string method;
   std::string path;
   std::string query; 
   std::string version;
+  std::string targetPath;
 
   std::map<std::string, std::string> headers;
   std::string body;
   size_t content_length;      //(J) brauche eventuell Noch Content Type Header
   std::string content_type;
   
-  HttpRequest() {     // Definition needs to be moved
-    clear();
-  }
+  static bool routing();
+  static bool resolvepath();
+  ResourceType _type;
 
   void clear() {      // Definition needs to be moved. Used when parsing Http Request
     method.clear();
@@ -63,7 +72,6 @@ struct HttpRequest {
     content_type.clear();
     content_length = 0;
   }
-
 };
 
 
@@ -82,13 +90,22 @@ public:
   bool is_idle() const; 
   bool is_incomplete() const;
   int error_code() const;
-  //ParseState state();
-  const HttpRequest &request() const;
+  bool has_error() const;
+  ParseState get_state();
+
+  //public so client can call
+  bool chunked_or_length();
+  std::string get_hostname();
+  
+  HttpRequest   _req;                     //public for now
+  size_t        max_body_size;
+  std::string get_raw(){ return _raw;};
+  
+  //const HttpRequest &request() const;
 
 private:
   ParseState  _state;
   ParseError  _error;
-  HttpRequest _req;
   std::string _raw;
   size_t _bytes_remaining;
   int   _n; //for testing

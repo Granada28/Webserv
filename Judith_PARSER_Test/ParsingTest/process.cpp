@@ -32,7 +32,6 @@ void HttpParser::feed(const char* buf, size_t bytesread) {
   if (_state == PS_ERROR) 
     return;
   _raw.append(buf, bytesread);
-  process(); // parse one request at a time
 }
 
 void HttpParser::process() 
@@ -51,12 +50,17 @@ void HttpParser::process()
         break;
       }
     }
-    case PS_HEADERS:
+     case PS_HEADERS:
     {
       std::cout << "Inside PS_HEADERS" << std::endl;
-      if (!parse_headers()) //Searches for \r\n\r\n
-        return; // error or not enough bytes have arrived yet,
-      break; // _state either content length or chunked now
+      if(!parse_headers()) //Searches for \r\n\r\n
+        return;
+      break; 
+    }
+    case PS_HEADERS_COMPLETE:
+    {
+      std::cout << "Inside PS HEADERS COMPLETE IN PROCESS LOOP" << std::endl;
+      return; //critical, always return and check state on client level, to parse ServerBlock if State HeadersComplete, then call this function agaiin to proceed
     }
     case PS_BODY_CONTENT_LENGTH:
       if (!parse_body_content_length())
@@ -275,10 +279,8 @@ bool HttpParser::parse_headers()
       _raw.erase(0, 4); //get rid of empty line in _raw
       if(!check_host())
         return false;
-
-      if(!chunked_or_length())
-        return false;
-              
+      
+      _state = PS_HEADERS_COMPLETE;
       return true;
     }
 
@@ -547,8 +549,8 @@ bool HttpParser::parse_body_chunked()
 //
 // ════════════════════════════════════════════════════════════════════════
 
-HttpParser::HttpParser(int n, std::string& raw)
-  : _n(n), _raw(raw),
+HttpParser::HttpParser(int n)
+  : _n(n),
     _state(PS_REQUEST_LINE),        // 1st declared
     _error(ERR_NONE),        // 2nd declared
     _bytes_remaining(0)        // 5th declared
@@ -592,4 +594,32 @@ bool HttpParser::set_error(ParseError err)
   _state = PS_ERROR;
   return false;
 }
+
+
+
+/////
+
+bool HttpParser::is_complete() const 
+{ 
+  return _state == PS_COMPLETE; 
+}
+
+ParseState HttpParser::get_state(){
+  return _state;
+}
+
+// bool HttpParser::has_error() const 
+// { 
+//   return _state == PS_ERROR; 
+// }
+
+// int HttpParser::_errorcode() const 
+// { 
+//     return static_cast<int>(_error); 
+// }
+
+// const HttpRequest &HttpParser::request() const 
+// { 
+//     return _req; 
+// }
 

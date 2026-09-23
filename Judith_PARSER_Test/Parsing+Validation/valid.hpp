@@ -1,40 +1,30 @@
 #ifndef VALID_HPP
 #define VALID_HPP
 
+
 #include <iostream>
 #include <string>
 #include <map>
 #include <cctype>
 #include <vector>
 #include <sstream>
-
-
 #define MAX_HEADER_SIZE 8192
 
-
-///// Test
-
-struct LocationBlock {
-    std::string path;                   // e.g. "/cgi-bin", "/uploads", "/"
-    std::string root;                   // e.g. "/var/www/html"
-    std::vector<std::string> methods;   // e.g. ["GET", "POST"]
-    std::string index;                  // e.g. "index.html"
-    bool autoindex;                     // true / false
-    std::string cgiPath;                // e.g. "/usr/bin/python3" (empty if non-CGI)
-    std::string redirect;               // return / rewrite directive if applicable
-    size_t clientMaxBodySize;
+enum ParseError {
+ERR_NONE = 0,
+ERR_BAD_REQUEST = 400,
+ERR_TOO_LARGE = 413,
+ERR_NOT_IMPLEMENTED = 501
 };
 
-// 2. Represents a single `server { ... }` block == 1 website and its filesstem
-struct ServerBlock {
-  int             port;                               // e.g. 8080
-  size_t  	      max_body_size;
-  std::string     host;                   // Listening Socket IP address for bind()
-  std::string     root;                   // Default root if location doesn't specify one
-  
-  std::vector<std::string> domains;       // DomainNames. The NGINX specification allows domains to take any number of space-separated arguments: e.g. ["localhost", "example.com"]. Storing them in a std::vector<std::string> ensures your parser can accept multiple names per line without syntax errors.
-  std::map<int, std::string> errorPages;  // 404 -> "/errors/404.html"
-  std::vector<LocationBlock> locations; //stores individual location{} blocks of the server{} block
+enum ParseState {
+PS_REQUEST_LINE,
+PS_HEADERS,
+PS_HEADERS_COMPLETE,
+PS_BODY_CONTENT_LENGTH,
+PS_BODY_CHUNKED,
+PS_COMPLETE,
+PS_ERROR
 };
 
 struct HttpRequest {
@@ -79,22 +69,7 @@ struct HttpRequest {
 
 };
 
-  enum ParseError {
-  ERR_NONE = 0,
-  ERR_BAD_REQUEST = 400,
-  ERR_TOO_LARGE = 413,
-  ERR_NOT_IMPLEMENTED = 501
-  };
 
-  enum ParseState {
-  PS_REQUEST_LINE,
-  PS_HEADERS,
-  PS_HEADERS_COMPLETE,
-  PS_BODY_CONTENT_LENGTH,
-  PS_BODY_CHUNKED,
-  PS_COMPLETE,
-  PS_ERROR
-  };
 
 
 
@@ -123,15 +98,18 @@ public:
   bool is_incomplete() const;
   int error_code() const;
   ParseState get_state();
+  bool has_error() const;
+  //void set_state();
 
   //public so client can call
   bool chunked_or_length();
+  std::string get_hostname();
   
-  HttpRequest _req;
-  size_t max_body_size;
-  const HttpRequest &request() const;
-
+  HttpRequest   _req;                     //public for now
+  size_t        max_body_size;
   std::string get_raw(){ return _raw;};
+  
+  //const HttpRequest &request() const;
 
 private:
   ParseState  _state;
@@ -142,8 +120,8 @@ private:
   //for testing
   int   _n; 
 
-
   bool set_error(ParseError err);
+
 
   //requestline
   bool parse_request_line();

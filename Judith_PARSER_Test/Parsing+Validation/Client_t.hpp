@@ -1,7 +1,8 @@
 #ifndef CLIENT_T_HPP
-# define CLIENT_T_HPP
+#define CLIENT_T_HPP
 
 #include "valid.hpp"
+#include "setup.hpp" //config file stuff for testing
 //#include "cgi_t.hpp"
 
 # define CLIENT_BUFFER_SIZE 4096
@@ -42,38 +43,36 @@ struct CgiState
 
 struct Client
 {
-	HttpParser	 parser;
+	HttpParser			parser;
 	int					_client_fd;
-	int         _server_port; // stored at accept()
+	int                 _server_port; // stored at accept()
 	bool				keep_alive;
 	// std::ifstream		_client_stream;
 	
 	char				_buffer[CLIENT_BUFFER_SIZE];
-	std::string	_input_buffer;
-	std::string	_output_buffer;
+	std::string			_input_buffer;
+	std::string			_output_buffer;
 	
-	ClientState	_state;
-	timespec		_last_activity;
+	ClientState			_state;
+	timespec			_last_activity;
 
 	//Judith:
 	CgiState			cgiState;
 	//HttpResponse		HttpResponse;
+	const ServerBlock*	serverBlock; //setup while parsing HttpRequest
+	const Config& config;
 
-
-	ServerBlock*	serverBlock; // give default at accept()
-
-	Client(int fd, int port)
+	Client(int fd, int port, const Config& ConfigFile)
         : _client_fd(fd),
           _server_port(port),
+          config(ConfigFile),
           keep_alive(true),
           serverBlock(NULL)			//NGINX always assigns a default server block to every listening socket at configuration compile/start time.
     {
         _buffer[0] = '\0';
     }
 
-  // new
-  //void feed_parser(const char* buf, size_t bytesread, Client& cli);
-  void virtual_host();
+  bool virtual_hosting();
 };
 
 // class Client

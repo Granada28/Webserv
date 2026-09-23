@@ -74,7 +74,7 @@ std::map<std::string, std::string> CgiHandler::buildEnv(const HttpRequest& req, 
     env["SERVER_PROTOCOL"]  = "HTTP/1.1";
     env["REDIRECT_STATUS"]  = "200";        // only for php-cgi
     env["REQUEST_METHOD"]   = req.method;
-    if(!req.uri.raw.empty())
+    if(!req.raw.empty())
         env["QUERY_STRING"] = req.query; //Per RFC 3875 (CGI 1.1, Section 4.1.7): "The QUERY_STRING variable contains a URL-encoded search or parse string; it is not decoded by the server."
     else
         env["QUERY_STRING"] = "";  //its ok if its empty

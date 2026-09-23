@@ -1,6 +1,6 @@
 #include "process.hpp"
 
-
+void serve_request(HttpParser parser);
 // ------------------------------------------------------------
 // Print parsed result
 // ------------------------------------------------------------
@@ -63,8 +63,22 @@ int main()
         "\r\n\r\n"
         "Hello";
 
+    HttpParser parser(1);
         
-    HttpParser parser(1, request);
+    parser.feed(request.data(), request.size());
     parser.process();
+    if (parser.get_state() == PS_HEADERS_COMPLETE) {
+        std::cout << "Test for HEADERCOMPLETE" << std::endl;
+        parser.chunked_or_length();
+    }
+    parser.process();
+
     parser.print_result();
+
+
+    //if(parser.is_complete()) 
+        //serve_request(parser); //http request is RFC syntax and format ok. //routing -> Check if Request fits the config rules, location blocks, files exist etc. //Serve CGI or Static BODY
+
 }
+
+

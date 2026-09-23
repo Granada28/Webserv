@@ -69,17 +69,20 @@ struct Client
 	//Judith:
 	CgiState			cgiState;
 	HttpResponse		HttpResponse;
-	const ServerBlock*	ServerBlock; //setup while parsing HttpRequest
+	const ServerBlock*	serverBlock; //setup while parsing HttpRequest
+	const Config& config;
 
-	Client(int fd, int port)
+	Client(int fd, int port, const Config& ConfigFile)
         : _client_fd(fd),
           _server_port(port),
+          config(ConfigFile),
           keep_alive(true),
-          //_state(STATE_READING_REQUEST),
           serverBlock(NULL)			//NGINX always assigns a default server block to every listening socket at configuration compile/start time.
     {
         _buffer[0] = '\0';
     }
+
+  bool virtual_hosting();
 };
 
 // class Client

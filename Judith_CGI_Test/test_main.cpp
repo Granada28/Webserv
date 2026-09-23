@@ -33,7 +33,7 @@ int main(){
     req.version = "HTTP/1.1";
     req.path  = "/cgi-bin/calc.py";
     req.query = "input=Hello+World";
-    req.uri.raw  = req.path + "?" + req.query;
+    req.raw  = req.path + "?" + req.query;
     req.headers["Host"]            = "localhost:8080";
     req.headers["User-Agent"]      = "Mozilla/5.0";
     req.headers["Accept"]          = "text/plain, text/html, */*";

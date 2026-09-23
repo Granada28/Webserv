@@ -20,6 +20,7 @@ enum ParseError {
 enum ParseState {
   PS_REQUEST_LINE,
   PS_HEADERS,
+  PS_HEADERS_COMPLETE,
   PS_BODY_CONTENT_LENGTH,
   PS_BODY_CHUNKED,
   PS_COMPLETE,
@@ -57,7 +58,7 @@ struct HttpRequest {
 
 class HttpParser {
 public:
-  HttpParser(int n, std::string& raw); //n for testing
+  HttpParser(int n); //n for testing
   HttpParser(const HttpParser &src);
   HttpParser &operator=(const HttpParser &src);
   ~HttpParser();
@@ -73,13 +74,14 @@ public:
   bool is_idle() const; 
   bool is_incomplete() const;
   int error_code() const;
-  //ParseState state();
+  ParseState get_state();
   const HttpRequest &request() const;
+  HttpRequest _req;
 
+  bool chunked_or_length();
 private:
   ParseState  _state;
   ParseError  _error;
-  HttpRequest _req;
   std::string _raw;
   size_t _bytes_remaining;
   
@@ -99,9 +101,9 @@ private:
   bool parse_headers();
   bool headers_arrived();
   bool check_host();
-  bool chunked_or_length();
   static bool is_valid_key(const std::string& key);
   static int hex_val(char c);
+
 
   //body
   bool parse_body_content_length();

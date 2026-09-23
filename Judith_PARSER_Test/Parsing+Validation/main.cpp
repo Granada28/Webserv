@@ -1,83 +1,16 @@
-#include "valid.hpp"
+//main.cpp
+
+//#include "valid.hpp"
 #include "Client_t.hpp"
-//#include "cgi_t.hpp"
+//#include "setup.hpp"
 
-void serve_request(Client& cli);
-
-// ------------------------------------------------------------
-// Print parsed result
-// ------------------------------------------------------------
-
-void HttpParser::print_result()
-{   
-    std::cout << "\n========== RESULT " << _n << "==========\n";
-
-    if (_state == PS_ERROR){
-        std::cout << "State: ERROR\n";
-        std::cout << "============================\n";
-        return;
-    }
-    if (_state == PS_HEADERS)
-        std::cout << "State: PS_HEADERS\n";
-    else if (_state == PS_COMPLETE)
-        std::cout << "State: COMPLETE\n";
-    else if (_state == PS_BODY_CONTENT_LENGTH)
-        std::cout << "State: BODY_CONTENT_LENGTH\n";
-    else if (_state == PS_BODY_CHUNKED)
-        std::cout << "State: BODY_CHUNKED\n";
-
-    std::cout << "\nRequest Line:\n";
-    std::cout << "Method: " << _req.method << std::endl;
-    std::cout << "Version: " << _req.version << std::endl;
-    std::cout << "Path: " << _req.path << std::endl;
-    std::cout << "Query: " << _req.query << std::endl;
-
-
-    std::cout << "\nHeaders:\n";
-
-    for (std::map<std::string, std::string>::iterator it =
-             _req.headers.begin();
-         it != _req.headers.end();
-         ++it)
-    {
-        std::cout << "[" << it->first << "] = ["
-                  << it->second << "]\n";
-    }
-
-    std::cout << "Content-Length: "
-              << _req.content_length << "\n";
-
-    std::cout << "Body: "
-            << _req.body << "\n";
-
-    std::cout << "============================\n";
-}
 
 int main()
 {    
-    //Test server request
-        // 1. Manually configure the CGI LocationBlock
-        LocationBlock cgiLoc;
-        cgiLoc.path = "/cgi-bin";
-        cgiLoc.root = "";
-        cgiLoc.methods.push_back("GET");
-        cgiLoc.methods.push_back("POST");
-        cgiLoc.index = "";
-        cgiLoc.autoindex = false;
-        cgiLoc.cgiPath = "/usr/bin/python3";
-        cgiLoc.clientMaxBodySize = 1048576; // 1MB
-
-        // 2. Manually configure one ServerBlock
-        ServerBlock srv;
-        srv.port = 8080;
-        srv.host = "127.0.0.1";
-        srv.domains.push_back("localhost");
-        srv.root = ".";
-        srv.max_body_size = 10485760; // 10MB
-        srv.locations.push_back(cgiLoc);
-
+    const Config config = setup_test();
+    Client cli(-1, 8080, config); //fd,port,configfile
+    
     std::cout << "\n========== Valid Request ==========\n";
-
     std::string request =
         "GET /index.html?ThisIsAQuery HTTP/1.1\r\n"
         "Host: example.com\r\n"
@@ -94,56 +27,63 @@ int main()
         "\r\n\r\n"
         "HelloHelloHello";
 
-    Client cli(-1, 8080);
-    cli.serverBlock = &srv;
-    HttpParser& parser = cli.parser;
     //HttpParser parser(1);
+    HttpParser& parser = cli.parser; //to fit naming convetion in other files
 
-    std::cout << "===========First Parsing START=================\n" << std::endl;
-    //Parse first get request
     parser.feed(request.data(), request.size());
-    parser.process();
-    if (parser.get_state() == PS_HEADERS_COMPLETE){
-        //virtual_hosting(client);
-        parser.chunked_or_length(); //will set error state if it fails
+    while (true)
+    {
+        parser.process();
+        // Fatal parse error
 
+        if (parser.get_state() == PS_ERROR)
+        {
+            std::cout << parser.error_code() << '\n';
+            std::cout << "Send error response\n";
+            return 1;
+        }
+        if (parser.get_state() == PS_HEADERS_COMPLETE)
+        {
+            if(!cli.virtual_hosting()){
+                std::cout << parser.error_code() << '\n';
+                std::cout << "Send error response\n";
+                return 1;
+            }
+            parser.chunked_or_length();
+            if (parser.get_state() == PS_ERROR)
+            {
+                std::cout << parser.error_code() << '\n';
+                std::cout << "Send error response\n";
+                return 1;
+            }
+            continue;// Continue parsing the body.
+        }
+        if (parser.get_state() == PS_COMPLETE)
+        {
+            //serve_request(client);
+
+            // if (client.is_closed())
+            //     return;
+            parser.print_result();
+            parser.reset();
+
+            // If reset() leaves another complete/incomplete request
+            // in _raw, process() will parse it immediately.
+            // if (!parser.has_unparsed_data())
+            //     break;
+
+            continue;
+        }
+        break;
     }
-    if (parser.get_state() == PS_ERROR){
-        std::cout << parser.error_code() << std::endl;
-        std::cout << "Send error response" << std::endl;
-        return 1;
-    }
-    parser.process();
-    parser.print_result();
 
-    if(parser.is_complete())
-    
-        std::cout << "===========First Parsing FAILED =================\n" << std::endl;
 
-    //std::cout << parser.get_raw()<< std::endl;
 
-    std::cout << "===========SECOND Parsing START=================\n" << std::endl;
-    //Parse second get request
-    parser.reset();   /// THIS LINE IS VERY IMPORTANT
-    parser.feed(request.data(), request.size());
-    parser.process();
-    if (parser.get_state() == PS_HEADERS_COMPLETE){
-        //virtual_hosting(client);
-        parser.chunked_or_length(); //will set error state if it fails
 
-    }
-    if (parser.get_state() == PS_ERROR){
-        std::cout << parser.error_code() << std::endl;
-        std::cout << "Send error response" << std::endl;
-        return 1;
-    }
-    parser.process();
-    parser.print_result();
 
-    if(parser.is_complete())
-        std::cout << "===========Second Parsing Is Complete=================\n" << std::endl;
-    else
-        std::cout << "===========Second Parsing FAILED =================\n" << std::endl;
+
+
+
 
 
 

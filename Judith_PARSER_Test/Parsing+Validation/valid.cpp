@@ -1,12 +1,95 @@
 #include "valid.hpp"
+#include "Client_t.hpp"
+
+
 
 // ────────────────────────────────────────────────────────────────────────
 //  Addition to HTTP Parser (rest of file is like HTTPParser.cpp)
 // ────────────────────────────────────────────────────────────────────────
-  // void HttpParser::virtual_host(Client& cli){
+bool Client::virtual_hosting(){
 
-  // }
+  std::string hostname = parser.get_hostname();
+  if(hostname.empty()){
+    std::cout << "HOST HEADER ERROR" << std::endl;
+    return false;
+    // parsing abbrechen, need to set parser state,
+  }
 
+  ServerBlock* selected =
+    config.find_server(_server_port, hostname);
+
+  if (selected != NULL)
+    serverBlock = selected;
+    return true;
+}
+
+std::string HttpParser::get_hostname(){
+
+  std::map<std::string, std::string>::const_iterator it =
+    _req.headers.find("host");
+
+  // No Host header
+  if (it == _req.headers.end())
+      return "";
+
+  // Host header exists but value is empty
+  if (it->second.empty())
+      return "";
+
+  const std::string& host = it->second;
+  size_t colon = host.find(':');
+
+  if (colon == std::string::npos)
+      return host;
+
+  return host.substr(0, colon);
+}
+
+
+void HttpParser::print_result()
+{   
+    std::cout << "\n========== RESULT "<< "==========\n";
+
+    if (_state == PS_ERROR){
+        std::cout << "State: ERROR\n";
+        std::cout << "============================\n";
+        return;
+    }
+    if (_state == PS_HEADERS)
+        std::cout << "State: PS_HEADERS\n";
+    else if (_state == PS_COMPLETE)
+        std::cout << "State: COMPLETE\n";
+    else if (_state == PS_BODY_CONTENT_LENGTH)
+        std::cout << "State: BODY_CONTENT_LENGTH\n";
+    else if (_state == PS_BODY_CHUNKED)
+        std::cout << "State: BODY_CHUNKED\n";
+
+    std::cout << "\nRequest Line:\n";
+    std::cout << "Method: " << _req.method << std::endl;
+    std::cout << "Version: " << _req.version << std::endl;
+    std::cout << "Path: " << _req.path << std::endl;
+    std::cout << "Query: " << _req.query << std::endl;
+
+
+    std::cout << "\nHeaders:\n";
+
+    for (std::map<std::string, std::string>::iterator it =
+             _req.headers.begin();
+         it != _req.headers.end();
+         ++it)
+    {
+        std::cout << "[" << it->first << "] = ["
+                  << it->second << "]\n";
+    }
+
+    std::cout << "Content-Length: "
+              << _req.content_length << "\n";
+
+    std::cout << "Body: "
+            << _req.body << "\n";
+
+    std::cout << "============================\n";
+}
 
 // ────────────────────────────────────────────────────────────────────────
 //  String-helper functions (file-local)
@@ -44,7 +127,8 @@ void HttpParser::feed(const char* buf, size_t bytesread) {
 void HttpParser::process() 
 {
   //std::cout << "Inside Process" << std::endl;
-  while (true) {
+  while (true)
+  {
     switch (_state)
     {
       case PS_REQUEST_LINE:
@@ -64,23 +148,30 @@ void HttpParser::process()
         break; 
       }
 
-      case PS_HEADERS_COMPLETE:
+      case PS_HEADERS_COMPLETE:{
         return; //critical, always return and check state on client level, to parse ServerBlock if State HeadersComplete, then call this function agaiin to proceed
+      }
 
       case PS_BODY_CONTENT_LENGTH:
+      {
         if (!parse_body_content_length())
           return;
         break; //_state should be COMPLETE
+      }
 
       case PS_BODY_CHUNKED:
+      {
         if (!parse_body_chunked())
           return;
         break; //_state should be COMPLETE
+      }
       case PS_COMPLETE:
       case PS_ERROR: //should be covered already by returning false from previous functionss
+      {
         return;
-      }
-    }
+      }  
+    }  
+  }
 }
 
 
@@ -280,11 +371,7 @@ bool HttpParser::parse_headers()
 
     // Empty line = end of headers.
     if (line.empty()) {
-
       _raw.erase(0, 4); //get rid of empty line in _raw
-      if(!check_host())
-        return false;
-
       _state = PS_HEADERS_COMPLETE;
       return true;
     }
@@ -612,7 +699,6 @@ bool HttpParser::set_error(ParseError err)
 
 
 /////
-
 bool HttpParser::is_complete() const 
 { 
   return _state == PS_COMPLETE; 
@@ -622,10 +708,10 @@ ParseState HttpParser::get_state(){
   return _state;
 }
 
-// bool HttpParser::has_error() const 
-// { 
-//   return _state == PS_ERROR; 
-// }
+bool HttpParser::has_error() const 
+{ 
+  return _state == PS_ERROR; 
+}
 
 int HttpParser::error_code() const 
 { 
