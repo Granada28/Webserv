@@ -633,21 +633,23 @@ HttpParser::HttpParser() :
 {}       
 
 
-HttpParser::HttpParser(int n) //for testing
-  : _n(n),
-    _state(PS_REQUEST_LINE),        
-    _error(ERR_NONE),    
-    _bytes_remaining(0)  
+HttpParser::HttpParser(int n)
+  : _state(PS_REQUEST_LINE),
+    _error(ERR_NONE),
+    _bytes_remaining(0),
+    _n(n)
 {
 }
 
 
 HttpParser::HttpParser(const HttpParser &src)
-  : _state(src._state),
-    _error(src._error),
+  : 
     _req(src._req),
+    _state(src._state),
+    _error(src._error),
     _raw(src._raw),
-    _bytes_remaining(src._bytes_remaining)
+    _bytes_remaining(src._bytes_remaining),
+    _n(src._n) // don't forget to copy _n if it's a member!
 {
 }
 

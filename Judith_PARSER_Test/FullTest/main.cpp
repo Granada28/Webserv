@@ -6,7 +6,8 @@
 #include "cgi_files/Cgi.hpp"
 #include <sys/socket.h>
 
-void serve_target(Client& cli); //Inside serve_target.cpp
+//g++ config.cpp httpParser.cpp client.cpp main.cpp important.cpp 
+
 
 int main() //SOll wie HandleClient functionieren, identisch ab parser.feed(request.data(), request.size());
 {    
@@ -22,7 +23,7 @@ int main() //SOll wie HandleClient functionieren, identisch ab parser.feed(reque
         "Content-Length: 5\r\n"
         "\r\n\r\n"
         "Hello"
-        "POST /cgi-bin/helloworld.py?input=Hello+World HTTP/1.1\r\n" //this will find the location block /cgi-bin witch loc.root = "./cgi-bin" which reolves to full path ./cgi-bin/helloworld.py
+        "GET /cgi-bin/helloworld.py?input=Hello+World HTTP/1.1\r\n" //this will find the location block /cgi-bin witch loc.root = "./cgi-bin" which reolves to full path ./cgi-bin/helloworld.py
         "Host: example.com\r\n"
         "User-Agent: test-client2\r\n"
         "Accept: text2/html\r\n"
@@ -34,6 +35,8 @@ int main() //SOll wie HandleClient functionieren, identisch ab parser.feed(reque
     //HttpParser parser(1);
     HttpParser& parser = cli.getParser(); //to fit naming convetion in other files
 
+
+    //LOOP INSISDE handleClient() function in Server.cpp
     parser.feed(request.data(), request.size());
     while (true)
     {
@@ -65,7 +68,7 @@ int main() //SOll wie HandleClient functionieren, identisch ab parser.feed(reque
         if (parser.get_state() == PS_COMPLETE)
         {
             std::cout << "[DEBUG] Request complete. Serving target...\n" << std::endl;
-            serve_target(cli);  //should belong to Server Class
+            serve_target(cli);  //should belong to Server Class //function is now inside important.cpp
 
             // if (client.is_closed())
             //     return;

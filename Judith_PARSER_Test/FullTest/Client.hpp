@@ -13,6 +13,7 @@
 
 #define CLIENT_BUFFER_SIZE 4096
 
+void serve_target(Client& cli); //will belong to Server Class, but for testing it is here, inside important.cpp
 
 enum ClientState
 {

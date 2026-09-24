@@ -53,6 +53,25 @@ bool CgiHandler::isValidKey(const std::string& key){
 
 }
 
+bool CgiHandler::isValidLocation(const std::string& location) {
+    if (location.empty())
+        return false;
+
+    // No raw whitespace allowed in URIs
+    if (location.find_first_of(" \t\r\n") != std::string::npos)
+        return false;
+
+    // Local absolute path redirect: e.g., "/index.html" or "/users/login"
+    if (location[0] == '/')
+        return true;
+
+    // Absolute URI redirect: must contain "://" and have a scheme before it (e.g. "http://")
+    size_t scheme_pos = location.find("://");
+    if (scheme_pos != std::string::npos && scheme_pos > 0)
+        return true;
+
+    return false;
+}
 
 // Content-Type: Header must have MIME type in the format: type/subtype (cannot be empty or splitted by whitespaces)
 // optional: "; parameter=value" (e.g., "text/html; charset=utf-8")
@@ -216,10 +235,12 @@ bool CgiHandler::parseCgiOutput(Client& cli)
 
 
 
-static bool isValidCgiOutput(std::string& cgi_output, CgiResponse& cgi_response, Client& cli){
+
+bool CgiHandler::isValidCgiOutput(std::string& cgi_output, CgiResponse& cgi_response, Client& cli){
     if (cgi_output.empty())
         return false;
 
+    (void)cgi_response; // Avoid unused variable warning if not used in this function
     if (!CgiHandler::parseCgiOutput(cli))
         return false;
 

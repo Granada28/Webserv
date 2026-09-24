@@ -8,16 +8,17 @@ void Client::readCgi()
     char buffer[4096]; // Read in chunks of 4 KB
     ssize_t bytes_read;
 
-  
+    std::cout << "[DEBUG] Reading from CGI child process (fd: " << _cgi.parent_in << ")..." << std::endl;
     int fd = _cgi.parent_in;
-    int flags = fcntl(fd, F_GETFL);
+    //int flags = fcntl(fd, F_GETFL);
 
     while ((bytes_read = read(_cgi.parent_in, buffer, sizeof(buffer))) > 0) {// Appends raw bytes safely, preserving null bytes (\0) for binary output (e.g. images)
         std::cout << "[DEBUG] read() fetched " << bytes_read << " bytes:" << std::endl;
         _cgi.raw_output.append(buffer, static_cast<size_t>(bytes_read));
     }
     printf("Reading child finished\n");
-
+    close(_cgi.parent_in); // Close the read end of the pipe after reading all output from the child proces
+      _cgi.parent_in = -1;
     // --- POST-READ DIAGNOSTIC ---
     std::cerr << "[readCgi] Loop exited with bytes_read = " << bytes_read << std::endl;
 
@@ -37,16 +38,16 @@ void Client::readCgi()
         else
         {// Build proper HTTP/1.1 200 OK + CGI headers + CGI body
           std::cout << "[DEBUG] CGI script exited successfully with status: " << WEXITSTATUS(exit_status) << std::endl;
-          // if(CgiHandler::isValidCgiOutput(_cgi.raw_output, _cgi.cgi_response, *this))
-          // {
-          //   std::cout << "CGI Output parsed successfully." << std::endl;
-          //   //send HTTP Response to client
-          // }
-          // else
-          // {
-          //   std::cout << "Error: Failed to parse CGI output." << std::endl;
-          //   //send Error Response;
-          // }
+          if(CgiHandler::isValidCgiOutput(_cgi.raw_output, _cgi.cgi_response, *this))
+          {
+            std::cout << "CGI Output parsed successfully." << std::endl;
+            //send HTTP Response to client
+          }
+          else
+          {
+            std::cout << "Error: Failed to parse CGI output." << std::endl;
+            //send Error Response;
+          }
         }
     } 
     else if (bytes_read < 0) {
@@ -108,26 +109,33 @@ void Client::writeCgi(){
 
 
 void Client::runCgi()
-{
+{ 
+    std::cerr << "[DEBUG] Inside Run Cgi: " << _cgi.script_path << std::endl;
+    std::cerr.flush();
     //Setup pipes, fork(), and execve()
-    //int exitcode = CgiHandler::execCgi(_cgi, *this); // 🚧  activate later in real program 🚧
-
-    //CgiHandler::epollSetupCGI(*this); // 🚧   activate later in real program 🚧 
-
+    int exitcode = CgiHandler::execCgi(_cgi, *this);
     //This is the parent process basically directly after fork()
-    // if(exitcode != 0){ // 🚧  Only for testing, check pid when readCgi() is triggered in epolleventloop
-	  //   std::cout << "syscall errors in parent process"<< std::endl;
-    // }
-    
-    //in real webserv, return here
-    //the parent process will not waitpid() here, but will continue to epollwait() for events on the child process pipe. When the child process writes to the pipe, epollwait() will trigger and readCgi() will be called to read the output from the child process.
+    if (exitcode != 0) {
+        std::cerr << "CGI exec failed" << std::endl;
+        return;
+    }
+    //CgiHandler::epollSetupCGI(*this); // 🚧   activate later in real program 🚧 
     if(_parser._req.method == "POST" && !_parser._req.body.empty())
       Client::writeCgi();
 
-    close(_cgi.parent_out); // Close the write end of the pipe after writing the request body to the child process
-    _cgi.parent_out = -1;
+    //Always close parent_out so child receives EOF on stdin!
+    if (_cgi.parent_out != -1) {
+        close(_cgi.parent_out);
+        _cgi.parent_out = -1;
+    }
 
     Client::readCgi();
+    std::cout << "[DEBUG] CGI child process started with PID: " << _cgi.pid << std::endl;
+    
+    //in real webserv, return here
+    //the parent process will not waitpid() here, but will continue to epollwait() for events on the child process pipe. When the child process writes to the pipe, epollwait() will trigger and readCgi() will be called to read the output from the child process.
+
+    std::cout << "[DEBUG] Finished writing to CGI child process (fd: " << _cgi.parent_out << ")." << std::endl;
     return;        
 }
 
@@ -214,112 +222,6 @@ bool Client::get_target_path(const LocationBlock* loc)
 }
 
 
-void Client::resolve_target(const LocationBlock* loc, const std::string& target_path)
-{
-   // decide what fiile type target is
-   // check if rules in loc block are sufficient to allow the request to be processed
-   // if not, set Resourcetype to Err and send response 
-
-    struct stat st; //very usefullinux 
-
-    // Default state
-    _type = RES_ERROR;
-    _statusCode = 403;
-
-    // --------------------------------------------------
-    // 1. Check that the target exists / is accessible
-    // --------------------------------------------------
-    if (stat(target_path.c_str(), &st) != 0)
-    {
-        if (errno == ENOENT){           // File or directory does not exist
-        
-          _statusCode = 404;
-        }
-        else if (errno == EACCES){      // Permission denied
-            _statusCode = 403;
-        }
-        else{ // Unexpected filesystem error
-            _statusCode = 500;
-        }
-        //send_response(*this, parser._req.statusCode); 
-        return;
-    }
-    // --------------------------------------------------
-    // 2. Target is a directory
-    // --------------------------------------------------
-    if (S_ISDIR(st.st_mode))
-    {
-        _statusCode = 200;
-        _type = RES_DIRECTORY;
-        return;
-    }
-
-    // --------------------------------------------------
-    // 3. Target is a regular file
-    // --------------------------------------------------
-    if (S_ISREG(st.st_mode))
-    {
-        // _statusCode = Client::checkCgiRequest(loc); //check uri extension for .py
-	      // if(_statusCode == 200){//is valid cgi request
-        //   _type = RES_CGI_SCRIPT;
-        // }
-        // else if(_statusCode == 0){ //not a cgi request, no .py or .cgi extension
-        //   _type = RES_STATIC_FILE;
-        // }
-        _type = RES_STATIC_FILE;
-        std::cout << "[DEBUG] Resolved target is a regular file: " << target_path << std::endl;  
-        return; //error status code set
-    }
-
-    // --------------------------------------------------
-    // 4. Anything else
-    // --------------------------------------------------
-    // Socket, FIFO, device, etc.
-    // send_response(*this, parser._req.statusCode); //403 forbidden
-}
-
-
-void serve_target(Client& cli)
-{
-  const LocationBlock* loc = Config::findMatchingLocation(cli.getServerBlock(), cli.getParser()._req.path); // returns default one if no match was found
-
-  if (!cli.is_method_allowed(loc))
-    return; // 405
-  // 1. Routing. Check Uri path against servers{} location blocks in config file
-  if (!cli.get_target_path(loc))
-    return; // 500 / appropriate error already set
-  
-
-  std::cout << "[DEBUG] Resolved target path: " << cli.targetPath() << std::endl;
-
-  // 2. Resolve filesystem object
-  cli.resolve_target(loc, cli.targetPath()); 
-
-  ResourceType type = cli.getResourceType();
-  std::cout << "[DEBUG] Resolved target type: " << type << ". INFO:0 Static,1 CGI, 2 Directory,3 Handeled or error" << std::endl;
-
-  switch (type) { 
-    case RES_STATIC_FILE:
-        std::cout << "Serving static file: " << cli.targetPath() << std::endl;
-        //serve_static_file(cli, targetPath, loc);
-        break;
-
-    case RES_CGI_SCRIPT:
-        std::cout << "Executing CGI script: " << cli.targetPath() << std::endl;
-        //cli.runCgi();
-        break;
-
-    case RES_DIRECTORY:
-        std::cout << "Handling directory: " << cli.targetPath() << std::endl;
-        //handle_directory(cli, target_path, loc);
-        break;
-
-    case RES_ERROR:
-        std::cout << "Request not valid after resolveTarget. Status: " 
-                  << cli.statusCode() << " " << std::endl;
-        break; // resolve_targetalready set error response (e.g., 404, 405) or redirect
-  }
-}
 
 
 bool Client::is_method_allowed(const LocationBlock* loc)
@@ -377,11 +279,12 @@ bool Client::virtual_hosting(){
 
 
 Client::Client(int fd, int port, const Config& ConfigFile)
-        : _client_fd(fd),
+        : 
+        keep_alive(true),
+        _client_fd(fd),
           _server_port(port),
-          _config(ConfigFile),
-          keep_alive(true),
-          _serverBlock(NULL)			//NGINX always assigns a default server block to every listening socket at configuration compile/start time.
+          _serverBlock(NULL),			//NGINX always assigns a default server block to every listening socket at configuration compile/start time.
+          _config(ConfigFile)
     {
         buffer[0] = '\0';
     }

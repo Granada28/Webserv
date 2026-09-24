@@ -18,6 +18,7 @@ struct LocationBlock
     std::string index;
     bool autoindex;
     std::string cgiPath;
+    std::string uploadPath;
     std::string redirect;
     size_t clientMaxBodySize;
 };

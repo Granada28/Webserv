@@ -35,6 +35,7 @@ enum ResourceType
     RES_STATIC_FILE,
     RES_CGI_SCRIPT,
     RES_DIRECTORY,
+    RES_UPLOAD,
     RES_ERROR
 };
 

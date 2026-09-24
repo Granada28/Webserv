@@ -16,7 +16,7 @@
 #include <sys/uio.h>
 
 
-struct Client;
+class Client;
 struct HttpRequest;
 
 int test_waitpid(Client& cli); //for testing
@@ -68,7 +68,7 @@ public:
   //static void epollSetup(Client& client);
   static bool parseCgiOutput(Client& cli);
   static bool isValidCgiOutput(std::string& cgi_output, CgiResponse& cgi_response, Client& cli);
-  
+
 private:
   CgiHandler();
 

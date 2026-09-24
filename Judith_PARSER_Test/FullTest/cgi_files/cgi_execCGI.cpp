@@ -127,7 +127,7 @@ int CgiHandler::execCgi(CgiState& _cgi, Client& cli)
         close(child_to_parent[0]); close(child_to_parent[1]);
         return false;
     }
-
+    std::cout << "[DEBUG] Forked CGI child process with PID: " << _cgi.pid << std::endl;
     if(_cgi.pid == 0){//this is the child process. Parent has pid > 0
 
         
@@ -138,8 +138,10 @@ int CgiHandler::execCgi(CgiState& _cgi, Client& cli)
         close(parent_to_child[0]); close(parent_to_child[1]);
         close(child_to_parent[0]); close(child_to_parent[1]);
 
-        std::map<std::string, std::string> envMap = CgiHandler::buildEnv(cli.parser._req, cli);  //convert HTTP Request data to env for child use map first. convert to char** for execve() later
-        
+        std::cerr << "[DEBUG] builing envMap executing CGI script..." << std::endl;
+
+        std::map<std::string, std::string> envMap = CgiHandler::buildEnv(cli.getParser()._req, cli);  //convert HTTP Request data to env for child use map first. convert to char** for execve() later
+        std::cerr << "[DEBUG] CGI Environment Variables built successfully." << std::endl;
         char** env  = CgiHandler::envMapToChar(envMap); //execve expects c style
         char** argv = CgiHandler::buildArgv(cli);// e.g. "/usr/bin/python3" or ""
 
