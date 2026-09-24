@@ -31,7 +31,7 @@ PS_ERROR
     RES_STATIC_FILE,
     RES_CGI_SCRIPT,
     RES_DIRECTORY,
-    RES_HANDLED_OR_ERROR // A response (redirect, 404, 405, 403) was already queued
+    RES_ERROR // A response (redirect, 404, 405, 403) was already queued
   };
 
 struct HttpRequest {
@@ -46,7 +46,6 @@ struct HttpRequest {
   std::string version;
   std::string targetPath;
   int statusCode;
-  std::string reason;
 
   std::map<std::string, std::string> headers;
   std::string body;

@@ -1,6 +1,6 @@
-#include "setup.hpp"
+#include "Config.hpp"
 
-const Config& setup_test(){
+const Config& Config::setup_test(){
 
     LocationBlock cgiLoc;
     cgiLoc.path = "/cgi-bin";
@@ -26,7 +26,6 @@ const Config& setup_test(){
     config->addServer(srv);
 
     return *config;
-
 }
 
 ServerBlock* Config::find_server(int port, const std::string& hostname) const

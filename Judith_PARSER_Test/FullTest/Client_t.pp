@@ -3,6 +3,7 @@
 
 #include "valid.hpp"
 #include "setup.hpp" //config file stuff for testing
+#include "cgi_files/cgi.hpp" //cgi stuff for testing
 //#include "cgi_t.hpp"
 
 # define CLIENT_BUFFER_SIZE 4096
@@ -11,12 +12,9 @@
 enum ClientState
 {
 	WAITING_FOR_REQUEST,
-	// REQUEST_RECEIVED,
-	// PROCESSING_REQUEST,
 	CGI_WRITING,		// Waiting on parent_out to accept POST body
     CGI_READING,		// Waiting on parent_in to finish reading script output
 	SENDING_RESPONSE,
-	// RESPONSE_SENT,
 	CONNECTION_CLOSED
 };
 
@@ -44,6 +42,17 @@ struct CgiState
 
 struct Client
 {
+	Client(int fd, int port, const Config& ConfigFile)
+        : _client_fd(fd),
+          _server_port(port),
+          config(ConfigFile),
+          keep_alive(true),
+          serverBlock(NULL)			//NGINX always assigns a default server block to every listening socket at configuration compile/start time.
+    {
+        _buffer[0] = '\0';
+    }
+
+	
 	HttpParser			parser;
 	int					_client_fd;
 	int                 _server_port; // stored at accept()
@@ -63,20 +72,18 @@ struct Client
 	const ServerBlock*	serverBlock; //setup while parsing HttpRequest
 	const Config& config;
 
-	Client(int fd, int port, const Config& ConfigFile)
-        : _client_fd(fd),
-          _server_port(port),
-          config(ConfigFile),
-          keep_alive(true),
-          serverBlock(NULL)			//NGINX always assigns a default server block to every listening socket at configuration compile/start time.
-    {
-        _buffer[0] = '\0';
-    }
+
 
 	bool virtual_hosting();
     bool get_target_path(const LocationBlock* loc);
 	bool is_method_allowed(const LocationBlock* loc);
 	void resolve_target(const LocationBlock* loc, const std::string& target_path);
+	int	checkCgiRequest(const LocationBlock* loc);
+
+	HttpParser			parser;
+	int					_client_fd;
+	int                 _server_port; // stored at accept()
+	bool				keep_alive;
 };
 
 // class Client

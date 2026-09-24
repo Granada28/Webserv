@@ -1,27 +1,11 @@
-#include "valid.hpp"
-#include "Client_t.hpp"
+#include "HttpParser.hpp"
 
 
 
 // ────────────────────────────────────────────────────────────────────────
 //  Addition to HTTP Parser (rest of file is like HTTPParser.cpp)
 // ────────────────────────────────────────────────────────────────────────
-bool Client::virtual_hosting(){
 
-  std::string hostname = this->parser.get_hostname();
-  if(hostname.empty()){
-    std::cout << "HOST HEADER ERROR" << std::endl;
-    return false;
-    // parsing abbrechen, need to set parser state,
-  }
-
-  ServerBlock* selected =
-    this->config.find_server(_server_port, hostname);
-
-  if (selected != NULL)
-    this->serverBlock = selected;
-    return true;
-}
 
 std::string HttpParser::get_hostname(){
 
@@ -649,7 +633,7 @@ HttpParser::HttpParser() :
 {}       
 
 
-HttpParser::HttpParser(int n)
+HttpParser::HttpParser(int n) //for testing
   : _n(n),
     _state(PS_REQUEST_LINE),        
     _error(ERR_NONE),    
@@ -704,7 +688,7 @@ bool HttpParser::is_complete() const
   return _state == PS_COMPLETE; 
 }
 
-ParseState HttpParser::get_state(){
+ParseState HttpParser::get_state() const {
   return _state;
 }
 

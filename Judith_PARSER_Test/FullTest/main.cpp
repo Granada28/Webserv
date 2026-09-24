@@ -1,15 +1,16 @@
 //main.cpp
 
-//#include "valid.hpp"
-#include "Client_t.hpp"
-#include "setup.hpp"
+#include "Client.hpp"
+#include "Config.hpp"
+#include "HttpParser.hpp"
+#include "cgi_files/Cgi.hpp"
 #include <sys/socket.h>
 
 void serve_target(Client& cli); //Inside serve_target.cpp
 
 int main() //SOll wie HandleClient functionieren, identisch ab parser.feed(request.data(), request.size());
 {    
-    const Config config = setup_test();
+    const Config config = Config::setup_test();
     Client cli(-1, 8080, config); //fd,port,configfile
     
     std::cout << "\n========== Start Processing Request ==========\n";
@@ -31,7 +32,7 @@ int main() //SOll wie HandleClient functionieren, identisch ab parser.feed(reque
         ;
 
     //HttpParser parser(1);
-    HttpParser& parser = cli.parser; //to fit naming convetion in other files
+    HttpParser& parser = cli.getParser(); //to fit naming convetion in other files
 
     parser.feed(request.data(), request.size());
     while (true)
@@ -64,7 +65,7 @@ int main() //SOll wie HandleClient functionieren, identisch ab parser.feed(reque
         if (parser.get_state() == PS_COMPLETE)
         {
             std::cout << "[DEBUG] Request complete. Serving target...\n" << std::endl;
-            serve_target(cli);
+            serve_target(cli);  //should belong to Server Class
 
             // if (client.is_closed())
             //     return;
@@ -90,7 +91,16 @@ int main() //SOll wie HandleClient functionieren, identisch ab parser.feed(reque
 
 
 
-
+    // // std::cout << test<< std::endl;                                   //🚧 
+    // if (CgiHandler::isCgiRequest(cli.parser._req.path)) //check uri extension for .py
+	// {	
+	// 	if(CgiHandler::validateCgiFiles(cli) != 200){
+    //         printf("Error from validateCgiFiles()");
+    //         return 0;
+    //     }
+    //     printf("save return from validate cgi function, now calling runCGI()\n");
+    //     CgiHandler::runCGI(cli);
+    // }
 
 
 
