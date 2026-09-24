@@ -32,7 +32,7 @@ std::string HttpParser::get_hostname(){
 
 void HttpParser::print_result()
 {   
-    std::cout << "\n========== RESULT "<< "==========\n";
+    std::cout << "\n========== Print Parsed HTTP Request ==========\n";
 
     if (_state == PS_ERROR){
         std::cout << "State: ERROR\n";
@@ -72,7 +72,7 @@ void HttpParser::print_result()
     std::cout << "Body: "
             << _req.body << "\n";
 
-    std::cout << "============================\n";
+    //std::cout << "============================\n";
 }
 
 // ────────────────────────────────────────────────────────────────────────
@@ -544,10 +544,11 @@ bool HttpParser::parse_body_content_length()
   _req.body.append(_raw, 0, to_take);
   _raw.erase(0, to_take);
   //std::cout << "Test whats was appendend to body: " << _req.body << std::endl;
-  if (_req.body.size() == _req.content_length)
-  {
-      _state = PS_COMPLETE;
-      return true;
+  if (_req.body.size() == _req.content_length){
+    if (_req.method == "GET") //dont store the body
+      _req.body.clear();
+    _state = PS_COMPLETE;
+    return true;
   }
 
   // Still waiting for the client socket to deliver more bytes

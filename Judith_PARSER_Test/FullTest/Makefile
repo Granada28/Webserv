@@ -1,4 +1,4 @@
-NAME        = webserv
+NAME        = ./a.out
 
 CXX         = c++
 CXXFLAGS    = -Wall -Wextra -Werror -std=c++98
@@ -13,7 +13,6 @@ SRCS        = config.cpp \
               cgi_files/cgi_output_parsing.cpp \
               cgi_files/cgi_execCGI.cpp \
               cgi_files/resetCGI.cpp \
-			  cgi_files/cgi_for_testing.cpp
 
 # Object files placed inside an obj/ directory
 OBJ_DIR     = obj

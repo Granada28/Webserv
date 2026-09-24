@@ -1,11 +1,7 @@
 #include "Cgi.hpp"
 #include "Client.hpp"
 
-//#include "test.hpp"
 
-//buildArgv
-//envMapToChar
-//buildEnv
 
 //called from CgiHandler::execCgi in ChildProcess to populate argv
 char** CgiHandler::buildArgv( const Client& cli){
@@ -127,7 +123,7 @@ int CgiHandler::execCgi(CgiState& _cgi, Client& cli)
         close(child_to_parent[0]); close(child_to_parent[1]);
         return false;
     }
-    std::cout << "[DEBUG] Forked CGI child process with PID: " << _cgi.pid << std::endl;
+    //std::cout << "[DEBUG CHILD] Forked CGI child process with PID: " << _cgi.pid << std::endl;
     if(_cgi.pid == 0){//this is the child process. Parent has pid > 0
 
         
@@ -138,26 +134,26 @@ int CgiHandler::execCgi(CgiState& _cgi, Client& cli)
         close(parent_to_child[0]); close(parent_to_child[1]);
         close(child_to_parent[0]); close(child_to_parent[1]);
 
-        std::cerr << "[DEBUG] builing envMap executing CGI script..." << std::endl;
+        //std::cerr << "[DEBUG CHILD] builing envMap executing CGI script..." << std::endl;
 
         std::map<std::string, std::string> envMap = CgiHandler::buildEnv(cli.getParser()._req, cli);  //convert HTTP Request data to env for child use map first. convert to char** for execve() later
-        std::cerr << "[DEBUG] CGI Environment Variables built successfully." << std::endl;
+        //std::cerr << "[DEBUG CHILD] CGI Environment Variables built successfully." << std::endl;
         char** env  = CgiHandler::envMapToChar(envMap); //execve expects c style
         char** argv = CgiHandler::buildArgv(cli);// e.g. "/usr/bin/python3" or ""
 
 /////////// 🚧 TESTING envMap and char** env
-        std::cerr << "--- MAP CGI Environment Variables (" << envMap.size() << ") ---" << std::endl;
-        for (std::map<std::string, std::string>::const_iterator it = envMap.begin(); it != envMap.end(); ++it) {
-            std::cerr << it->first << "=" << it->second << std::endl;
-        }
-        std::cerr << "------------------------------------------" << std::endl;
+        // std::cerr << "--- MAP CGI Environment Variables (" << envMap.size() << ") ---" << std::endl;
+        // for (std::map<std::string, std::string>::const_iterator it = envMap.begin(); it != envMap.end(); ++it) {
+        //     std::cerr << it->first << "=" << it->second << std::endl;
+        // }
+        // std::cerr << "------------------------------------------" << std::endl;
 
-        // Using a standard loop
-        std::cerr << "--- Formatted char** env ---" << std::endl;
-        for (size_t i = 0; env && env[i] != NULL; ++i) {
-            std::cerr << "[" << i << "] " << env[i] << std::endl;
-        }
-        std::cerr << "----------------------------" << std::endl;    
+        // // Using a standard loop
+        // std::cerr << "--- Formatted char** env ---" << std::endl;
+        // for (size_t i = 0; env && env[i] != NULL; ++i) {
+        //     std::cerr << "[" << i << "] " << env[i] << std::endl;
+        // }
+        // std::cerr << "----------------------------" << std::endl;    
 /////////// 🚧 end
         
         //const char* binaryToExec = "Quatsch";     //🚧 

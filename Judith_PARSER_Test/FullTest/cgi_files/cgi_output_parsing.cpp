@@ -210,6 +210,7 @@ bool CgiHandler::parseHeaderBlock(CgiResponse& cgi_response, const std::string& 
 //called from  cgi_to_http_response
 bool CgiHandler::parseCgiOutput(Client& cli)
 {
+    // std::cout << "[DEBUG] Raw CGI Output received from script:\n" << cli.getCgiState().raw_output << std::endl;
     // Find the end of header (== find the empty line). Scripts use \r\n or \n as line delimiter => "\r\n\r\n" or "\n\n" as empty line
     size_t header_end = cli.getCgiState().raw_output.find("\r\n\r\n");
     size_t delim_len = 4;
@@ -221,7 +222,7 @@ bool CgiHandler::parseCgiOutput(Client& cli)
     // Invalid CGI output (no blank line separator found)
     if (header_end == std::string::npos)
         return false;
-
+    // std::cout << "[DEBUG] CGI Output Header Block found. Header length: " << header_end << " bytes." << std::endl;
     //populate cgi_response struct
     cli.getCgiState().cgi_response.cgi_body = cli.getCgiState().raw_output.substr(header_end + delim_len);
 

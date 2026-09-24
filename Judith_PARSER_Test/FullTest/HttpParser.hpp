@@ -1,14 +1,18 @@
 #ifndef HTTP_PARSER_HPP
 #define HTTP_PARSER_HPP
 
-#include <string>
-#include <vector>
-#include <map>
-#include <cstddef>
 #include <iostream>
+#include <algorithm>
 #include <cctype>
+#include <cstdlib>
+#include <map>
 #include <sstream>
+#include <string>
 
+#define MAX_EVENTS 64
+#define BACKLOG 10
+#define RECV_BUF 4096
+#define TIMEOUT_MS 30000
 #define MAX_HEADER_SIZE 8192
 
 enum ParseError
@@ -41,20 +45,20 @@ enum ResourceType
 
 struct HttpRequest
 {
+    HttpRequest() {     // Definition needs to be moved
+    clear();
+    }
+
     std::string method;
     std::string path;
     std::string query;
     std::string version;
 
     std::map<std::string, std::string> headers;
-
     std::string body;
     size_t      content_length;
     std::string content_type;
 
-    HttpRequest() {     // Definition needs to be moved
-    clear();
-    }
 
     void clear() {      // Definition needs to be moved. Used when parsing Http Request
     method.clear();
@@ -68,8 +72,7 @@ struct HttpRequest
   }
 };
 
-class HttpParser
-{
+class HttpParser{
 public:
     HttpParser();
     HttpParser(int n);
@@ -83,21 +86,21 @@ public:
 
     void print_result();//testing
 
-    bool is_complete() const;
-    bool is_idle() const;
-    bool is_incomplete() const;
-    int error_code() const;
-    ParseState get_state() const;
-    bool has_error() const;
-
+    int   error_code() const;
+    bool  is_complete() const;
+    bool  has_error() const;
     bool chunked_or_length();
+    ParseState get_state() const;
+    //bool is_idle() const;
+    //bool is_incomplete() const;
+
     std::string get_hostname();
+    std::string get_raw() const;
 
     //HttpRequest& request();
     //const HttpRequest& request() const;
 
     HttpRequest _req;
-    std::string get_raw() const;
     size_t max_body_size;
 
 private:
@@ -110,27 +113,21 @@ private:
 
     bool set_error(ParseError err);
 
+
+    //requestline
     bool parse_request_line();
-
     bool parse_uri(std::string& raw_uri);
+    static bool percent_decode(const std::string &src, std::string &dest);
+    static void normalize_path(const std::string& src, std::string& dest);
 
-    static bool percent_decode(
-        const std::string& src,
-        std::string& dest
-    );
-
-    static void normalize_path(
-        const std::string& src,
-        std::string& dest
-    );
-
+      //parse headers
     bool parse_headers();
     bool headers_arrived();
     bool check_host();
-
     static bool is_valid_key(const std::string& key);
     static int hex_val(char c);
 
+    //body
     bool parse_body_content_length();
     bool parse_body_chunked();
 };

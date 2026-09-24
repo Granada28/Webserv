@@ -8,19 +8,19 @@ void Client::readCgi()
     char buffer[4096]; // Read in chunks of 4 KB
     ssize_t bytes_read;
 
-    std::cout << "[DEBUG] Reading from CGI child process (fd: " << _cgi.parent_in << ")..." << std::endl;
+    // std::cout << "[DEBUG] Reading from CGI child process (fd: " << _cgi.parent_in << ")..." << std::endl;
     int fd = _cgi.parent_in;
     //int flags = fcntl(fd, F_GETFL);
 
     while ((bytes_read = read(_cgi.parent_in, buffer, sizeof(buffer))) > 0) {// Appends raw bytes safely, preserving null bytes (\0) for binary output (e.g. images)
-        std::cout << "[DEBUG] read() fetched " << bytes_read << " bytes:" << std::endl;
+        // std::cout << "[DEBUG] read() fetched " << bytes_read << " bytes:" << std::endl;
         _cgi.raw_output.append(buffer, static_cast<size_t>(bytes_read));
     }
-    printf("Reading child finished\n");
+    
     close(_cgi.parent_in); // Close the read end of the pipe after reading all output from the child proces
       _cgi.parent_in = -1;
+
     // --- POST-READ DIAGNOSTIC ---
-    std::cerr << "[readCgi] Loop exited with bytes_read = " << bytes_read << std::endl;
 
     if (bytes_read == 0)
     {
@@ -37,10 +37,19 @@ void Client::readCgi()
       }       
         else
         {// Build proper HTTP/1.1 200 OK + CGI headers + CGI body
-          std::cout << "[DEBUG] CGI script exited successfully with status: " << WEXITSTATUS(exit_status) << std::endl;
+          // std::cout << "[DEBUG] CGI script exited successfully with status: " << WEXITSTATUS(exit_status) << std::endl;
           if(CgiHandler::isValidCgiOutput(_cgi.raw_output, _cgi.cgi_response, *this))
           {
+            std::cout << "===========CGI OUTPUT=================\n";
             std::cout << "CGI Output parsed successfully." << std::endl;
+            std::cout << "CGI Status Code: " << _cgi.cgi_response.cgi_statusCode << std::endl;
+            std::cout << "CGI Status Message: " << _cgi.cgi_response.cgi_statusMessage << std::endl;
+            std::cout << "CGI Headers:" << std::endl;
+            for (std::map<std::string, std::string>::const_iterator it = _cgi.cgi_response.cgi_headers.begin(); it != _cgi.cgi_response.cgi_headers.end(); ++it)
+            {
+                std::cout << "  " << it->first << ": " << it->second << std::endl;
+            }
+            std::cout << "CGI Body: " << _cgi.cgi_response.cgi_body << std::endl;     
             //send HTTP Response to client
           }
           else
@@ -110,8 +119,6 @@ void Client::writeCgi(){
 
 void Client::runCgi()
 { 
-    std::cerr << "[DEBUG] Inside Run Cgi: " << _cgi.script_path << std::endl;
-    std::cerr.flush();
     //Setup pipes, fork(), and execve()
     int exitcode = CgiHandler::execCgi(_cgi, *this);
     //This is the parent process basically directly after fork()
@@ -120,8 +127,10 @@ void Client::runCgi()
         return;
     }
     //CgiHandler::epollSetupCGI(*this); // 🚧   activate later in real program 🚧 
-    if(_parser._req.method == "POST" && !_parser._req.body.empty())
+    if(_parser._req.method == "POST" && !_parser._req.body.empty()){
+      // std::cout << "[DEBUG] Writing HTTP Request body to CGI child process (fd: " << std::endl;
       Client::writeCgi();
+    }
 
     //Always close parent_out so child receives EOF on stdin!
     if (_cgi.parent_out != -1) {
@@ -130,12 +139,12 @@ void Client::runCgi()
     }
 
     Client::readCgi();
-    std::cout << "[DEBUG] CGI child process started with PID: " << _cgi.pid << std::endl;
+    // std::cout << "[DEBUG] CGI child process started with PID: " << _cgi.pid << std::endl;
     
     //in real webserv, return here
     //the parent process will not waitpid() here, but will continue to epollwait() for events on the child process pipe. When the child process writes to the pipe, epollwait() will trigger and readCgi() will be called to read the output from the child process.
 
-    std::cout << "[DEBUG] Finished writing to CGI child process (fd: " << _cgi.parent_out << ")." << std::endl;
+    // std::cout << "[DEBUG] Finished writing to CGI child process (fd: " << _cgi.parent_out << ")." << std::endl;
     return;        
 }
 
@@ -159,7 +168,7 @@ int Client::checkCgiRequest(const LocationBlock* loc){
     
     const std::string ext = ".py";
     if (checkextension(_cgi.script_path, ".py")){
-        std::cout << "inside .py check file" << std::endl;
+        //std::cout << "inside .py check file" << std::endl;
         if(loc->cgiPath.empty())                        // Interpreter Path MUST be specified in locBLock for .py scripts
             return 500;                                 // Misconfiguration
         if (access(loc->cgiPath.c_str(), X_OK) != 0)    // Interpreter File MUST exist and be executable
@@ -208,16 +217,16 @@ bool Client::get_target_path(const LocationBlock* loc)
     if(loc && !loc->root.empty()){
         const std::string cleanRoot = get_cleanLocationRoot(*loc); //can take server root if loc has no root
         this->_targetPath = cleanRoot + _parser._req.path;
-        std::cout << "[DEBUG] Found location root: " << cleanRoot << std::endl;
+        // std::cout << "[DEBUG] Found location root: " << cleanRoot << std::endl;
         return true;
     }
     if(!this->_serverBlock->root.empty()){
         //No loc root, but server root exists
         this->_targetPath = this->_serverBlock->root + this->_parser._req.path;
-        std::cout << "[DEBUG] Found Server root: " << this->_serverBlock->root << std::endl;
+        // std::cout << "[DEBUG] Found Server root: " << this->_serverBlock->root << std::endl;
         return true;
     }
-    std::cout << "[DEBUG] Error get_target_path: No root given for server nor location block" << std::endl;
+    // std::cout << "[DEBUG] Error get_target_path: No root given for server nor location block" << std::endl;
     return false; //500s erver misonfiguration: Server OR location need a root!
 }
 
@@ -228,8 +237,8 @@ bool Client::is_method_allowed(const LocationBlock* loc)
 {
     // No matching location -> use server/default behavior.
     // Adjust this depending on how your default location is represented.
-    std::cout << "[DEBUG] Inside is_method_allowed" << std::endl;
-    std::cout << "[DEBUG] Location pointer is " << loc << std::endl;
+    // std::cout << "[DEBUG] Inside is_method_allowed" << std::endl;
+    // std::cout << "[DEBUG] Location pointer is " << loc << std::endl;
 
     const std::vector<std::string>* allowed_methods = nullptr;
 
@@ -239,13 +248,13 @@ bool Client::is_method_allowed(const LocationBlock* loc)
     }
     // 2. Otherwise check serverblock for default methods
     else if (!_serverBlock->defaultMethods.empty()) { //check not necesary: cli.serverBlock != nullptr && 
-        std::cout << "[DEBUG] Using server methods from server block" << std::endl;
+        // std::cout << "[DEBUG] Using server methods from server block" << std::endl;
         allowed_methods = &this->_serverBlock->defaultMethods;
     }
     // 3. Still no allowed methods found
     if (allowed_methods == nullptr) {
-        std::cout << "[DEBUG] No allowed methods found in location or server block. Defaulting to allow GET." << std::endl;
-        std::cout << "[DEBUG] Compare is request method == \"GET\". Bool: " << (this->_parser._req.method == "GET") << std::endl;
+        // std::cout << "[DEBUG] No allowed methods found in location or server block. Defaulting to allow GET." << std::endl;
+        // std::cout << "[DEBUG] Compare is request method == \"GET\". Bool: " << (this->_parser._req.method == "GET") << std::endl;
         return this->_parser._req.method == "GET"; // Default to allowing GET if no methods are specified
     }
 
@@ -255,7 +264,7 @@ bool Client::is_method_allowed(const LocationBlock* loc)
         allowed_methods->end(),
         this->_parser._req.method
     ); 
-    std::cout << "[DEBUG] Method " << this->_parser._req.method << " is " << (it != allowed_methods->end() ? "allowed" : "not allowed") << std::endl;
+    // std::cout << "[DEBUG] Method " << this->_parser._req.method << " is " << (it != allowed_methods->end() ? "allowed" : "not allowed") << std::endl;
     return it != allowed_methods->end(); //true if method is allowed, false otherwise
 }
 

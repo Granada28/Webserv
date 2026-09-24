@@ -22,15 +22,14 @@ void serve_target(Client& cli)
     return; // 500 / appropriate error already set
   
 
-  std::cout << "[DEBUG] Resolved target path: " << cli.targetPath() << std::endl;
+  // std::cout << "[DEBUG] Resolved target path: " << cli.targetPath() << std::endl;
 
   // 2. Resolve filesystem object
   cli.resolve_target(loc, cli.targetPath()); 
 
   ResourceType type = cli.getResourceType();
-  std::cout << "[DEBUG] Resolved target type: " << type << ". INFO:  0 Static,1 CGI, 2 Directory,3 Handeled or error" << std::endl;
+  // std::cout << "[DEBUG] Resolved target type: " << type << ". INFO:  0 Static,1 CGI, 2 Directory,3 Handeled or error" << std::endl;
 
-  std::cout << "[DEBUG] HELLO "<< std::endl;
 
   switch (type) { 
     case RES_STATIC_FILE:
@@ -39,10 +38,8 @@ void serve_target(Client& cli)
       break;
 
     case RES_CGI_SCRIPT:
-      std::cerr << "[DEBUG] HELLO "<< std::endl;
       std::cout << "Executing CGI script: " << cli.targetPath() << std::endl;
-      std::cerr << "[DEBUG] Calling runCgi() for CGI script: "" << cli.targetPath() "<< std::endl;
-      //cli.runCgi();
+      cli.runCgi();
       break;
 
     case RES_DIRECTORY:
@@ -124,14 +121,14 @@ void Client::resolve_target(const LocationBlock* loc, const std::string& target_
         // if GET, file must be readable, but I can check this inidvidually
         
         _statusCode = Client::checkCgiRequest(loc); //check uri extension for .py
-        std::cout << "[DEBUG] checkCgiRequest returned status code: " << _statusCode << std::endl;
+        // std::cout << "[DEBUG] checkCgiRequest returned status code: " << _statusCode << std::endl;
 	    if(_statusCode == 200){//is valid cgi request
           _type = RES_CGI_SCRIPT;
         }
         else if(_statusCode == 0){ //not a cgi request, no .py or .cgi extension
           _type = RES_STATIC_FILE;
           //need to add logic here to check if file is readable, if not, send 403 forbidden
-          std::cout << "[DEBUG] Resolved target is a regular file: " << target_path << std::endl;
+          // std::cout << "[DEBUG] Resolved target is a regular file: " << target_path << std::endl;
         }
         return; //error status code set
     }

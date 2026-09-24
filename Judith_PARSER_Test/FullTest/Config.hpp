@@ -45,25 +45,16 @@ public:
     Config(){};
     ~Config(){};
 
+    //implemented (J)
     static const Config& setup_test(); //Inside config.cpp JUST for testing, hardcoding a configfile, not for real webserv
+    void addServer(const ServerBlock& server) {_serverBlocks.push_back(server);}
+    static const LocationBlock* findMatchingLocation(const ServerBlock& server, const std::string& reqPath);
+    ServerBlock* find_server(int port,const std::string& hostname) const;
 
+    //
     const std::vector<ServerBlock>& getServers() const;
-
     const ServerBlock* getDefaultServer(int port) const;
 
-    void addServer(const ServerBlock& server) {_serverBlocks.push_back(server);}
-
-    ServerBlock* find_server(
-        int port,
-        const std::string& hostname
-    ) const;
-
-    static const LocationBlock* findMatchingLocation(
-        const ServerBlock& server,
-        const std::string& reqPath
-    );
 };
-
-
 
 #endif

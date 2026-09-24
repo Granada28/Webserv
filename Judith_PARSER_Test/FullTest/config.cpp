@@ -51,13 +51,12 @@ ServerBlock* Config::find_server(int port, const std::string& hostname) const
              ++domain)
         {
             if (*domain == hostname){
-                std::cout << "[DEBUG] Exact domain match found for '" 
-                          << hostname << "' on port " << port << std::endl;
+                // std::cout << "[DEBUG] Exact domain match found for '"  << hostname << "' on port " << port << std::endl;
                 return const_cast<ServerBlock*>(&server);
             }
         }
     }
-    std::cout << "[DEBUG] No server block found for port " << port << std::endl;
+    // std::cout << "[DEBUG] No server block found for port " << port << std::endl;
     return defaultServer;
 }
 
@@ -65,9 +64,6 @@ ServerBlock* Config::find_server(int port, const std::string& hostname) const
 const LocationBlock* Config::findMatchingLocation(const ServerBlock& server, const std::string& path) {
     const LocationBlock* bestMatch = NULL;
     size_t longestMatch = 0; 
-
-    std::cout << "[DEBUG] In findMatchingLocation" << std::endl;
-    std::cout << "_req.path " << path << std::endl;
 
     for (size_t i = 0; i < server.locations.size(); ++i)
     {
@@ -83,10 +79,10 @@ const LocationBlock* Config::findMatchingLocation(const ServerBlock& server, con
             if (isExact || locEndsWithSlash || nextIsSlash || isRoot) {
                 longestMatch = locPath.length();
                 bestMatch = &server.locations[i];
-                std::cout << "[DEBUG] Found matching location: " << locPath << std::endl;
+                // std::cout << "[DEBUG] Found matching location: " << locPath << std::endl;
             }
         }
     }
-    std::cout << "[DEBUG]  No matching location found." << std::endl;
+    // std::cout << "[DEBUG]  No matching location found." << std::endl;
     return bestMatch;
 }

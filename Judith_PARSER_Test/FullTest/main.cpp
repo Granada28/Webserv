@@ -23,7 +23,8 @@ int main() //SOll wie HandleClient functionieren, identisch ab parser.feed(reque
         "Content-Length: 5\r\n"
         "\r\n\r\n"
         "Hello"
-        "GET /cgi-bin/helloworld.py?input=Hello+World HTTP/1.1\r\n" //this will find the location block /cgi-bin witch loc.root = "./cgi-bin" which reolves to full path ./cgi-bin/helloworld.py
+        ""
+        "GET /cgi-bin/helloworld.py?input=Hello+World+from_query HTTP/1.1\r\n" //this will find the location block /cgi-bin witch loc.root = "./cgi-bin" which reolves to full path ./cgi-bin/helloworld.py
         "Host: example.com\r\n"
         "User-Agent: test-client2\r\n"
         "Accept: text2/html\r\n"
@@ -67,13 +68,14 @@ int main() //SOll wie HandleClient functionieren, identisch ab parser.feed(reque
         }
         if (parser.get_state() == PS_COMPLETE)
         {
-            std::cout << "[DEBUG] Request complete. Serving target...\n" << std::endl;
+            // std::cout << "[DEBUG] Request complete. Serving target...\n" << std::endl;
             serve_target(cli);  //should belong to Server Class //function is now inside important.cpp
 
             // if (client.is_closed())
             //     return;
             parser.print_result();
             parser.reset();
+            std::cout << "\n========== Finished Processing one Request ==========\n";
 
             // If reset() leaves another complete/incomplete request
             // in _raw, process() will parse it immediately.
