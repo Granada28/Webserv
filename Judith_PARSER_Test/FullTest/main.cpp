@@ -5,27 +5,30 @@
 #include "setup.hpp"
 #include <sys/socket.h>
 
+void serve_target(Client& cli); //Inside serve_target.cpp
+
 int main() //SOll wie HandleClient functionieren, identisch ab parser.feed(request.data(), request.size());
 {    
     const Config config = setup_test();
     Client cli(-1, 8080, config); //fd,port,configfile
     
-    std::cout << "\n========== Valid Request ==========\n";
+    std::cout << "\n========== Start Processing Request ==========\n";
     std::string request =
-        "GET /index.html?ThisIsAQuery HTTP/1.1\r\n"
+        "GET /index.html?ThisIsAQuery HTTP/1.1\r\n" //this will find no location block and take the root from server block: "." which will resolve in full path ./index.html
         "Host: example.com\r\n"
         "User-Agent: test-client\r\n"
         "Accept: text/html\r\n"
         "Content-Length: 5\r\n"
         "\r\n\r\n"
         "Hello"
-        "POST /index.html?ThisIsAQuery HTTP/1.1\r\n"
+        "POST /cgi-bin/helloworld.py?input=Hello+World HTTP/1.1\r\n" //this will find the location block /cgi-bin witch loc.root = "./cgi-bin" which reolves to full path ./cgi-bin/helloworld.py
         "Host: example.com\r\n"
         "User-Agent: test-client2\r\n"
         "Accept: text2/html\r\n"
-        "Content-Length: 15\r\n"
+        "Content-Length: 29\r\n"
         "\r\n\r\n"
-        "HelloHelloHello";
+        "Hello World from Request Body"
+        ;
 
     //HttpParser parser(1);
     HttpParser& parser = cli.parser; //to fit naming convetion in other files
@@ -60,6 +63,7 @@ int main() //SOll wie HandleClient functionieren, identisch ab parser.feed(reque
         }
         if (parser.get_state() == PS_COMPLETE)
         {
+            std::cout << "[DEBUG] Request complete. Serving target...\n" << std::endl;
             serve_target(cli);
 
             // if (client.is_closed())

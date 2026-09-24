@@ -45,6 +45,8 @@ struct HttpRequest {
   std::string query; 
   std::string version;
   std::string targetPath;
+  int statusCode;
+  std::string reason;
 
   std::map<std::string, std::string> headers;
   std::string body;

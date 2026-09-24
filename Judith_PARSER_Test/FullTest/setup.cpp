@@ -4,7 +4,7 @@ const Config& setup_test(){
 
     LocationBlock cgiLoc;
     cgiLoc.path = "/cgi-bin";
-    cgiLoc.root = "";
+    cgiLoc.root = "./cgi-bin";
     cgiLoc.methods.push_back("GET");
     cgiLoc.methods.push_back("POST");
     cgiLoc.index = "";
@@ -67,25 +67,27 @@ const LocationBlock* Config::findMatchingLocation(const ServerBlock& server, con
     const LocationBlock* bestMatch = NULL;
     size_t longestMatch = 0; 
 
-    std::cout << "Inside findMatchingLocation"<< std::endl;
+    std::cout << "[DEBUG] In findMatchingLocation" << std::endl;
     std::cout << "_req.path " << path << std::endl;
 
     for (size_t i = 0; i < server.locations.size(); ++i)
     {
         const std::string& locPath = server.locations[i].path;
         // 1. Check if uriPath starts with locPath
-        if (_req.path.find(locPath) == 0 && locPath.length() > longestMatch) {
+        if (path.find(locPath) == 0 && locPath.length() > longestMatch) {
         // 2. Validate directory boundary
-            bool isExact = (_req.path.length() == locPath.length());
+            bool isExact = (path.length() == locPath.length());
             bool locEndsWithSlash = (!locPath.empty() && locPath[locPath.length() - 1] == '/');
-            bool nextIsSlash = (_req.path.length() > locPath.length() && _req.path[locPath.length()] == '/');
+            bool nextIsSlash = (path.length() > locPath.length() && path[locPath.length()] == '/');
             bool isRoot = (locPath == "/");
 
             if (isExact || locEndsWithSlash || nextIsSlash || isRoot) {
                 longestMatch = locPath.length();
                 bestMatch = &server.locations[i];
+                std::cout << "[DEBUG] Found matching location: " << locPath << std::endl;
             }
         }
     }
+    std::cout << "[DEBUG]  No matching location found." << std::endl;
     return bestMatch;
 }
