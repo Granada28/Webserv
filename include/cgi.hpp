@@ -1,11 +1,5 @@
-
 #ifndef CGI_HPP
 #define CGI_HPP
-
-#include <string>
-#include <map>
-
-//#....
 
 #include <algorithm>
 #include <cctype>
@@ -21,74 +15,77 @@
 #include <sys/types.h>
 #include <sys/uio.h>
 
-#include "Client.hpp"
-#include "Judith_ConfigParsing_Idee.hpp"
-#include "HttpParser.hpp"
 
+class Client;
+struct HttpRequest;
 
-struct HttpResponse{
-  int statusCode;
-  std::string statusMessage;
-  std::map<std::string, std::string> headers;
-  std::string body;
+int test_waitpid(Client& cli); //for testing
+
+struct CgiResponse
+{
+    int cgi_statusCode;
+    std::string cgi_statusMessage;
+    std::map<std::string, std::string> cgi_headers;
+    std::string cgi_body;
 };
 
-struct CgiResponse{
-  int cgi_statusCode;
-  std::string cgi_statusMessage;
-  std::map<std::string, std::string> cgi_headers;
-  std::string cgi_body;
+struct HttpResponse
+{
+    int statusCode;
+    std::string statusMessage;
+    std::map<std::string, std::string> headers;
+    std::string body;
 };
 
+struct CgiState
+{
+    pid_t       pid;
+    int         parent_out;
+    int         parent_in;
 
-//Here starts my code
+    std::string body_to_write;
+    size_t      bytes_written;
 
+    timespec    start_time;
+    bool        is_active;
 
-//these functions do not belong in my cgi Class. They are general for parsing, validating, routing
-const LocationBlock*  findMatchingLocation(const ServerBlock& server, const std::string& uriPath);
-std::string           getroot(const LocationBlock& loc, const ServerBlock& srv);
-bool                  checkextension(const std::string& path, const std::string& ext);
+    std::string script_path;
+    std::string interpreter_path;
 
+    std::string raw_output;
+    CgiResponse cgi_response;
 
-class CgiHandler {
+    CgiState() : pid(-1), parent_out(-1), parent_in(-1), bytes_written(0), is_active(false), script_path(""), interpreter_path(""){}
+
+    void reset();
+
+};
+
+class CgiHandler
+{
 public:
-  // Only public interface your server event loop needs to call
-  static void runCGI(Client& cliient);
-  static int  validateCgiFiles(Client& client);
-  static bool isCgiRequest(const std::string& uri);
-
-  // Public CGI Read-Write functions called if epoll triggers
-  static void readCgi(Client& cli);
-  static void writeCgi(Client& cli);
+  static int execCgi(CgiState& _cgi, Client& client);
+  //static void epollSetup(Client& client);
+  static bool parseCgiOutput(Client& cli);
+  static bool isValidCgiOutput(std::string& cgi_output, CgiResponse& cgi_response, Client& cli);
 
 private:
-  CgiHandler(); //inhibit instantiation
+  CgiHandler();
 
-  // CGI Output parsing&validation. Need to be public because called from within readCGI
-  static bool parseCgiOutput(Client& cli);
+// CGI Output parsing&validation. Need to be public because called from within readCGI
   static bool parseHeaderBlock(CgiResponse& cgi_response, const std::string& HeaderBlock);
   static bool getValidStatus(CgiResponse& cgi_response, const std::string& value);
   static bool isValidContentType(const std::string& ct);
   static bool isValidKey(const std::string& key);
-  static bool isValidCgiOutput(std::string& cgi_output, CgiResponse& cgi_response);
-
-  // CGI Request Validation
   static bool isValidLocation(const std::string& location);
 
-  // CGI Child functions called from execCGI()
-  static int      execCgi(Client& client);
-  static void     epollSetupCGI(Client& cli);
+  //Cgi Setup
+  static char** buildArgv (const Client& client);
+  static char** envMapToChar(const std::map<std::string, std::string>& envMap );
   static std::map<std::string, std::string> buildEnv(const HttpRequest& req, const Client& cli);
-  static char**   buildArgv(const Client& cli);
-  static char**   envMapToChar(const std::map<std::string, std::string>& envMap);
-
-  // CGI to HTTP
-  static HttpResponse CgiToHttpResponse(const CgiResponse& cgi_response);
+    // static HttpResponse toHttpResponse(
+    //     const CgiResponse& response
+    // );
 };
 
-
 #endif
-
-
-///////////////////////
-

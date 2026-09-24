@@ -1,4 +1,11 @@
 
+INFO: I moved the below inside CLient class
+
+    void    runCgi();
+    void    writeCgi();
+    void    readCgi();
+
+
 
 I base my workflow on the epoll Event Loop.
 When an HTTP Request arrives, it will trigger: CLIENT BROWSER SOCKET: Reading HTTP request

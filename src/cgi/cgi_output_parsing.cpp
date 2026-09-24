@@ -1,4 +1,5 @@
-#include "../../include/cgi.hpp"
+#include "Cgi.hpp"
+#include "../Client.hpp"
 
 //called from cgi_HeaderBlock_parsing() IF the cgi response provided a Status: Header
 //Per RFC 3875 (Section 6.2.1), the Status: header from a CGI script is optional, not mandatory.
@@ -52,6 +53,25 @@ bool CgiHandler::isValidKey(const std::string& key){
 
 }
 
+bool CgiHandler::isValidLocation(const std::string& location) {
+    if (location.empty())
+        return false;
+
+    // No raw whitespace allowed in URIs
+    if (location.find_first_of(" \t\r\n") != std::string::npos)
+        return false;
+
+    // Local absolute path redirect: e.g., "/index.html" or "/users/login"
+    if (location[0] == '/')
+        return true;
+
+    // Absolute URI redirect: must contain "://" and have a scheme before it (e.g. "http://")
+    size_t scheme_pos = location.find("://");
+    if (scheme_pos != std::string::npos && scheme_pos > 0)
+        return true;
+
+    return false;
+}
 
 // Content-Type: Header must have MIME type in the format: type/subtype (cannot be empty or splitted by whitespaces)
 // optional: "; parameter=value" (e.g., "text/html; charset=utf-8")
@@ -190,24 +210,39 @@ bool CgiHandler::parseHeaderBlock(CgiResponse& cgi_response, const std::string& 
 //called from  cgi_to_http_response
 bool CgiHandler::parseCgiOutput(Client& cli)
 {
+    // std::cout << "[DEBUG] Raw CGI Output received from script:\n" << cli.getCgiState().raw_output << std::endl;
     // Find the end of header (== find the empty line). Scripts use \r\n or \n as line delimiter => "\r\n\r\n" or "\n\n" as empty line
-    size_t header_end = cli.cgiState.raw_output.find("\r\n\r\n");
+    size_t header_end = cli.getCgiState().raw_output.find("\r\n\r\n");
     size_t delim_len = 4;
     if (header_end == std::string::npos) {
-        header_end = cli.cgiState.raw_output.find("\n\n");
+        header_end = cli.getCgiState().raw_output.find("\n\n");
         delim_len = 2;
     }
 
     // Invalid CGI output (no blank line separator found)
     if (header_end == std::string::npos)
         return false;
-
+    // std::cout << "[DEBUG] CGI Output Header Block found. Header length: " << header_end << " bytes." << std::endl;
     //populate cgi_response struct
-    cli.HttpResponse.body = cli.cgiState.raw_output.substr(header_end + delim_len);
+    cli.getCgiState().cgi_response.cgi_body = cli.getCgiState().raw_output.substr(header_end + delim_len);
 
     //Parse and validate HeaderBlock from cgi output
-    std::string cgi_HeaderBlock = cli.cgiState.raw_output.substr(0, header_end); //Get Header part as string
-    if(!CgiHandler::parseHeaderBlock(cli.cgiState.cgi_response, cgi_HeaderBlock))
+    std::string cgi_HeaderBlock = cli.getCgiState().raw_output.substr(0, header_end); //Get Header part as string
+    if(!CgiHandler::parseHeaderBlock(cli.getCgiState().cgi_response, cgi_HeaderBlock))
+        return false;
+
+    return true;
+}
+
+
+
+
+bool CgiHandler::isValidCgiOutput(std::string& cgi_output, CgiResponse& cgi_response, Client& cli){
+    if (cgi_output.empty())
+        return false;
+
+    (void)cgi_response; // Avoid unused variable warning if not used in this function
+    if (!CgiHandler::parseCgiOutput(cli))
         return false;
 
     return true;

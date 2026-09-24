@@ -1,4 +1,4 @@
-#include "../../include/cgi.hpp"
+#include "test.hpp"
 
 void CgiHandler::runCGI(Client& cli)
 {
@@ -11,9 +11,9 @@ void CgiHandler::runCGI(Client& cli)
     if(exitcode != 0){ // 🚧  Only for testing, check pid when readCgi() is triggered in epolleventloop
 	    std::cout << "syscall errors in parent process"<< std::endl;
     }
-    //🚧  Testing Child Process with waitpid, dont do this in real webserv!
-    if(test_waitpid(cli) != 0)
-        return;
+    // //🚧  Testing Child Process with waitpid, dont do this in real webserv!
+    // if(test_waitpid(cli) != 0)
+    //     return;
 
 }
 
@@ -49,7 +49,6 @@ int CgiHandler::validateCgiFiles(Client& cli){
     //loc->cgiPath exists, if location block in configfile had a member like this
     //check Script file and if interpreter given by loc->cgiPath exists
     if(checkextension(cli.cgiState.script_path, ".py")){
-        std::cout << "inside .py check file" << std::endl;
         if(loc->cgiPath.empty())
             return 500; //no path given to interpreter, host fault (Misconfiguration)
         if (access(loc->cgiPath.c_str(), X_OK) != 0) //Interpreter MUST exist and be executable

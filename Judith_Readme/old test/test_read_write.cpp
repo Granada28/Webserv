@@ -76,7 +76,7 @@ void CgiHandler::readCgi(Client& cli)
     while ((bytes_read = read(cli.cgiState.parent_in, buffer, sizeof(buffer))) > 0) {
         // Appends raw bytes safely, preserving null bytes (\0) for binary output (e.g. images)
         // ❗ 🚧
-        std::cout << "[DEBUG] read() fetched " << bytes_read << " bytes:" << std::endl;
+        // std::cout << "[DEBUG] read() fetched " << bytes_read << " bytes:" << std::endl;
         // ❗ 🚧
         cli.cgiState.raw_output.append(buffer, static_cast<size_t>(bytes_read));
     }

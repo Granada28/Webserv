@@ -4,14 +4,14 @@ import sys
 import urllib.parse
 
 # --- TEST 1: Print directly to your terminal via STDERR ---
-print(">>> [CGI DEBUG STDERR] Python script successfully started!", file=sys.stderr, flush=True)
+# print(">>> [CGI DEBUG STDERR] Python script successfully started!", file=sys.stderr, flush=True)
 
 
 # 1. Mandatory header seperated by crlf
 print("Content-Type: text/html\r\n\r\n", end="", flush=True)
 
 # --- TEST 2: First pipe write test ---
-print(">>> [CGI DEBUG STDERR] Headers sent, writing HTML...", file=sys.stderr, flush=True)
+# print(">>> [CGI DEBUG STDERR] Headers sent, writing HTML...", file=sys.stderr, flush=True)
 
 
 # Determine HTTP method (default to GET if not set)
