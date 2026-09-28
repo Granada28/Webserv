@@ -8,6 +8,7 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #define MAX_EVENTS 64
 #define BACKLOG 10
@@ -101,7 +102,7 @@ public:
     //const HttpRequest& request() const;
 
     HttpRequest _req;
-    size_t max_body_size;
+    size_t maxBodySize;
 
 private:
     ParseState _state;

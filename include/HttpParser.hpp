@@ -88,7 +88,7 @@ public:
   std::string get_raw() const;
 
   HttpRequest _req;
-  size_t max_body_size;
+  size_t maxBodySize;
 
   //HttpRequest& request();
   //const HttpRequest& request() const;

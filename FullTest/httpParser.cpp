@@ -455,9 +455,9 @@ bool HttpParser::chunked_or_length(){
 
         size_t digit = value[i] - '0';
 
-        // Prevent size_t overflow / values above MAX_BODY_SIZE.
-        if (len > max_body_size / 10 || (len == max_body_size / 10 
-            && digit > max_body_size % 10))
+        // Prevent size_t overflow / values above maxBodySize.
+        if (len > maxBodySize / 10 || (len == maxBodySize / 10 
+            && digit > maxBodySize % 10))
             return set_error(ERR_BAD_REQUEST);
 
         len = len * 10 + digit;
@@ -534,7 +534,7 @@ bool HttpParser::is_valid_key(const std::string& name)
 
 bool HttpParser::parse_body_content_length()
 {
-  if (_req.content_length > max_body_size) 
+  if (_req.content_length > maxBodySize) 
     return set_error(ERR_TOO_LARGE);// 413 Payload Too Large
   
   size_t needed = _req.content_length - _req.body.size();
@@ -600,8 +600,8 @@ bool HttpParser::parse_body_chunked()
       return true;
     }
 
-    if (_bytes_remaining > max_body_size || 
-        _req.body.size() > max_body_size - _bytes_remaining)
+    if (_bytes_remaining > maxBodySize || 
+        _req.body.size() > maxBodySize - _bytes_remaining)
       return set_error(ERR_TOO_LARGE);// 413 Payload Too Large
   }
   // We know how many bytes belong to this chunk.
