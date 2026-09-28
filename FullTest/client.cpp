@@ -243,8 +243,8 @@ bool Client::is_method_allowed(const LocationBlock* loc)
     const std::vector<std::string>* allowed_methods = nullptr;
 
     // 1. If location exists and defines its own methods, use them
-    if (loc != nullptr && !loc->methods.empty()) {
-        allowed_methods = &loc->methods;
+    if (loc != nullptr && !loc->allowed_methods.empty()) {
+        allowed_methods = &loc->allowed_methods;
     }
     // 2. Otherwise check serverblock for default methods
     else if (!_serverBlock->defaultMethods.empty()) { //check not necesary: cli.serverBlock != nullptr && 

@@ -1,13 +1,11 @@
 #ifndef CONFIG_HPP
 #define CONFIG_HPP
 
+# include <exception>
+#include <map>
 #include <string>
 #include <vector>
-#include <map>
-#include <cstddef>
-#include <iostream>
-#include <cctype>
-
+# include <stdexcept>
 
 
 struct LocationBlock
