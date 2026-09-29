@@ -15,11 +15,13 @@
 #include <sys/types.h>
 #include <sys/uio.h>
 
+#include <ctime>
 
 class Client;
 struct HttpRequest;
 
-int test_waitpid(Client& cli); //for testing
+//int test_waitpid(Client& cli); //for testing
+
 
 struct CgiResponse
 {
@@ -29,25 +31,22 @@ struct CgiResponse
     std::string cgi_body;
 };
 
-struct HttpResponse
-{
-    int statusCode;
-    std::string statusMessage;
-    std::map<std::string, std::string> headers;
-    std::string body;
-};
-
-struct CgiState
+struct CgiProcess
 {
     pid_t       pid;
-    int         parent_out;
-    int         parent_in;
+    int         cgi_stdin;
+    int         cgi_stdout;
 
-    std::string body_to_write;
-    size_t      bytes_written;
 
-    timespec    start_time;
+    const char* body_to_write; 
+    size_t      total_bytes_written;
+    size_t      bytes_left;
+    //CgiEnum     state;
+    time_t      start_time;
     bool        is_active;
+    bool        error;
+    bool        pipe_closed;
+
 
     std::string script_path;
     std::string interpreter_path;
@@ -55,7 +54,7 @@ struct CgiState
     std::string raw_output;
     CgiResponse cgi_response;
 
-    CgiState() : pid(-1), parent_out(-1), parent_in(-1), bytes_written(0), is_active(false), script_path(""), interpreter_path(""){}
+    CgiProcess() : pid(-1), cgi_stdin(-1), cgi_stdout(-1), total_bytes_written(0), is_active(false), error(false), script_path(""), interpreter_path(""){}
 
     void reset();
 
@@ -63,29 +62,29 @@ struct CgiState
 
 class CgiHandler
 {
-public:
-  static int execCgi(CgiState& _cgi, Client& client);
-  //static void epollSetup(Client& client);
-  static bool parseCgiOutput(Client& cli);
-  static bool isValidCgiOutput(std::string& cgi_output, CgiResponse& cgi_response, Client& cli);
+  public:
+    static bool execCgi(CgiProcess& _cgi, Client& client);
+    //static void epollSetup(Client& client);
+    static bool parseCgiOutput(Client& cli);
+    static bool isValidCgiOutput(std::string& cgi_output, CgiResponse& cgi_response, Client& cli);
 
-private:
-  CgiHandler();
+  private:
+    CgiHandler();
 
-// CGI Output parsing&validation. Need to be public because called from within readCGI
-  static bool parseHeaderBlock(CgiResponse& cgi_response, const std::string& HeaderBlock);
-  static bool getValidStatus(CgiResponse& cgi_response, const std::string& value);
-  static bool isValidContentType(const std::string& ct);
-  static bool isValidKey(const std::string& key);
-  static bool isValidLocation(const std::string& location);
+  // CGI Output parsing&validation. Need to be public because called from within readCGI
+    static bool parseHeaderBlock(CgiResponse& cgi_response, const std::string& HeaderBlock);
+    static bool getValidStatus(CgiResponse& cgi_response, const std::string& value);
+    static bool isValidContentType(const std::string& ct);
+    static bool isValidKey(const std::string& key);
+    static bool isValidLocation(const std::string& location);
 
-  //Cgi Setup
-  static char** buildArgv (const Client& client);
-  static char** envMapToChar(const std::map<std::string, std::string>& envMap );
-  static std::map<std::string, std::string> buildEnv(const HttpRequest& req, const Client& cli);
-    // static HttpResponse toHttpResponse(
-    //     const CgiResponse& response
-    // );
+    //Cgi Setup
+    static char** buildArgv (const CgiProcess& cgi);
+    static char** envMapToChar(const std::map<std::string, std::string>& envMap );
+    static std::map<std::string, std::string> buildEnv(const Client& cli);
+      // static HttpResponse toHttpResponse(
+      //     const CgiResponse& response
+      // );
 };
 
 #endif

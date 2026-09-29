@@ -2,18 +2,18 @@
 
 //to work on!
 
-void CgiState::reset()
+void CgiProcess::reset()
 {
     // 1. Close open pipe file descriptors
-    if (parent_out != -1)
+    if (cgi_stdin != -1)
     {
-        //close(parent_out);
-        parent_out = -1;
+        //close(cgi_stdin);
+        cgi_stdin = -1;
     }
-    if (parent_in != -1)
+    if (cgi_stdout != -1)
     {
-        //close(parent_in);
-        parent_in = -1;
+        //close(cgi_stdout);
+        cgi_stdout = -1;
     }
 
     // 2. Kill and reap child process if still running
@@ -32,14 +32,13 @@ void CgiState::reset()
     }
 
     // 3. Clear string buffers (reclaims memory)
-    body_to_write.clear();
+    body_to_write = nullptr;
     raw_output.clear();
     script_path.clear();
     interpreter_path.clear();
 
     // 4. Reset primitive tracking variables
-    bytes_written = 0;
+    total_bytes_written = 0;
     is_active = false;
-    start_time.tv_sec = 0;
-    start_time.tv_nsec = 0;
+    start_time = 0;
 }

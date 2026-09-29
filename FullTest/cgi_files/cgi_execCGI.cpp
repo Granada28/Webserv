@@ -1,21 +1,28 @@
 #include "Cgi.hpp"
 #include "Client.hpp"
 
+template <typename T>
+static std::string toString(T val)
+{
+    std::stringstream ss;
+    ss << val;
+    return ss.str();
+}
 
 
 //called from CgiHandler::execCgi in ChildProcess to populate argv
-char** CgiHandler::buildArgv( const Client& cli){
+char** CgiHandler::buildArgv(const CgiProcess& cgi){
 
     char **argv = new char*[3];
 
-    if(cli.getCgiState().interpreter_path.empty()){//script is binary
-        argv[0] = strdup(cli.getCgiState().script_path.c_str());
+    if(cgi.interpreter_path.empty()){//script is binary
+        argv[0] = strdup(cgi.script_path.c_str());
         argv[1] = NULL;
         argv[2] = NULL;
     }
     else{
-        argv[0] = strdup(cli.getCgiState().interpreter_path.c_str());
-        argv[1] = strdup(cli.getCgiState().script_path.c_str());
+        argv[0] = strdup(cgi.interpreter_path.c_str());
+        argv[1] = strdup(cgi.script_path.c_str());
         argv[2] = NULL;
     }
 
@@ -63,26 +70,31 @@ char** CgiHandler::envMapToChar(const std::map<std::string, std::string>& envMap
 
 
 //called from CgiHandler::execCgi in ChildProcess to populate env[][]
-std::map<std::string, std::string> CgiHandler::buildEnv(const HttpRequest& req, const Client& cli)
+std::map<std::string, std::string> CgiHandler::buildEnv(const Client& cli)
 {
     std::map<std::string, std::string> env;
-    
-    env["GATEWAY_INTERFACE"]= "CGI/1.1";
-    env["SERVER_PROTOCOL"]  = "HTTP/1.1";
-    env["REDIRECT_STATUS"]  = "200";        // only for php-cgi
-    env["REQUEST_METHOD"]   = req.method;
-    if(!req.query.empty())
-        env["QUERY_STRING"] = req.query; //Per RFC 3875 (CGI 1.1, Section 4.1.7): "The QUERY_STRING variable contains a URL-encoded search or parse string; it is not decoded by the server."
-    else
-        env["QUERY_STRING"] = "";  //its ok if its empty
-    env["SCRIPT_NAME"] = req.path;
-    env["SCRIPT_FILENAME"] =  cli.getCgiState().script_path;     //absolute path on disk, maybe pass it to the function
-    env["PATH"] = "/usr/local/bin:/usr/bin:/bin";
-    env["PATH_INFO"] = "x"; //need to reasearch more
 
-    
+    const HttpRequest& req = cli.getParser()._req;
+
+    env["GATEWAY_INTERFACE"] = "CGI/1.1";
+    env["SERVER_PROTOCOL"]   = "HTTP/1.1";
+    env["SERVER_SOFTWARE"]   = "webserv/1.0";
+    env["REDIRECT_STATUS"]   = "200"; // Required by php-cgi
+
+    // --- Server & Connection details ---
+    env["SERVER_NAME"]       = cli.getParser()._req.headers.at("host"); // Http request definetely has a Host header, otherwise the request would have been rejected earlier in the process.
+    env["SERVER_PORT"]       = toString(cli.getServerPort());
+    env["REMOTE_ADDR"]       = "127.0.0.1"; // 🚨 Placeholder for the client's IP address. In a real implementation, this should be set to the actual client IP.
+
+    env["REQUEST_METHOD"]    = req.method;
+    env["SCRIPT_NAME"]       = req.path;
+    env["SCRIPT_FILENAME"]   = cli.getCgiProcess().script_path; // Absolute filesystem path
+    env["PATH"]              = "/usr/local/bin:/usr/bin:/bin";
+    env["PATH_INFO"]         = ""; //need to reasearch more
+
+    env["QUERY_STRING"]      = req.query; // Empty if no query string is present. Need to ensure req is clear, otherwise it may contain garbage data. This is set in HttpParser::parseRequestLine().
     if(req.method == "POST"){
-        env["CONTENT_LENGTH"] = std::to_string(req.body.size()); //safer than relying on Header from Request
+        env["CONTENT_LENGTH"] = toString(req.body.size()); //safer than relying on Header from Request
         
         //CGI specification (RFC 3875 § 4.1.3): "The CONTENT_TYPE variable ... must be set to the MIME type of the entity body, or not set if the body is not present."
         //get content type from req if possible
@@ -94,6 +106,12 @@ std::map<std::string, std::string> CgiHandler::buildEnv(const HttpRequest& req, 
             env["CONTENT_TYPE"] = "application/octet-stream";
         }
     }
+
+    //optional, look for common headers and set them if they exist
+    if (req.headers.find("cookie") != req.headers.end()) { 
+        env["HTTP_COOKIE"] = req.headers.at("cookie");
+    }
+
     return env;
 }
 
@@ -104,27 +122,30 @@ std::map<std::string, std::string> CgiHandler::buildEnv(const HttpRequest& req, 
 //Get: Only Child writes Script result to parent. Parent does not write to child. (Parent passed Query to Child via argv[), not via pipe]
 //POST: Both need to write to each other (Parent writes Body to Child, Child writes result back to Parent)
 //I always setup both pipes, because its not much complexity to close unnecesary pipes.
-int CgiHandler::execCgi(CgiState& _cgi, Client& cli)
+bool CgiHandler::execCgi(CgiProcess& _cgi, Client& cli)
 {
-    int child_to_parent[2];  // Child writes -- parent reads CGI Response result //always needed
+    
+    
     int parent_to_child[2]; // Parent writes -- child reads HTTP Body // only needed for POST
+    if (pipe(parent_to_child) < 0) {
+        return false;
+    }
 
-
-    if (pipe(parent_to_child) < 0) return false;
+    int child_to_parent[2];  // Child writes -- parent reads CGI Response result //always needed
     if (pipe(child_to_parent) < 0) {
         close(parent_to_child[0]); // Closes read end of first pipe
         close(parent_to_child[1]); // Closes write end of first pipe
         return false;
     }
 
-    _cgi.pid = fork();
-    if (_cgi.pid < 0) {
+    int pid = fork();
+    if (pid < 0) {
         close(parent_to_child[0]); close(parent_to_child[1]);
         close(child_to_parent[0]); close(child_to_parent[1]);
         return false;
     }
     //std::cout << "[DEBUG CHILD] Forked CGI child process with PID: " << _cgi.pid << std::endl;
-    if(_cgi.pid == 0){//this is the child process. Parent has pid > 0
+    if(pid == 0){//this is the child process. Parent has pid > 0
 
         
         dup2(child_to_parent[1], STDOUT_FILENO);    //child must always write to pipe
@@ -136,10 +157,10 @@ int CgiHandler::execCgi(CgiState& _cgi, Client& cli)
 
         //std::cerr << "[DEBUG CHILD] builing envMap executing CGI script..." << std::endl;
 
-        std::map<std::string, std::string> envMap = CgiHandler::buildEnv(cli.getParser()._req, cli);  //convert HTTP Request data to env for child use map first. convert to char** for execve() later
+        std::map<std::string, std::string> envMap = CgiHandler::buildEnv(cli);  //convert HTTP Request data to env for child use map first. convert to char** for execve() later
         //std::cerr << "[DEBUG CHILD] CGI Environment Variables built successfully." << std::endl;
         char** env  = CgiHandler::envMapToChar(envMap); //execve expects c style
-        char** argv = CgiHandler::buildArgv(cli);// e.g. "/usr/bin/python3" or ""
+        char** argv = CgiHandler::buildArgv(cli.getCgiProcess()); // e.g. "/usr/bin/python3" or ""
 
 /////////// 🚧 TESTING envMap and char** env
         // std::cerr << "--- MAP CGI Environment Variables (" << envMap.size() << ") ---" << std::endl;
@@ -165,9 +186,17 @@ int CgiHandler::execCgi(CgiState& _cgi, Client& cli)
         _exit(127); // MUST exit immediately; use _exit instead of exit to avoid flushing parent buffers    
 
     }
-    _cgi.parent_out = parent_to_child[1];   //Now the fd can be connected back to the client if it gets triggered by epoll
-    _cgi.parent_in = child_to_parent[0];    //Now the fd can be connected back to the client if it gets triggered by epoll
+    //Parent Process
+    close(child_to_parent[1]); 
+    close(parent_to_child[0]); //close fds the parent doesnt need (it will not write to childs pipe, it will not read from its own pipe)    
     
-    close(child_to_parent[1]); close(parent_to_child[0]); //close fd the parent doesnt need (it will not write to childs pipe, it will not read from its own pipe)    
-    return 0; //all good in parent process
+    // Safe pipe fds for epollsetup before returning
+    _cgi.cgi_stdout = child_to_parent[0];        //parent always reads from child
+    _cgi.cgi_stdin = parent_to_child[1];   // Safe fds for epollsetup before returning
+
+    _cgi.pid = pid;
+    _cgi.start_time = time(NULL);
+    _cgi.is_active = true;
+    
+    return true; //all good in parent process
 }

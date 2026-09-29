@@ -17,19 +17,19 @@ void CgiHandler::epollSetupCGI(Client& cli){
     //Setupepoll for writing HTTP Request to Child
 
     //Setup epoll for READING output
-    set_nonblocking(cli.cgiState.parent_in);
-    add_to_epoll(cli.cgiState.parent_in, EPOLLIN);
+    set_nonblocking(cli.CgiProcess.cgi_stdout);
+    add_to_epoll(cli.CgiProcess.cgi_stdout, EPOLLIN);
 
     if (cli.parser._req.method == "POST" && !cli.parser._req.body.empty()){
-        set_nonblocking(cli.cgiState.parent_out);
-        add_to_epoll(cli.cgiState.parent_out, EPOLLOUT);
+        set_nonblocking(cli.CgiProcess.cgi_stdin);
+        add_to_epoll(cli.CgiProcess.cgi_stdin, EPOLLOUT);
     } else { // If GET or empty body, close write end immediately so the child gets EOF on stdin
         
-        close(cli.cgiState.parent_out);
-        cli.cgiState.parent_out = -1;
+        close(cli.CgiProcess.cgi_stdin);
+        cli.CgiProcess.cgi_stdin = -1;
     }
-    cli.cgiState.is_active = true;
-    //cli.cgiState.start_time = std::time(NULL);
+    cli.CgiProcess.is_active = true;
+    //cli.CgiProcess.start_time = std::time(NULL);
     // RETURN TO MAIN LOOP. Do not write, do not read here!
     
     //server.active_cgi_clients.push_back(&cli); // Maybe For Fast (timeout) tracking with direct pointer access: std::list<Client*> active_cgi_clients;
@@ -51,6 +51,7 @@ bool Server::addToEpoll(int fd, uint32_t events) {
 
 /* helper EPOLL
 bool set_nonblocking(int fd) {
+    if()
     // 1. Retrieve the existing file status flags
     int flags = fcntl(fd, F_GETFL, 0);
     if (flags == -1) {

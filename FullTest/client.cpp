@@ -3,148 +3,247 @@
 
 static bool checkextension(const std::string& path, const std::string& ext);
 
-void Client::readCgi()
-{
-    char buffer[4096]; // Read in chunks of 4 KB
-    ssize_t bytes_read;
 
-    // std::cout << "[DEBUG] Reading from CGI child process (fd: " << _cgi.parent_in << ")..." << std::endl;
-    int fd = _cgi.parent_in;
-    //int flags = fcntl(fd, F_GETFL);
-
-    while ((bytes_read = read(_cgi.parent_in, buffer, sizeof(buffer))) > 0) {// Appends raw bytes safely, preserving null bytes (\0) for binary output (e.g. images)
-        // std::cout << "[DEBUG] read() fetched " << bytes_read << " bytes:" << std::endl;
-        _cgi.raw_output.append(buffer, static_cast<size_t>(bytes_read));
-    }
-    
-    close(_cgi.parent_in); // Close the read end of the pipe after reading all output from the child proces
-      _cgi.parent_in = -1;
-
-    // --- POST-READ DIAGNOSTIC ---
-
-    if (bytes_read == 0)
-    {
-      std::cerr << "Result: EOF reached cleanly (Pipe write-end closed by child).\n" << std::endl;
-      int exit_status = 0;
-      waitpid(_cgi.pid, &exit_status, WNOHANG);
-      _cgi.is_active = false;
-      
-      // // --- C. Parse output into HTTP response ---
-      if (WIFEXITED(exit_status) && WEXITSTATUS(exit_status) != 0)
-      {// Script crashed or exited with error
-          std::cout << "Error: CGI script exited with non-zero status: " << WEXITSTATUS(exit_status) << std::endl;
-          //send Error Response;
-      }       
+void Client::cgi_completion(int status) {
+    if(WIFEXITED(status))
+    { 
+        // child finished normally (exit() or return from main())
+        int exit_code = WEXITSTATUS(status);
+        
+        if (exit_code == 0)
+        {   
+            // Child returned 0
+            // Success! The script finished normally and returned 0.
+            std::cout << "[DEBUG] CGI exited successfully." << std::endl;
+            Client::handle_cgi_response(); //result > 0 and exit_code == 0: Success! Parse the _cgi.raw_output and send the 200 OK response.
+            return;
+        } 
         else
-        {// Build proper HTTP/1.1 200 OK + CGI headers + CGI body
-          // std::cout << "[DEBUG] CGI script exited successfully with status: " << WEXITSTATUS(exit_status) << std::endl;
-          if(CgiHandler::isValidCgiOutput(_cgi.raw_output, _cgi.cgi_response, *this))
-          {
-            std::cout << "===========CGI OUTPUT=================\n";
-            std::cout << "CGI Output parsed successfully." << std::endl;
-            std::cout << "CGI Status Code: " << _cgi.cgi_response.cgi_statusCode << std::endl;
-            std::cout << "CGI Status Message: " << _cgi.cgi_response.cgi_statusMessage << std::endl;
-            std::cout << "CGI Headers:" << std::endl;
-            for (std::map<std::string, std::string>::const_iterator it = _cgi.cgi_response.cgi_headers.begin(); it != _cgi.cgi_response.cgi_headers.end(); ++it)
-            {
-                std::cout << "  " << it->first << ": " << it->second << std::endl;
-            }
-            std::cout << "CGI Body: " << _cgi.cgi_response.cgi_body << std::endl;     
-            //send HTTP Response to client
-          }
-          else
-          {
-            std::cout << "Error: Failed to parse CGI output." << std::endl;
-            //send Error Response;
-          }
+        {   
+            // Child returned an error code
+            std::cout << "[ERROR] CGI script exited with error code: " << exit_code << std::endl;
+            sendErrorResponse(500); //result > 0 and exit_code != 0: Script itself experienced an internal software fault while trying to execute. = 500 Internal Server Error
+            return;
         }
     } 
-    else if (bytes_read < 0) {
-      int saved_errno = errno;
-      std::cerr << "Result: read() ERROR!" << std::endl;
-      std::cerr << "  -> raw errno: " << saved_errno << std::endl;
-      std::cerr << "  -> strerror:  " << strerror(saved_errno) << std::endl;
-
-      switch (saved_errno) {
-        case EBADF:
-          std::cerr << "  -> DIAGNOSIS: EBADF (Bad file descriptor). The fd " << fd 
-                    << " is either closed, negative, or never opened properly.\n";
-          break;
-        case EAGAIN: // or EWOULDBLOCK
-          std::cerr << "  -> DIAGNOSIS: EAGAIN / EWOULDBLOCK. The FD is non-blocking "
-                    << "and there are zero bytes available in the pipe buffer.\n";
-          break;
-        case EINTR:
-          std::cerr << "  -> DIAGNOSIS: EINTR. The read() call was interrupted by a signal.\n";
-          break;
-        case EIO:
-          std::cerr << "  -> DIAGNOSIS: EIO. Low-level I/O hardware or driver failure.\n";
-          break;
-        case EISDIR:
-          std::cerr << "  -> DIAGNOSIS: EISDIR. The FD refers to a directory, not a pipe.\n";
-          break;
-        default:
-          std::cerr << "  -> DIAGNOSIS: Unexpected errno encountered.\n";
-          break;
-        }
+    else if (WIFSIGNALED(status)) 
+    { 
+        // child finished due to signal
+        int sig = WTERMSIG(status);
+        std::cout << "[DEBUG] CGI crashed due to signal: " << sig << std::endl;
+        sendErrorResponse(500);  //WIFSIGNALED: Script crashed from a signal. Script itself experienced an internal software fault while trying to execute. = 500 Internal Server Error
+    }
+    else
+    {
+        // result <= 0. waitpid() failed, returned an unexpected value, or the process tracking broke down entirely
+        // technically, you could also check for WIFSTOPPED and WIFCONTINUED, but those are less common in this context. If this happens, just handle it as an error (last else case) and send a 500 Internal Server Error to the client.
+        std::cout << "[ERROR] CGI failed or waitpid error." << std::endl;
+        sendErrorResponse(502); // 502 for gateway/process communication failures (waitpid errors). The Server could not communicate with the CGI process (Gateway) properly. = 502 Bad Gateway
     }
 }
 
+/*
+ * read bytes into _cgi.raw_output until EOF or EAGAIN.
+ * fd = _cgi.cgi_stdout (read end) is registered for EPOLLIN and gets triggered when the CGI child process writes its output to the write end of that pipe.
+ * This function reads the output from the pipe and stores it in _cgi.raw_output, then parses it into _cgi.cgi_response. 
+ * Because the pipe is non-blocking: 
+    * If there is currently nothing to read() (but no EOF or error was sent), read() returns -1 and sets errno to EAGAIN or EWOULDBLOCK.
+    * This function returns to epollwait() loop, and program only returns here when the fd gets triggered again.
+ * When the CGI response is fully read and parsed, it gets stored as a HTTP response inside the CLient Struct,
+   -> Then the Client FD gets registered for EPOLLOUT. ALL WITHIN THIS FUNCTION!
+ * Eventually, this function will ALWAYS set the Client FD to EPOLLOUT so that the HTTP response can be sent to the client, even when error occurs.
+ * Waitpid inside this function is for testing only\
+ * Info: Default capacity of a linux pipe (=kernel buffer) is 65,536 bytes. read() takes up to the exact size of the destination buffer you pass to it.
+ *  -> So looping read() ist the best solution. The bytes inside the kerne buffer are read in chunks
+*/
+void Client::readCgi()
+{
+    char    buffer[4096]; // Read in chunks of 4 KB
+    ssize_t bytes_read;
+
+    if (_cgi.cgi_stdout == -1)
+    return;
+
+    // std::cout << "[DEBUG] Reading from CGI child process (fd: " << _cgi.cgi_stdout << ")..." << std::endl;
+    //int flags = fcntl(fd, F_GETFL);
+
+    while(true)
+    {
+        bytes_read = read(_cgi.cgi_stdout, buffer, sizeof(buffer));
+        
+        // Appends raw bytes safely, preserving null bytes (\0) for binary output (e.g. images)
+        if(bytes_read > 0)
+        {
+            _cgi.raw_output.append(buffer, static_cast<size_t>(bytes_read));
+        }
+        // EOF reached, child closed write end of pipe
+        else if(bytes_read == 0)
+        {
+            // std::cout << "[DEBUG] read() returned 0 bytes (EOF)" << std::endl;
+            // Unregister the pipe from epoll (epoll_ctl(..., EPOLL_CTL_DEL, ...)).
+            close(_cgi.cgi_stdout);
+            _cgi.cgi_stdout = -1;
+
+            int status = 0;
+            pid_t result;
+            result = waitpid(_cgi.pid, &status, WNOHANG);   //does not wait, it checks the childs status and returns immediately.
+            
+            if(result > 0){
+                _cgi.is_active = false;
+                std::cout << "[DEBUG] CGI child process finished." << std::endl;
+                cgi_completion(status);
+                return;
+            }
+            else if (result < 0){
+                _cgi.is_active = false;
+                std::cerr << "[ERROR] waitpid() failed with error: " << strerror(errno) << std::endl;
+                sendErrorResponse(502); // // 502 for gateway/process communication failures. The Server could not communicate with the CGI process (Gateway) properly. = 502 Bad Gateway
+                break;
+            }
+            else if (result == 0){
+                _cgi.is_active = true;
+                std::cout << "[DEBUG] CGI child process closed its write end of the pipe but is still running." << std::endl;
+                sleep(1);
+                result = waitpid(_cgi.pid, &status, WNOHANG);
+                if(result > 0){
+                    _cgi.is_active = false;
+                    std::cout << "[DEBUG] CGI child process finished." << std::endl;
+                    cgi_completion(status);
+                }
+                // set status to 500 Internal Server Error, because the child should have exited after closing its write end of the pipe. But we can still parse the output we have.
+                // sendErrorResponse(500);
+                // break;
+                return;
+            }
+        }
+        else if(bytes_read < 0)
+        {
+            if(errno == EAGAIN || errno == EWOULDBLOCK)// No more data to read at the moment, return and wait for the next epoll event
+            {
+                std::cout << "[DEBUG] No more data available right now for CGI pipe." << std::endl;
+                return; 
+            }
+            else
+            {
+                // An actual error occurred during read()
+                std::cerr << "[ERROR] read() failed with error: " << strerror(errno) << std::endl;
+                sendErrorResponse(502); // _client.sendErrorResponse(502); // 502 for gateway/process communication failures. The Server could not communicate with the CGI process (Gateway) properly. = 502 Bad Gateway
+                break;
+            }
+        }
+    }
+    std::cout << "[DEBUG] Finished readCgi() Raw Output: " << _cgi.raw_output << std::endl;
+    //send_response(*this, _cgi.cgi_response.cgi_statusCode); //send HTTP Response to client
+}
+
+
+
+
+/*
+ * Writes the HTTP request body to the CGI child process via the parent output pipe.
+ * This function is called when the client sends a POST request with a body.
+ * This function can be called from runCGI() on the first attenpt to write the body, 
+ * OR from the epoll event loop when the pipe is ready for writing (EPOLLOUT).
+ * write function closes fd if body is empty or fully written.
+*/
 void Client::writeCgi(){
     // Parent must write HTTP req.body (std::string) to Script Child in case of HTTP POST Request)
     // HTTP Request Headers have been passed to Child via envMap
-
-    _cgi.bytes_written = 0;
-    const char* buf = _parser._req.body.data();
-    size_t bytes_left = _parser._req.body.size();
-    size_t total_written = 0;
-
-    while (bytes_left > 0) {
-        ssize_t written = write(_cgi.parent_out, buf + total_written, bytes_left);
-        if (written <= 0) {
-            //close all pipes, delete their epoll
-            //register client fd for EPOLLOUT
-            //write HTTP Response to CLIENT FD =  trigger handleClientWrite()
+    if (this->_cgi.cgi_stdin == -1) {
+        return;
+    }
+    while (_cgi.bytes_left > 0) {
+        ssize_t written = write(
+                _cgi.cgi_stdin,
+                _cgi.body_to_write + _cgi.total_bytes_written,
+                _cgi.bytes_left
+            );
+        if (written > 0){
+            _cgi.bytes_left -= written;
+            _cgi.total_bytes_written += written;
+            continue;
         }
-        total_written += written;
-        bytes_left -= written;
+        else if (written == -1 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            return;
+        }
+        //cleanupcgi
+        _cgi.error = true;
+        Client::sendErrorResponse(500); //send 500 Internal Server Error to client because the CGI process could not be written to
+        return; //will return to epoll loop or runCgi function if this is the first attempt to write to child
     }
-    if(bytes_left == 0){
-        //close parent_out pipe, delete their epoll
-        //closing pipe meand Child has complete input and can now run.
-        //function needs to return safely
-    }
+    // Everything was written.
+    closeCgiWritePipe();
 }
 
+void Client::closeCgiWritePipe() {
+    //close cgi_stdin pipe, delete their epoll
+    //closing pipe meand Child has complete input and can now run.
+    //function needs to return safely
+    if (_cgi.cgi_stdin != -1) {
+        close(_cgi.cgi_stdin);
+        _cgi.cgi_stdin = -1;
+    }
+    //unregister cgi_stdin from epoll (EPOLL_CTL_DEL) if it was registered. 
+}
 
+/*
+    * fork process, setup pipes
+    * set pipes to non-blocking
+    * register cgi_stdout for EPOLLIN (always need to read childs output
+    * For POST, immediately attempt one nonblocking write to cgi_stdin.
+    * If everything was written or GET, close cgi_stdin immediately.
+    * If write() returns EAGAIN / only partially writes, then register cgi_stdin for EPOLLOUT
+    * Return to the event loop.
+
+*/
 void Client::runCgi()
 { 
     //Setup pipes, fork(), and execve()
-    int exitcode = CgiHandler::execCgi(_cgi, *this);
-    //This is the parent process basically directly after fork()
-    if (exitcode != 0) {
-        std::cerr << "CGI exec failed" << std::endl;
+    if(!CgiHandler::execCgi(_cgi, *this)){
+        //This is the parent process basically directly after fork()
+        sendErrorResponse(502); //send 502 Bad Gateway to client because the CGI process could not be started
+        //cleanupcgi
         return;
     }
-    //CgiHandler::epollSetupCGI(*this); // 🚧   activate later in real program 🚧 
-    if(_parser._req.method == "POST" && !_parser._req.body.empty()){
-      // std::cout << "[DEBUG] Writing HTTP Request body to CGI child process (fd: " << std::endl;
-      Client::writeCgi();
-    }
 
-    //Always close parent_out so child receives EOF on stdin!
-    if (_cgi.parent_out != -1) {
-        close(_cgi.parent_out);
-        _cgi.parent_out = -1;
-    }
-
-    Client::readCgi();
-    // std::cout << "[DEBUG] CGI child process started with PID: " << _cgi.pid << std::endl;
+    /* 🚧   activate later in real program 🚧 
     
-    //in real webserv, return here
-    //the parent process will not waitpid() here, but will continue to epollwait() for events on the child process pipe. When the child process writes to the pipe, epollwait() will trigger and readCgi() will be called to read the output from the child process.
+    //Always set nonblocking
+    set_nonblocking(cli.CgiProcess.cgi_stdin);
+    set_nonblocking(cli.CgiProcess.cgi_stdout);
+    
+    //Setup epoll for READING output
+    add_to_epoll(cli.CgiProcess.cgi_stdout, EPOLLIN);
+    
+    //server.active_cgi_clients.push_back(&cli); // Maybe For Fast (timeout) tracking with direct pointer access: std::list<Client*> active_cgi_clients;
+    
+        if(cli.getParser()._req.method == "GET"){
+        close(parent_to_child[1]); // Parent does not write to child
+        _cgi.cgi_stdin = -1;
+    }
+    else
+    */
+    if(_parser._req.method == "POST"){  
+        // std::cout << "[DEBUG] First attempt to write HTTP Request body to CGI child process (fd: " << std::endl;
+        _cgi.body_to_write = _parser._req.body.data();
+        _cgi.bytes_left = _parser._req.body.size();
+        _cgi.total_bytes_written = 0;
+        Client::writeCgi();             //first attempt to write the body to the child process. If the pipe is full, this function will return and wait for the next epoll event to write more.
+        if (_cgi.bytes_left > 0 && _cgi.error == false) {
+            std::cout << "[DEBUG] HttpRequest body not fully written to Child. Need to register fd for epollout!"<< std::endl;
+            //epoll_add(_cgi.parent_out, EPOLLOUT);
+        }
+        else if (_cgi.error == true)
+            return;
+    }
+    else{
+        std::cout << "[DEBUG] GET request, no body to write to CGI child process." << std::endl;
+        closeCgiWritePipe(); //close the write end if GET request
+    }
+    std::cout << "[DEBUG] Finished writing to CGI child process (fd: " << _cgi.cgi_stdin << ")." << std::endl;
+    
+    Client::readCgi(); //in real program return without calling read. It will get called automatically when epoll gets triggerd
 
-    // std::cout << "[DEBUG] Finished writing to CGI child process (fd: " << _cgi.parent_out << ")." << std::endl;
     return;        
 }
 
@@ -159,7 +258,7 @@ static bool checkextension(const std::string& path, const std::string& ext){
     return false;       
 }
 // Checks if Interpreter is needed, Interpreter exists with -xpermission, if Script has -r(or -x) persmissions
-// Populates cli.cgiState.script_path and cli.cgiState.interpreter_path.
+// Populates cli.CgiProcess.script_path and cli.CgiProcess.interpreter_path.
 // return 200 on success, or an HTTP error status code (403, 404, 500)
 // called from respond() to check extensions
 int Client::checkCgiRequest(const LocationBlock* loc){
@@ -270,18 +369,23 @@ bool Client::is_method_allowed(const LocationBlock* loc)
 
 bool Client::virtual_hosting(){
 
-  std::string hostname = _parser.get_hostname();
-  if(hostname.empty()){
+    std::string hostname = _parser.get_hostname();
+    if(hostname.empty()){
     std::cout << "HOST HEADER ERROR" << std::endl;
     return false;
     // parsing abbrechen, need to set parser state,
-  }
+    }
 
-  ServerBlock* selected =
-    _config.find_server(_server_port, hostname);
+    ServerBlock* matching =  _config.find_server(_server_port, hostname);
 
-  if (selected != NULL)
-    _serverBlock = selected;
+    if (matching != NULL){
+        std::cout << "[DEBUG] Found matching server block for hostname: " << hostname << std::endl;
+        _serverBlock = matching;
+    }
+    else
+        std::cout << "[DEBUG] No matching server block for hostname: " << hostname << ". Using default server block for port: " << _server_port << std::endl;
+  
+    _parser.maxBodySize = _serverBlock->client_max_body_size;
     return true;
 }
 
@@ -291,9 +395,9 @@ Client::Client(int fd, int port, const Config& ConfigFile)
         : 
         keep_alive(true),
         _client_fd(fd),
-          _server_port(port),
-          _serverBlock(NULL),			//NGINX always assigns a default server block to every listening socket at configuration compile/start time.
-          _config(ConfigFile)
+        _server_port(port),
+        _serverBlock(NULL),			//NGINX always assigns a default server block to every listening socket at configuration compile/start time.
+        _config(ConfigFile)
     {
         buffer[0] = '\0';
     }

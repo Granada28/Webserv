@@ -210,12 +210,12 @@ bool CgiHandler::parseHeaderBlock(CgiResponse& cgi_response, const std::string& 
 //called from  cgi_to_http_response
 bool CgiHandler::parseCgiOutput(Client& cli)
 {
-    // std::cout << "[DEBUG] Raw CGI Output received from script:\n" << cli.getCgiState().raw_output << std::endl;
+    // std::cout << "[DEBUG] Raw CGI Output received from script:\n" << cli.getCgiProcess().raw_output << std::endl;
     // Find the end of header (== find the empty line). Scripts use \r\n or \n as line delimiter => "\r\n\r\n" or "\n\n" as empty line
-    size_t header_end = cli.getCgiState().raw_output.find("\r\n\r\n");
+    size_t header_end = cli.getCgiProcess().raw_output.find("\r\n\r\n");
     size_t delim_len = 4;
     if (header_end == std::string::npos) {
-        header_end = cli.getCgiState().raw_output.find("\n\n");
+        header_end = cli.getCgiProcess().raw_output.find("\n\n");
         delim_len = 2;
     }
 
@@ -224,11 +224,11 @@ bool CgiHandler::parseCgiOutput(Client& cli)
         return false;
     // std::cout << "[DEBUG] CGI Output Header Block found. Header length: " << header_end << " bytes." << std::endl;
     //populate cgi_response struct
-    cli.getCgiState().cgi_response.cgi_body = cli.getCgiState().raw_output.substr(header_end + delim_len);
+    cli.getCgiProcess().cgi_response.cgi_body = cli.getCgiProcess().raw_output.substr(header_end + delim_len);
 
     //Parse and validate HeaderBlock from cgi output
-    std::string cgi_HeaderBlock = cli.getCgiState().raw_output.substr(0, header_end); //Get Header part as string
-    if(!CgiHandler::parseHeaderBlock(cli.getCgiState().cgi_response, cgi_HeaderBlock))
+    std::string cgi_HeaderBlock = cli.getCgiProcess().raw_output.substr(0, header_end); //Get Header part as string
+    if(!CgiHandler::parseHeaderBlock(cli.getCgiProcess().cgi_response, cgi_HeaderBlock))
         return false;
 
     return true;

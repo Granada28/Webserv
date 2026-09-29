@@ -48,7 +48,6 @@ void HttpParser::print_result()
     else if (_state == PS_BODY_CHUNKED)
         std::cout << "State: BODY_CHUNKED\n";
 
-    std::cout << "\nRequest Line:\n";
     std::cout << "Method: " << _req.method << std::endl;
     std::cout << "Version: " << _req.version << std::endl;
     std::cout << "Path: " << _req.path << std::endl;
@@ -120,7 +119,6 @@ void HttpParser::process()
         //std::cout << "Inside PS_REQUEST_LINE" << std::endl;
         if (!parse_request_line()) //Searches for the first \r\n
           return; //error or not enough bytes have arrived yet, wait for new epolltrigger to call recv again
-        _state = PS_HEADERS; //can proceed
         break;
       }
 
@@ -183,8 +181,11 @@ bool HttpParser::parse_request_line()
   std::string line = _raw.substr(0, crlf);
   _raw.erase(0, crlf + 2); // Remove processed bytes from buffer
 
-  if (line.empty())
-        return true; // Ignore leading blank line
+  while (line.empty()){
+    std::cout << "[DEBUG] Empty Requestline, ignoring" << std::endl;
+    return true; // Ignore leading blank line
+  }
+  std::cout << "[DEBUG] Request Line: " << line << std::endl;
 
   std::istringstream ss(line);
   std::string method, raw_uri, version, trailing;
@@ -444,23 +445,29 @@ bool HttpParser::chunked_or_length(){
   if (cl != _req.headers.end()) {
     const std::string& value = cl->second;
 
-    if (value.empty())
-        return set_error(ERR_BAD_REQUEST);
+    if (value.empty()){
+      std::cout << "Content-Length is empty" << std::endl;
+      return set_error(ERR_BAD_REQUEST);
+    }
 
     size_t len = 0;
 
-    for (size_t i = 0; i < value.size(); ++i) {
-        if (value[i] < '0' || value[i] > '9')
-            return set_error(ERR_BAD_REQUEST);
+    for (size_t i = 0; i < value.size(); ++i)
+    {
+      if (value[i] < '0' || value[i] > '9'){
+        std::cout << "Content-Length contains non-numeric characters" << std::endl;
+        return set_error(ERR_BAD_REQUEST);
+      }
 
-        size_t digit = value[i] - '0';
+      size_t digit = value[i] - '0';
 
-        // Prevent size_t overflow / values above maxBodySize.
-        if (len > maxBodySize / 10 || (len == maxBodySize / 10 
-            && digit > maxBodySize % 10))
-            return set_error(ERR_BAD_REQUEST);
-
-        len = len * 10 + digit;
+      // Prevent size_t overflow / values above maxBodySize.
+      if (len > maxBodySize / 10 || (len == maxBodySize / 10 
+        && digit > maxBodySize % 10)){
+          std::cout << "Content-Length is too large. Max allowed: " << maxBodySize << std::endl;
+          return set_error(ERR_BAD_REQUEST);
+        }
+      len = len * 10 + digit;
     }
     _req.content_length = len;
     if (len == 0) {

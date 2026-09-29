@@ -8,6 +8,7 @@ INCLUDES    = -I. -Icgi_files
 SRCS        = config.cpp \
               httpParser.cpp \
               client.cpp \
+			  response.cpp \
               main.cpp \
               important.cpp \
               cgi_files/cgi_output_parsing.cpp \

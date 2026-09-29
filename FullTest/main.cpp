@@ -14,31 +14,34 @@ int main() //SOll wie HandleClient functionieren, identisch ab parser.feed(reque
     const Config config = Config::setup_test();
     Client cli(-1, 8080, config); //fd,port,configfile
     
-    std::cout << "\n========== Start Processing Request ==========\n";
-    std::string request =
-        "GET /index.html?ThisIsAQuery HTTP/1.1\r\n" //this will find no location block and take the root from server block: "." which will resolve in full path ./index.html
-        "Host: example.com\r\n"
-        "User-Agent: test-client\r\n"
-        "Accept: text/html\r\n"
-        "Content-Length: 5\r\n"
-        "\r\n\r\n"
-        "Hello"
-        ""
-        "GET /cgi-bin/helloworld.py?input=Hello+World+from_query HTTP/1.1\r\n" //this will find the location block /cgi-bin witch loc.root = "./cgi-bin" which reolves to full path ./cgi-bin/helloworld.py
-        "Host: example.com\r\n"
-        "User-Agent: test-client2\r\n"
-        "Accept: text2/html\r\n"
-        "Content-Length: 29\r\n"
-        "\r\n\r\n"
-        "Hello World from Request Body"
-        ;
+    //std::set<Client*> _active_cgis; // This must be a member of the Server class in a real implementation, but for testing we can keep it here.
 
+    std::string request =
+    "\r\n"
+    "GET /index.html?ThisIsAQuery HTTP/1.1\r\n" //this will find no location block and take the root from server block: "." which will resolve in full path ./index.html
+    "Host: example.com\r\n"
+    "User-Agent: test-client\r\n"
+    "Accept: text/html\r\n"
+    "Content-Length: 5\r\n"
+    "\r\n\r\n"
+    "Hello"
+    "\r\n"
+    "POST /cgi-bin/helloworld.py?input=Hello+World+from_query HTTP/1.1\r\n" //this will find the location block /cgi-bin witch loc.root = "./cgi-bin" which reolves to full path ./cgi-bin/helloworld.py
+    "Host: example.com\r\n"
+    "User-Agent: test-client2\r\n"
+    "Accept: text2/html\r\n"
+    "Content-Length: 29\r\n"
+    "\r\n\r\n"
+    "Hello World from Request Body"
+    ;
+    
     //HttpParser parser(1);
     HttpParser& parser = cli.getParser(); //to fit naming convetion in other files
-
+    
 
     //LOOP INSISDE handleClient() function in Server.cpp
     parser.feed(request.data(), request.size());
+    std::cout << "\n========== Start Processing Request ==========\n";
     while (true)
     {
         parser.process();
@@ -47,13 +50,16 @@ int main() //SOll wie HandleClient functionieren, identisch ab parser.feed(reque
         if (parser.get_state() == PS_ERROR)
         {
             std::cout << parser.error_code() << '\n';
-            std::cout << "Send error response\n";
+            std::cerr << "[ERROR] HTTP Request Parsing Failed at Request Line" << std::endl;
+            std::cerr << "[ERROR] Request Line: " << request << std::endl;
+            std::cout << "[ERROR] Send error response\n";
             return 1;
         }
         if (parser.get_state() == PS_HEADERS_COMPLETE)
         {
             if(!cli.virtual_hosting()){
                 std::cout << parser.error_code() << '\n';
+                std::cerr << "[ERROR] HTTP Request Parsing Failed at Virtual Hosting" << std::endl;
                 std::cout << "Send error response\n";
                 return 1;
             }
@@ -61,6 +67,7 @@ int main() //SOll wie HandleClient functionieren, identisch ab parser.feed(reque
             if (parser.get_state() == PS_ERROR)
             {
                 std::cout << parser.error_code() << '\n';
+                std::cerr << "[ERROR] HTTP Request Parsing Failed at Chunked or Length" << std::endl;
                 std::cout << "Send error response\n";
                 return 1;
             }

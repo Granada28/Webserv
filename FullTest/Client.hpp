@@ -18,12 +18,39 @@ void serve_target(Client& cli); //will belong to Server Class, but for testing i
 enum ClientState
 {
     WAITING_FOR_REQUEST,
-    CGI_WRITING,
-    CGI_READING,
     SENDING_RESPONSE,
     CONNECTION_CLOSED
 };
 
+enum CgiEnum
+{
+    CGI_RUNNING,
+    CGI_WAITING_CHILD_EXIT,
+    CGI_COMPLETED,
+    CGI_ERROR
+};
+
+struct Response {
+    std::string                         statusCode;
+    std::string                         statusMessage;
+    std::map<std::string, std::string>  headers;
+    std::string                         body;
+    
+    // Wire transmission state
+    std::string                 raw_response;   // Full serialized headers + body
+    size_t                      bytes_sent;   // Tracks partial send() progress
+    bool                        is_ready;     // Set to true when ready to watch EPOLLOUT
+    bool                        is_complete;  // Set to true when bytes_sent == raw_buffer.size()
+
+    Response() 
+        : bytes_sent(0), is_ready(false), is_complete(false) {}
+
+    void serialize();
+
+    void reset();
+    
+    static std::string getHttpStatusMessage(int statusCode);
+};
 
 
 class Client
@@ -41,7 +68,15 @@ public:
     
     timespec last_activity;
 
+    Response response;
+    // -------------------------
+    // Responding
+    // -------------------------
 
+    void sendErrorResponse(int statusCode);
+    //void Client::sendResponse(int statusCode);
+    void handle_cgi_response();
+    
     // -------------------------
     // Request / routing
     // -------------------------
@@ -60,6 +95,8 @@ public:
     void    runCgi();
     void    writeCgi();
     void    readCgi();
+    void    cgi_completion(int status);
+    void    closeCgiWritePipe();
 
     // -------------------------
     // Accessors
@@ -71,8 +108,10 @@ public:
 
     const ServerBlock& getServerBlock() const {return *_serverBlock;}
     HttpParser& getParser() {return _parser;}
-    CgiState& getCgiState() {return _cgi;}
-    const CgiState&getCgiState() const {return _cgi;}
+    const HttpParser& getParser() const {return _parser;}
+    CgiProcess& getCgiProcess() {return _cgi;}
+    const CgiProcess&getCgiProcess() const {return _cgi;}
+    int getServerPort() const {return _server_port;}
 
 private:
     HttpParser      _parser;
@@ -83,9 +122,9 @@ private:
     int             _statusCode;
     ResourceType    _type;
 
-    CgiState            _cgi;
+    CgiProcess         _cgi;
     const ServerBlock* _serverBlock;
-    const Config&       _config;
+    const Config&      _config;
 };
 
 #endif
