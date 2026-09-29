@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:01:16 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/19 20:25:09 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/09/29 16:40:53 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -15,6 +15,7 @@
 
 #include "tempMono.hpp"
 #include "Client.hpp"
+#include "Responder.hpp"
 
 class Server
 {
@@ -39,9 +40,12 @@ class Server
 		int						_server_fd;
 		int						_epoll_fd;
 		sockaddr_in				_server_address;
+
 		std::map<int, Client>	_client_map;
 		epoll_event				_events[MAX_CLIENT_AMOUNT];
 		timespec				_last_sweep;
 };
+
+timespec timestamp();
 
 #endif

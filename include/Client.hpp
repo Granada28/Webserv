@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/23 11:47:39 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/14 14:02:16 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/09/29 20:25:56 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -15,8 +15,11 @@
 
 #include "tempMono.hpp"
 #include "HttpParser.hpp"
+#include "Responder.hpp"
 
 # define CLIENT_BUFFER_SIZE 4096
+
+// class Responder;
 
 enum ClientState
 {
@@ -31,6 +34,8 @@ enum ClientState
 struct Client
 {
 	HttpParser			parser;
+	Responder			respond;
+
 	int					_client_fd;
 	bool				keep_alive;
 	// std::ifstream		_client_stream;

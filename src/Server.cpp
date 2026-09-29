@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:39:09 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/20 10:52:42 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/09/29 20:24:43 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -17,7 +17,7 @@
 /**
  * @brief Util function that returns "timespec" struct with safe to use time unlike gettimeofday()
 */
-static timespec timestamp()
+timespec timestamp()
 {
 	timespec	ts;
 
@@ -235,6 +235,7 @@ void Server::handleClient(Client& cli)
 		std::cout << "request body" << request.body << std::endl;
 		// std::cout << request.content_length << " reqeust method " << request.method << request.version << std::endl;
 		std::cout << "Request Method is: " << request.method << " Yeah thats it" << std::endl;
+		cli.respond.send_response(cli.parser);
 		if (this->respond(cli, fd) == false)
 		{
 			std::cout << "Something went wrong" << std::endl;
@@ -253,6 +254,7 @@ void Server::handleClient(Client& cli)
 bool Server::epollLoop()
 {
 	epoll_event *events = this->_events;
+
 	
 	if(man_interrupt == false)
 	{
@@ -275,7 +277,9 @@ bool Server::epollLoop()
 				{
 					it = this->_client_map.find(epoll_notified_fd);
 					if (it != _client_map.end())
+					{
 						this->handleClient(it->second);
+					}
 					//add more error handling and throw more often in case of errors
 				}
 				catch(const std::exception& e)
