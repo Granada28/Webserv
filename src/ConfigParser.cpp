@@ -1,14 +1,3 @@
-/* ************************************************************************** */
-/*                                                                            */
-/*                                                        :::      ::::::::   */
-/*   ConfigParser.cpp                                   :+:      :+:    :+:   */
-/*                                                    +:+ +:+         +:+     */
-/*   By: webserv <webserv@student.42wolfsburg.de>   +#+  +:+       +#+        */
-/*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2026/09/19 by webserv                #+#    #+#                 */
-/*   Updated: 2026/09/19 by webserv               ###   ########.fr           */
-/*                                                                            */
-/* ************************************************************************** */
 
 #include "../include/ConfigParser.hpp"
 
@@ -95,6 +84,27 @@ static void parseListenValue(const std::string& raw, int line,
 static bool isValidMethod(const std::string& m)
 {
     return m == "GET" || m == "POST" || m == "DELETE";
+}
+
+
+static Directive toDirective(const std::string& s)
+{
+    // --- server-level directives ---
+    if (s == "listen")              return DIR_LISTEN;
+    if (s == "server_name")         return DIR_SERVER_NAME;
+    if (s == "root")                return DIR_ROOT;
+    if (s == "client_max_body_size") return DIR_CLIENT_MAX_BODY_SIZE;
+    if (s == "error_page")          return DIR_ERROR_PAGE;
+    if (s == "location")            return DIR_LOCATION;
+    // --- location-level directives ---
+    if (s == "allowed_methods")     return DIR_ALLOWED_METHODS;
+    if (s == "index")               return DIR_INDEX;
+    if (s == "autoindex")           return DIR_AUTOINDEX;
+    if (s == "upload_store")        return DIR_UPLOAD_STORE;
+    if (s == "cgi_pass")            return DIR_CGI_PASS;
+    if (s == "cgi_ext")             return DIR_CGI_EXT;
+    if (s == "return")              return DIR_RETURN;
+    return DIR_UNKNOWN;
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -242,7 +252,10 @@ std::vector<ServerBlock> ConfigParser::runParser()
 ServerBlock ConfigParser::parseServer()
 {
     ServerBlock srv;
-    bool        hasListen = false;
+    srv.port               = 80;
+    srv.host               = "0.0.0.0";
+    srv.client_max_body_size = 1048576; // 1 MB
+    bool hasListen = false;
 
     consume(TOK_OPEN_BRACE);
 
@@ -254,7 +267,9 @@ ServerBlock ConfigParser::parseServer()
         Token key = consume(TOK_WORD);
         int   argLine;
 
-        if (key.value == "listen")
+        switch (toDirective(key.value))
+        {
+        case DIR_LISTEN:
         {
             if (hasListen)
                 throw ConfigException(makeError("duplicate 'listen' directive", key.line));
@@ -263,14 +278,16 @@ ServerBlock ConfigParser::parseServer()
                 throw ConfigException(makeError("'listen' requires a value", key.line));
             parseListenValue(args[0], key.line, srv.host, srv.port);
             hasListen = true;
+            break;
         }
-        else if (key.value == "server_name")
+        case DIR_SERVER_NAME:
         {
             std::vector<std::string> args = collectArgs(argLine);
             for (size_t i = 0; i < args.size(); ++i)
                 srv.server_names.push_back(args[i]);
+            break;
         }
-        else if (key.value == "root")
+        case DIR_ROOT:
         {
             std::vector<std::string> args = collectArgs(argLine);
             if (args.empty())
@@ -278,15 +295,17 @@ ServerBlock ConfigParser::parseServer()
             if (!srv.root.empty())
                 throw ConfigException(makeError("duplicate 'root' directive", key.line));
             srv.root = args[0];
+            break;
         }
-        else if (key.value == "client_max_body_size")
+        case DIR_CLIENT_MAX_BODY_SIZE:
         {
             std::vector<std::string> args = collectArgs(argLine);
             if (args.empty())
                 throw ConfigException(makeError("'client_max_body_size' requires a value", key.line));
             srv.client_max_body_size = parseSizeValue(args[0], key.line);
+            break;
         }
-        else if (key.value == "error_page")
+        case DIR_ERROR_PAGE:
         {
             std::vector<std::string> args = collectArgs(argLine);
             if (args.size() < 2)
@@ -304,20 +323,24 @@ ServerBlock ConfigParser::parseServer()
                         "error_page code " + args[i] + " out of range (300-599)", key.line));
                 srv.error_pages[code] = path;
             }
+            break;
         }
-        else if (key.value == "location")
+        case DIR_LOCATION:
         {
             if (peek().type != TOK_WORD)
                 throw ConfigException(makeError("'location' requires a path", key.line));
             std::string locPath = nextToken().value;
             srv.locations.push_back(parseLocation(locPath));
+            break;
         }
-        else
+        default:
         {
             std::cerr << "Config warning (line " << key.line
                       << "): unknown server directive '" << key.value << "', ignoring.\n";
             while (peek().type == TOK_WORD) nextToken();
             consume(TOK_SEMICOLON);
+            break;
+        }
         }
     }
 
@@ -337,7 +360,10 @@ ServerBlock ConfigParser::parseServer()
 LocationBlock ConfigParser::parseLocation(const std::string& path)
 {
     LocationBlock loc;
-    loc.path = path;
+    loc.path               = path;
+    loc.autoindex           = false;
+    loc.redirect_code       = 0;
+    loc.client_max_body_size = 0;
 
     consume(TOK_OPEN_BRACE);
 
@@ -349,7 +375,9 @@ LocationBlock ConfigParser::parseLocation(const std::string& path)
         Token key = consume(TOK_WORD);
         int   argLine;
 
-        if (key.value == "allowed_methods")
+        switch (toDirective(key.value))
+        {
+        case DIR_ALLOWED_METHODS:
         {
             std::vector<std::string> args = collectArgs(argLine);
             if (args.empty())
@@ -361,22 +389,25 @@ LocationBlock ConfigParser::parseLocation(const std::string& path)
                         "unknown HTTP method '" + args[i] + "' (allowed: GET POST DELETE)", key.line));
                 loc.allowed_methods.push_back(args[i]);
             }
+            break;
         }
-        else if (key.value == "root")
+        case DIR_ROOT:
         {
             std::vector<std::string> args = collectArgs(argLine);
             if (args.empty())
                 throw ConfigException(makeError("'root' requires a path", key.line));
             loc.root = args[0];
+            break;
         }
-        else if (key.value == "index")
+        case DIR_INDEX:
         {
             std::vector<std::string> args = collectArgs(argLine);
             if (args.empty())
                 throw ConfigException(makeError("'index' requires a filename", key.line));
             loc.index = args[0];
+            break;
         }
-        else if (key.value == "autoindex")
+        case DIR_AUTOINDEX:
         {
             std::vector<std::string> args = collectArgs(argLine);
             if (args.empty())
@@ -388,36 +419,41 @@ LocationBlock ConfigParser::parseLocation(const std::string& path)
             else
                 throw ConfigException(makeError(
                     "invalid 'autoindex' value '" + args[0] + "' (use 'on' or 'off')", key.line));
+            break;
         }
-        else if (key.value == "upload_store")
+        case DIR_UPLOAD_STORE:
         {
             std::vector<std::string> args = collectArgs(argLine);
             if (args.empty())
                 throw ConfigException(makeError("'upload_store' requires a path", key.line));
             loc.upload_store = args[0];
+            break;
         }
-        else if (key.value == "cgi_pass")
+        case DIR_CGI_PASS:
         {
             std::vector<std::string> args = collectArgs(argLine);
             if (args.empty())
                 throw ConfigException(makeError("'cgi_pass' requires an interpreter path", key.line));
             loc.cgi_pass = args[0];
+            break;
         }
-        else if (key.value == "cgi_ext")
+        case DIR_CGI_EXT:
         {
             std::vector<std::string> args = collectArgs(argLine);
             if (args.empty())
                 throw ConfigException(makeError("'cgi_ext' requires a file extension", key.line));
             loc.cgi_ext = (args[0][0] != '.') ? "." + args[0] : args[0];
+            break;
         }
-        else if (key.value == "client_max_body_size")
+        case DIR_CLIENT_MAX_BODY_SIZE:
         {
             std::vector<std::string> args = collectArgs(argLine);
             if (args.empty())
                 throw ConfigException(makeError("'client_max_body_size' requires a value", key.line));
             loc.client_max_body_size = parseSizeValue(args[0], key.line);
+            break;
         }
-        else if (key.value == "return")
+        case DIR_RETURN:
         {
             std::vector<std::string> args = collectArgs(argLine);
             if (args.size() < 2)
@@ -432,13 +468,16 @@ LocationBlock ConfigParser::parseLocation(const std::string& path)
                     "return code " + args[0] + " out of range (300-599)", key.line));
             loc.redirect_code = code;
             loc.redirect_url  = args[1];
+            break;
         }
-        else
+        default:
         {
             std::cerr << "Config warning (line " << key.line
                       << "): unknown location directive '" << key.value << "', ignoring.\n";
             while (peek().type == TOK_WORD) nextToken();
             consume(TOK_SEMICOLON);
+            break;
+        }
         }
     }
 

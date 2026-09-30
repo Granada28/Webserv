@@ -1,14 +1,4 @@
-/* ************************************************************************** */
-/*                                                                            */
-/*                                                        :::      ::::::::   */
-/*   ConfigParser.hpp                                   :+:      :+:    :+:   */
-/*                                                    +:+ +:+         +:+     */
-/*   By: webserv <webserv@student.42wolfsburg.de>   +#+  +:+       +#+        */
-/*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2026/09/19 by webserv                #+#    #+#                 */
-/*   Updated: 2026/09/19 by webserv               ###   ########.fr           */
-/*                                                                            */
-/* ************************************************************************** */
+
 
 #ifndef CONFIGPARSER_HPP
 # define CONFIGPARSER_HPP
@@ -18,6 +8,25 @@
 # include <string>
 # include <vector>
 # include <stdexcept>
+
+
+enum Directive
+{
+    DIR_LISTEN,
+    DIR_SERVER_NAME,
+    DIR_ROOT,
+    DIR_CLIENT_MAX_BODY_SIZE,
+    DIR_ERROR_PAGE,
+    DIR_LOCATION,
+    DIR_ALLOWED_METHODS,
+    DIR_INDEX,
+    DIR_AUTOINDEX,
+    DIR_UPLOAD_STORE,
+    DIR_CGI_PASS,
+    DIR_CGI_EXT,
+    DIR_RETURN,
+    DIR_UNKNOWN
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // LocationBlock  — represents a single `location { }` block
@@ -46,12 +55,6 @@ struct LocationBlock
     std::string              redirect_url;         
     int                      redirect_code;         
     size_t                   client_max_body_size;  
-
-    LocationBlock()
-        : autoindex(false)
-        , redirect_code(0)
-        , client_max_body_size(0)
-    {}
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -73,12 +76,6 @@ struct ServerBlock
     std::map<int, std::string> error_pages;           
     size_t                     client_max_body_size;  
     std::vector<LocationBlock> locations;
-
-    ServerBlock()
-        : port(80)
-        , host("0.0.0.0")
-        , client_max_body_size(1048576) // 1 MB
-    {}
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
