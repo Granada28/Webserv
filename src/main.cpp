@@ -1,14 +1,3 @@
-/* ************************************************************************** */
-/*                                                                            */
-/*                                                        :::      ::::::::   */
-/*   main.cpp                                           :+:      :+:    :+:   */
-/*                                                    +:+ +:+         +:+     */
-/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
-/*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2026/07/22 12:06:13 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/17 10:45:58 by tanschpe         ###   ########.fr       */
-/*                                                                            */
-/* ************************************************************************** */
 
 #include "tempMono.hpp"
 #include "Server.hpp"
@@ -84,11 +73,6 @@ int main(int argc, char* argv[])
 	{
 		server_status = server.epollLoop();
 	}
-<<<<<<< HEAD
-
-=======
-	server.remove_all_clients();
->>>>>>> Judith
 	if (server_status == false)
 		return (1);
 	std::cout << "Server successfully shutting down." << std::endl;
