@@ -1,6 +1,7 @@
 #include "Client.hpp"
 #include "Config.hpp"
 
+
 static bool checkextension(const std::string& path, const std::string& ext);
 
 
@@ -339,10 +340,10 @@ bool Client::is_method_allowed(const LocationBlock* loc)
     // std::cout << "[DEBUG] Inside is_method_allowed" << std::endl;
     // std::cout << "[DEBUG] Location pointer is " << loc << std::endl;
 
-    const std::vector<std::string>* allowed_methods = nullptr;
+    const std::vector<std::string>* allowed_methods = NULL;
 
     // 1. If location exists and defines its own methods, use them
-    if (loc != nullptr && !loc->allowed_methods.empty()) {
+    if (loc != NULL && !loc->allowed_methods.empty()) {
         allowed_methods = &loc->allowed_methods;
     }
     // 2. Otherwise check serverblock for default methods
@@ -351,7 +352,7 @@ bool Client::is_method_allowed(const LocationBlock* loc)
         allowed_methods = &this->_serverBlock->defaultMethods;
     }
     // 3. Still no allowed methods found
-    if (allowed_methods == nullptr) {
+    if (allowed_methods == NULL) {
         // std::cout << "[DEBUG] No allowed methods found in location or server block. Defaulting to allow GET." << std::endl;
         // std::cout << "[DEBUG] Compare is request method == \"GET\". Bool: " << (this->_parser._req.method == "GET") << std::endl;
         return this->_parser._req.method == "GET"; // Default to allowing GET if no methods are specified

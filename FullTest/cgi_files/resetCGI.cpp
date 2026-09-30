@@ -32,7 +32,7 @@ void CgiProcess::reset()
     }
 
     // 3. Clear string buffers (reclaims memory)
-    body_to_write = nullptr;
+    body_to_write = NULL;
     raw_output.clear();
     script_path.clear();
     interpreter_path.clear();

@@ -4,8 +4,11 @@
 
 #include <string>
 #include <ctime>
+#include <sys/wait.h>
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <cerrno>
+#include <errno.h>
 
 #include "HttpParser.hpp"
 #include "Config.hpp"
