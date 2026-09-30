@@ -33,16 +33,12 @@ timespec timestamp()
 // , Client& client
 void Server::new_client(int fd)
 {
-	Client new_cli;
+	if (fd == -1)
+        return;
+	// Convert the server's port from network byte order back to host int
+    int port = ntohs(this->_server_address.sin_port);
 
-	new_cli._client_fd = fd;
-	new_cli.keep_alive = true;
-	new_cli._last_activity = timestamp();
-	if (fd != -1)
-	{
-		// _client_map[fd] = client;
-		_client_map.insert(std::make_pair(fd, new_cli));
-	}
+	_client_map.insert(std::make_pair(fd, Client(fd, port, this->config)));
 }
 
 /**
@@ -148,14 +144,19 @@ bool Server::epollSetup()
 
 int Server::acceptClient()
 {
-	// Client new_Cli;
 	int client_fd;
-	
 	while (true)
 	{
 		client_fd = accept(this->_server_fd, NULL, NULL);
-		if (client_fd == -1)
-			break ;
+		
+		if (client_fd == -1){
+			// Non-blocking listening sockets break on EAGAIN / EWOULDBLOCK
+            if (errno == EAGAIN || errno == EWOULDBLOCK)
+				break;
+			return(-1);
+		}
+		std::cout << "[DEBUG] Accepting new client fd:" << client_fd << std::endl;
+		// 2. Set client socket to non-blocking
 		if (fcntl(client_fd, F_SETFL, O_NONBLOCK) == -1)
 		{
 			close (client_fd);
@@ -163,6 +164,7 @@ int Server::acceptClient()
 			return (-1);
 		}
 		epoll_event event;
+		std::memset(&event, 0, sizeof(event));
 		event.events = EPOLLIN;
 		event.data.fd = client_fd;
 		if (epoll_ctl(_epoll_fd, EPOLL_CTL_ADD, client_fd, &event) == -1)
@@ -213,49 +215,13 @@ bool Server::respond(Client& cli, int fd)
 	return (true);
 }
 
-void Server::handleClient(Client& cli)
-{
-	// Client test_client;
-	int fd = cli._client_fd;
 
-	char buf[4096] = {0};
-	ssize_t rval = recv(fd, buf, sizeof(buf) - 1, 0);
-	// ssize_t rval = recv(fd, test_client._buffer, sizeof(test_client._buffer) - 1, 0);
-	// std::cout << buf << std::endl;
-	if (rval <= 0)
-	{
-		remove_client(fd);
-		return ;
-	}
-	cli.parser.feed(buf, static_cast<size_t>(rval));
-	if (cli.parser.is_complete() == true)
-	{
-		std::cout << "parsing request complete" << std::endl;
-		HttpRequest request = cli.parser.request();
-		std::cout << "request body" << request.body << std::endl;
-		// std::cout << request.content_length << " reqeust method " << request.method << request.version << std::endl;
-		std::cout << "Request Method is: " << request.method << " Yeah thats it" << std::endl;
-		cli.respond.send_response(cli.parser);
-		if (this->respond(cli, fd) == false)
-		{
-			std::cout << "Something went wrong" << std::endl;
-		}
-	}
-	else if (cli.parser.has_error())
-	{
-		std::cout << "parsing error" << std::endl;
-	}
-	else{
-		std::cout << "parsing request not done" << std::endl;
-	}
-	std::cout << buf << std::endl;
-}
+
 
 bool Server::epollLoop()
 {
 	epoll_event *events = this->_events;
 
-	
 	if(man_interrupt == false)
 	{
 		int n = epoll_wait(_epoll_fd, events, MAX_CLIENT_AMOUNT, TIMEOUT_M_SEC);
@@ -264,29 +230,64 @@ bool Server::epollLoop()
 		for (int i = 0; i < n; i++)
 		{
 			int epoll_notified_fd = events[i].data.fd;
-			// int fd = events[i].data.fd;
+			uint32_t ev_mask = events[i].events;
+			
 			if (epoll_notified_fd == _server_fd)
 			{
-				//make proper try catch and throw and make accept client throw in case of error
-				this->acceptClient();
-			}
-			else
+				try {
+                this->acceptClient();
+            	} catch (const std::exception& e) {
+                std::cerr << "acceptClient error: " << e.what() << std::endl;
+				}
+				continue;
+            }
+			//else //else should not be here, it can be both multipl in one wait wakeup
+			
+			std::map<int, Client>::iterator it = this->_client_map.find(epoll_notified_fd);
+			if (it == this->_client_map.end())
+        	{
+            	// Socket event fired for an untracked FD (already closed/removed)
+            	continue;
+        	}
+
+			Client& cli = it->second;
+
+			try
 			{
-				std::map<int, Client>::iterator it;
-				try
+				// Handle disconnect or errors first
+				if (ev_mask & (EPOLLERR | EPOLLHUP | EPOLLRDHUP))
 				{
-					it = this->_client_map.find(epoll_notified_fd);
-					if (it != _client_map.end())
-					{
-						this->handleClient(it->second);
-					}
-					//add more error handling and throw more often in case of errors
+					std::cout << "[DEBUG] Disconnect/Error on client fd: " << epoll_notified_fd << std::endl;
+					this->remove_client(epoll_notified_fd);
+					continue;
 				}
-				catch(const std::exception& e)
+				// 1. CLIENT BROWSER SOCKET: Reading HTTP request
+				else if (epoll_notified_fd == cli._client_fd && (ev_mask & EPOLLIN))
 				{
-					std::cerr << e.what() << '\n';
-					remove_client(epoll_notified_fd);
+					std::cout << "[DEBUG] EPOLL IN Triggered for client fd: " << cli._client_fd << std::endl;
+					handleClientRead(cli);
 				}
+				// 2. CLIENT BROWSER SOCKET: Writing HTTP response back to browser
+				else if (epoll_notified_fd == cli._client_fd && (ev_mask & EPOLLOUT))
+				{
+					std::cout << "[DEBUG] EPOLL OUT Triggered for client fd: " << cli._client_fd << std::endl;
+					handleClientWrite(cli);
+				}
+				// // 3. CGI STDIN PIPE: Ready to write HTTP request body to CGI script
+				// else if (epoll_notified_fd == cli.cgi.parent_out && (ev_mask & EPOLLOUT))
+				// {
+				// 	writeCGI(cli);  //An EPOLLOUT event on a pipe write-end is triggered simply by the availability of free space in the kernel pipe buffer, provided the read-end remains open.
+				// }
+				// // 4. CGI STDOUT PIPE: Ready to read output from CGI script
+				// else if (epoll_notified_fd == cli.cgi.parent_in && (ev_mask & (EPOLLIN | EPOLLHUP)))
+				// {
+				// 	readCGI(cli);
+				// }
+			}
+			catch(const std::exception& e)
+			{
+				std::cerr << e.what() << '\n';
+				remove_client(epoll_notified_fd);
 			}
 		}
 		//make function that sweeps every now and then even if there wasnt a timeout, but like in time like 10x or 100x the timeout amount, so it doesnt impact performance too much
@@ -298,3 +299,16 @@ bool Server::epollLoop()
 	}
 	return true;
 }
+
+
+
+
+				// it = this->_client_map.find(epoll_notified_fd);
+				// if (epoll_notified_fd == cli->_client_fd && (ev_mask & EPOLLIN))
+
+				// if (it != _client_map.end())
+				// {
+				// 	std::cout << "[DEBUG] EPOLLIN on client fd: " << epoll_notified_fd << std::endl;
+				// 	this->handleClient(it->second);
+				// }
+				// //add more error handling and throw more often in case of errors

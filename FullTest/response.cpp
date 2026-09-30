@@ -52,13 +52,13 @@ void Client::sendErrorResponse(int statusCode) {
     response.headers["Connection"] = "close";
 
     // 5. Serialize and transmit
-    response.serialize();
+    response.serialize(); //add status line and convert response to std::string to raw_response
     std::cout << "[DEBUG] Ready to send error response:\n" << response.raw_response << std::endl;
     //sendResponse();
 }
 
+// Build status line + headers + body into one std::string raw_response
 void Response::serialize() {
-    // Build status line + headers + body into one std::string raw_response
     // Set is_ready = true
     raw_response.clear();
     raw_response.reserve(256 + this->body.size());

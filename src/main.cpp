@@ -22,6 +22,8 @@ void signal_handler(int something)
 
 int main (void)
 {
+	const Config config = Config::setup_test();
+	
 	bool server_status = true;
 	signal(SIGINT, signal_handler);
 
@@ -31,6 +33,7 @@ int main (void)
 	server_address.sin_addr.s_addr = inet_addr(TEST_ADDR);
 	
 	Server server(server_address);
+	server.config = config;
 	try
 	{
 		if (server.epollSetup() == false)
