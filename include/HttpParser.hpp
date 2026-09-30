@@ -15,7 +15,7 @@
 #define RECV_BUF 4096
 #define TIMEOUT_MS 30000
 #define MAX_HEADER_SIZE 8192
-//#define MAX_BODY_SIZE 1048576 //not fit subject requirement
+#define MAX_BODY_SIZE 1048576
 
 enum ParseError {
   ERR_NONE = 0,
@@ -23,102 +23,63 @@ enum ParseError {
   ERR_TOO_LARGE = 413,
   ERR_NOT_IMPLEMENTED = 501
 };
-enum ResourceType
-{
-    RES_STATIC_FILE,
-    RES_CGI_SCRIPT,
-    RES_DIRECTORY,
-    RES_UPLOAD,
-    RES_ERROR
+
+enum ParseState {
+  PS_REQUEST_LINE,
+  PS_HEADERS,
+  PS_BODY_CONTENT_LENGTH,
+  PS_BODY_CHUNKED,
+  PS_COMPLETE,
+  PS_ERROR
+};
+
+struct Uri {
+  std::string path;
+  std::string raw_query;
+  std::map<std::string, std::string> query;
 };
 
 struct HttpRequest {
-  
-
-  HttpRequest() {     // Definition needs to be moved
-    clear();
-  }
-
   std::string method;
-  std::string path;
-  std::string query; 
+  Uri uri;
   std::string version;
-  std::string targetPath;
 
   std::map<std::string, std::string> headers;
   std::string body;
-  size_t content_length;      //(J) brauche eventuell Noch Content Type Header
-  std::string content_type;
-  
-
-  void clear() {      // Definition needs to be moved. Used when parsing Http Request
-    method.clear();
-    path.clear();
-    query.clear();
-    version.clear();
-    headers.clear();
-    body.clear();
-    content_type.clear();
-    content_length = 0;
-  }
+  size_t content_length;
+  HttpRequest() : content_length(0) {}
 };
 
 
 class HttpParser {
 public:
-    HttpParser();
-    HttpParser(int n);
-    HttpParser(const HttpParser& src);
-    HttpParser& operator=(const HttpParser& src);
-    ~HttpParser();
+  HttpParser();
+  HttpParser(const HttpParser &src);
+  HttpParser &operator=(const HttpParser &src);
+  ~HttpParser();
 
   void feed(const char *data, size_t len);
-  void reset();
-  void process();
 
-  int   error_code() const;
-  bool  is_complete() const;
-  bool  has_error() const;
-  bool chunked_or_length();
-  ParseState get_state() const;
-  //bool is_idle() const;
-  //bool is_incomplete() const;
+  bool is_complete() const;
+  bool has_error() const;
+  int error_code() const;
 
-  std::string get_hostname();
-  std::string get_raw() const;
-
-  HttpRequest _req;
-  size_t maxBodySize;
-
-  //HttpRequest& request();
-  //const HttpRequest& request() const;
+  const HttpRequest &request() const;
 
 private:
-  ParseState  _state;
-  ParseError  _error;
-  std::string _raw;
-  size_t _bytes_remaining;
-  int   _n; //for testing
+  ParseState state_;
+  ParseError error_;
+  std::string raw_; 
+  HttpRequest req_;
+  size_t bytes_remaining_;
 
-  bool set_error(ParseError err);
+  void process();
 
-  //requestline
   bool parse_request_line();
-  bool parse_uri(std::string& raw_uri);
-  static bool percent_decode(const std::string &src, std::string &dest);
-  static void normalize_path(const std::string& src, std::string& dest);
-    
-
-  //parse headers
   bool parse_headers();
-  bool headers_arrived();
-  bool check_host();
-  static bool is_valid_key(const std::string& key);
-  static int hex_val(char c);
-
-  //body
   bool parse_body_content_length();
   bool parse_body_chunked();
+  bool set_error(ParseError err);
 };
 
 #endif // HTTPPARSER_HPP

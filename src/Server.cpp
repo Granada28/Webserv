@@ -6,19 +6,18 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:39:09 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/14 16:41:10 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/09/29 20:24:43 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
 
 #include "Server.hpp"
-#include "cgi.hpp"
 // #include "Client.hpp"
 
 /**
  * @brief Util function that returns "timespec" struct with safe to use time unlike gettimeofday()
 */
-static timespec timestamp()
+timespec timestamp()
 {
 	timespec	ts;
 
@@ -37,6 +36,8 @@ void Server::new_client(int fd)
 	Client new_cli;
 
 	new_cli._client_fd = fd;
+	new_cli.keep_alive = true;
+	new_cli._last_activity = timestamp();
 	if (fd != -1)
 	{
 		// _client_map[fd] = client;
@@ -49,21 +50,48 @@ void Server::new_client(int fd)
  */
 void Server::remove_client(int fd)
 {
+	std::map<int, Client>::iterator it = _client_map.find(fd);
+	if (it == _client_map.end())
+		return ;
 	if (fd != -1)
 	{
+		std::cout << "Removing client fd:" << fd << std::endl;
 		epoll_ctl(_epoll_fd, EPOLL_CTL_DEL, fd, NULL);
-		close (_client_map[fd]._client_fd);
-		_client_map.erase(fd);
-		fd = -1;
+		close (fd);
+		_client_map.erase(it);
 	}
 }
 
-Server::Server() : _server_fd(-1), _epoll_fd(-1), _server_address()
+void Server::remove_all_clients()
+{
+	while(!_client_map.empty())
+	{
+		std::map<int, Client>::iterator it = _client_map.begin();
+		int fd = it->first;
+		remove_client(fd);
+	}
+}
+
+void Server::check_and_rm_stale()
+{
+	std::map<int, Client>::iterator it = _client_map.begin();
+	while(it != _client_map.end())
+	{
+		int fd = it->first;
+		timespec last = it->second._last_activity;
+		++it;
+		if (timestamp().tv_sec - last.tv_sec > TIMEOUT_SEC)
+			remove_client(fd);
+	}
+	_last_sweep = timestamp();
+}
+
+Server::Server() : _server_fd(-1), _epoll_fd(-1), _server_address(), _last_sweep(timestamp())
 {
 	
 }
 
-Server::Server(const sockaddr_in& config) : _server_fd(-1), _epoll_fd(-1), _server_address(config)
+Server::Server(const sockaddr_in& config) : _server_fd(-1), _epoll_fd(-1), _server_address(config), _last_sweep(timestamp())
 {
 	//here I create the actual server socket
 	_server_fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -120,87 +148,34 @@ bool Server::epollSetup()
 
 int Server::acceptClient()
 {
-	Client new_Cli;
-	int client_fd = accept(this->_server_fd, NULL, NULL);
-	if (client_fd == -1)
-		return (-1);
-	if (fcntl(client_fd, F_SETFL, O_NONBLOCK) == -1)
+	// Client new_Cli;
+	int client_fd;
+	
+	while (true)
 	{
-		close (client_fd);
-		client_fd = -1;
-		return (client_fd);
+		client_fd = accept(this->_server_fd, NULL, NULL);
+		if (client_fd == -1)
+			break ;
+		if (fcntl(client_fd, F_SETFL, O_NONBLOCK) == -1)
+		{
+			close (client_fd);
+			client_fd = -1;
+			return (-1);
+		}
+		epoll_event event;
+		event.events = EPOLLIN;
+		event.data.fd = client_fd;
+		if (epoll_ctl(_epoll_fd, EPOLL_CTL_ADD, client_fd, &event) == -1)
+		{
+			close (client_fd);
+			client_fd = -1;
+			return (-1);
+		}
+		new_client(client_fd);
 	}
-	epoll_event event;
-	event.events = EPOLLIN;
-	event.data.fd = client_fd;
-	if (epoll_ctl(_epoll_fd, EPOLL_CTL_ADD, client_fd, &event) == -1)
-	{
-		close (client_fd);
-		client_fd = -1;
-	}
-	new_client(client_fd);
 	return client_fd;
 }
 
-//Judiths respond Version. 
-//In general we need routing, where we also check for CGI
-bool Server::respond(Client& cli, int fd)
-{
-	HttpRequest request = cli.parser.request();
-	ServerBlock ServerBlock = cli.ServerBlock;
-	LocationBlock LocationBlock;
-	uri_
-
-	//maybe do 1,2,3,4 while parsing the HTTP Reuqest!
-
-	// 1. Routing. Check Uri path against servers{} location blocks in config file
-		locationBlock = findLocationBlock(ServerBlock, ) 
-	// 2. Check if request method is allowed in the block
-	// 3. Create actual Filepath using root + URI path
-		std::string fullPath = root(from config file) + cli.parser._req.path; //full path to file on disk
-	/* 4. Check if the Filepath matches an existing file
-		- check for file or directory
-		-> if its a directory: exit and handle directory!*\
-	
-	// ---- At this point its true: The requested File exists!
-
-	/* 5. Extension Matching: CGI Check!
-		-- check for .py
-		-> if `cgi: exit and handle CGI request*/
-
-	if (CgiHandler::isCgiRequest(cli.parser._req.path)) //check uri extension for .py
-	{
-    	// Lookup the interpreter configured for this location block (e.g., from location.cgi_pass)
-        std::string interpreterPath = locationBlock.getCgiInterpreter(".py");
-		
-		CgiHandler::validateCgiFiles(fullpath, cli);
-		CgiHandler::execCgi(request, cli); // this fills cli with CGI infos especially the fds
-		
-		//std::map<int, Client*> _client_map; is general epoll map
-		//its possible to distinguish pipe and Socket fds because fd is stored inside Cli Struct, which stores info abput fd
-		// Register the new CGI pipe file descriptors with epoll
-		if (cli->cgi.parent_out != -1) { //Only true if POST Request/ a body to send to pipe
-			_client_map[cli->cgi.parent_out] = cli;
-			addToEpoll(cli->cgi.parent_out, EPOLLOUT);
-		}
-		_client_map[cli->cgi.parent_in] = cli; //always need to listen to scripts output
-		addToEpoll(cli->cgi.parent_in, EPOLLIN);
-
-		//to discuss if the Clients Socket fd should be muted while waiting on CGI to finish
-
-    	return true;
-	}
-	
-	// ---- At this point its true: The request is Static, non CGI
-
-	/* 6. Execute Static path
-		- Serve the Static file
-		- (always a GET request bytheway)*/
-	
-}
-
-
-//Timo respond version:
 bool Server::respond(Client& cli, int fd)
 {
 	if (send(fd, TEST_RESPONSE, strlen(TEST_RESPONSE), 0) == -1)
@@ -229,7 +204,7 @@ bool Server::respond(Client& cli, int fd)
 	if (cli.keep_alive != true)
 	{
 		remove_client(fd);
-		fd = -1;
+		// fd = -1;
 	}
 	else
 	{
@@ -260,6 +235,7 @@ void Server::handleClient(Client& cli)
 		std::cout << "request body" << request.body << std::endl;
 		// std::cout << request.content_length << " reqeust method " << request.method << request.version << std::endl;
 		std::cout << "Request Method is: " << request.method << " Yeah thats it" << std::endl;
+		cli.respond.send_response(cli.parser);
 		if (this->respond(cli, fd) == false)
 		{
 			std::cout << "Something went wrong" << std::endl;
@@ -277,12 +253,12 @@ void Server::handleClient(Client& cli)
 
 bool Server::epollLoop()
 {
-	// Client *clients = this->_clients;
 	epoll_event *events = this->_events;
+
 	
 	if(man_interrupt == false)
 	{
-		int n = epoll_wait(_epoll_fd, events, MAX_CLIENT_AMOUNT, -1);
+		int n = epoll_wait(_epoll_fd, events, MAX_CLIENT_AMOUNT, TIMEOUT_M_SEC);
 		std::cout << "epollLoop Event:" << n << std::endl;
 		//make timeout sweep
 		for (int i = 0; i < n; i++)
@@ -296,20 +272,29 @@ bool Server::epollLoop()
 			}
 			else
 			{
+				std::map<int, Client>::iterator it;
 				try
 				{
+					it = this->_client_map.find(epoll_notified_fd);
+					if (it != _client_map.end())
+					{
+						this->handleClient(it->second);
+					}
 					//add more error handling and throw more often in case of errors
-					this->handleClient(_client_map[events[i].data.fd]);
 				}
 				catch(const std::exception& e)
 				{
 					std::cerr << e.what() << '\n';
-					// remove_client(clients[i]);
+					remove_client(epoll_notified_fd);
 				}
-				std::cout << "epollLoop Sent Test Respose" << std::endl;
 			}
 		}
 		//make function that sweeps every now and then even if there wasnt a timeout, but like in time like 10x or 100x the timeout amount, so it doesnt impact performance too much
+		if (timestamp().tv_sec - _last_sweep.tv_sec > TIMEOUT_SEC)
+		{
+			std::cout << "checking connections" << std::endl;
+			check_and_rm_stale();
+		}
 	}
 	return true;
 }
