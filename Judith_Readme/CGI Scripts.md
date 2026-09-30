@@ -57,7 +57,7 @@ How that is done, is up to the user. 42 Webserv Subject requires fork, dup and e
 Today, practically all production web servers either completely disable argv command-line argument population, explicitly strip any parameter starting with -, or use modern application interfaces (like FastCGI, WSGI, or reverse proxies) that abandon CGI's command-line argument passing altogether.\
 >>**Example:**\
 Suppose your C++ code searches a server log file via grep for a term supplied by the user:
-Intended input for argv[1]: "error_404"  but Attacker requests: "-f/etc/shadow" causing grep to treat the search term as the -f flag to read patterns from the file /etc/shadow and leaking its contents in error messages or search output.
+Intended input for argv[1]: "_error404"  but Attacker requests: "-f/etc/shadow" causing grep to treat the search term as the -f flag to read patterns from the file /etc/shadow and leaking its contents in error messages or search output.
 
 **3 Standard Input (stdin)**
 >If the request includes a message body (such as in a POST or PUT), the server must pipe that data directly to the script’s stdin channel up to CONTENT_LENGTH bytes.

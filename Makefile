@@ -10,18 +10,16 @@
 #                                                                              #
 # **************************************************************************** #
 
-NAME = webserv
-CXX = c++
-#INCLUDES = -Iincludes #-Iincludes/Interfaces
-CXXFLAGS = -Wall -Wextra -Werror -std=c++98 -Iinclude -g
-RM = rm -f
-MAKEFLAGS += --silent
+NAME        = webserv
+CXX         = c++
+CXXFLAGS    = -Wall -Wextra -Werror -std=c++98 -Iinclude -g
+RM          = rm -rf
+MAKEFLAGS  += --silent
 
-SRC = $(wildcard src/*.cpp) \
-      $(wildcard src/cgi/*.cpp)
-
-OBJ_DIR = obj
-OBJ = $(patsubst src/%.cpp,$(OBJ_DIR)/%.o,$(SRC))
+# Removed the trailing backslashes here:
+SRC         = $(wildcard src/*.cpp)
+OBJ_DIR     = obj
+OBJ         = $(patsubst src/%.cpp, $(OBJ_DIR)/%.o, $(SRC))
 
 all: $(NAME)
 
@@ -29,13 +27,15 @@ $(NAME): $(OBJ)
 	@$(CXX) $(CXXFLAGS) $(OBJ) -o $(NAME)
 
 $(OBJ_DIR)/%.o: src/%.cpp
-	@mkdir -p $(dir $@)
+	@mkdir -p $(OBJ_DIR)
 	@$(CXX) $(CXXFLAGS) -c $< -o $@
 
 clean:
-	@$(RM) $(OBJ)
+	@$(RM) $(OBJ_DIR)
 
 fclean: clean
 	@$(RM) $(NAME)
 
 re: fclean all
+
+.PHONY: all clean fclean re

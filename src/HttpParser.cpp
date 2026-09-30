@@ -121,7 +121,6 @@ HttpParser::HttpParser(const HttpParser &src)
   : state_(src.state_), error_(src.error_), raw_(src.raw_), 
     req_(src.req_), bytes_remaining_(src.bytes_remaining_)
 {
-  
 }
 
 HttpParser &HttpParser::operator=(const HttpParser &src)

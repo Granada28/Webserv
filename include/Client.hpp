@@ -6,53 +6,36 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/23 11:47:39 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/14 14:02:16 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/09/29 20:25:56 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
 #ifndef CLIENT_HPP
 # define CLIENT_HPP
 
+#include "tempMono.hpp"
 #include "HttpParser.hpp"
+#include "Responder.hpp"
 
 # define CLIENT_BUFFER_SIZE 4096
+
+// class Responder;
 
 enum ClientState
 {
 	WAITING_FOR_REQUEST,
 	// REQUEST_RECEIVED,
 	// PROCESSING_REQUEST,
-	CGI_WRITING,		// Waiting on parent_out to accept POST body
-    CGI_READING,		// Waiting on parent_in to finish reading script output
 	SENDING_RESPONSE,
 	// RESPONSE_SENT,
 	CONNECTION_CLOSED
 };
 
-//Judith:
-struct CgiState
-{
-    pid_t       pid;
-    int         parent_out;        // Write end: send body to CGI stdin (-1 if closed/unused)
-    int         parent_in;       // Read end: read output from CGI stdout (-1 if closed)
-    
-    // std::string body_to_write;	// HTTP Request payload to be send to Script stdin if POST request
-    size_t      bytes_written;		// Progress counter for non-blocking writes
-    // std::string body_to_read;	// Raw data collected from CGI stdout
-    
-    timespec    start_time;     // For enforcing CGI execution timeouts (504)
-    bool        is_active;      // Quick flag to check if CGI is currently running
-
-	// Resolved paths for execution (I test them while Routing when I check if it is a cgi request)
-    std::string script_path;        // Absolute path to the .py/.php file on disk
-    std::string interpreter_path;   // Path to binary (e.g. "/usr/bin/python3"), or empty
-
-    CgiState() : pid(-1), parent_out(-1), parent_in(-1), bytes_written(0), is_active(false) {}
-};
-
 struct Client
 {
 	HttpParser			parser;
+	Responder			respond;
+
 	int					_client_fd;
 	bool				keep_alive;
 	// std::ifstream		_client_stream;
@@ -63,11 +46,6 @@ struct Client
 	
 	ClientState			_state;
 	timespec			_last_activity;
-
-	//Judith:
-	CgiState			cgiState;
-	HttpResponse		HttpResponse;
-	const ServerBlock&	ServerBlock; //setup while parsing HttpRequest
 };
 
 // class Client
