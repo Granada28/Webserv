@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/22 20:54:22 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/10/01 16:51:08 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/10/01 18:57:21 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -138,9 +138,9 @@ inline bool Responder::make_response()
 bool Responder::send_response(HttpRequest& req)
 {
 	(void) req;
-	std::cout << "URI PATH IS:" << req.uri.path << "<END" << std::endl;
+	// std::cout << "URI PATH IS:" << req.uri.path << "<END" << std::endl;
 	make_response();
-	// std::cout << "lame ass shit" << _http_time << std::endl;
+	std::cout << _http_time << std::endl;
 	return (false);
 }
 
