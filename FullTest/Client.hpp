@@ -15,6 +15,8 @@
 #include "cgi_files/Cgi.hpp"
 
 #define CLIENT_BUFFER_SIZE 4096
+#define MAX_CGI_OUTPUT 1048576 // 1 MB
+#define MAX_CGI_RUNTIME 5 // 5 seconds
 
 void serve_target(Client& cli); //will belong to Server Class, but for testing it is here, inside important.cpp
 
@@ -25,13 +27,6 @@ enum ClientState
     CONNECTION_CLOSED
 };
 
-enum CgiEnum
-{
-    CGI_RUNNING,
-    CGI_WAITING_CHILD_EXIT,
-    CGI_COMPLETED,
-    CGI_ERROR
-};
 
 struct Response {
     std::string                         statusCode;
@@ -78,7 +73,7 @@ public:
 
     void sendErrorResponse(int statusCode);
     //void Client::sendResponse(int statusCode);
-    void handle_cgi_response();
+    void create_cgi_response();
     
     // -------------------------
     // Request / routing
@@ -86,9 +81,10 @@ public:
     
     bool virtual_hosting();
     bool get_target_path(const LocationBlock* loc);
-	bool is_method_allowed(const LocationBlock* loc);
+	bool is_method_allowed(const LocationBlock* loc, const std::string& method);
 	void resolve_target(const LocationBlock* loc, const std::string& target_path);
-	int	checkCgiRequest(const LocationBlock* loc);
+    void  static_or_cgi(const LocationBlock* loc);
+    //void updateKeepAlive(bool& keep_alive, const std::map<std::string, std::string>& headers);
     //void process(); //could be part of CLient, but for now ok, lives in HttpParser
 
     // -------------------------
@@ -98,8 +94,10 @@ public:
     void    runCgi();
     void    writeCgi();
     void    readCgi();
-    void    cgi_completion(int status);
+    void    readCgi_child_finished(int status);
     void    closeCgiWritePipe();
+
+    void readCgi_eof_reached();
 
     // -------------------------
     // Accessors
@@ -109,13 +107,15 @@ public:
     std::string targetPath() const { return _targetPath; }
     int statusCode() const { return _statusCode; }
 
-    const ServerBlock& getServerBlock() const {return *_serverBlock;}
-    HttpParser& getParser() {return _parser;}
-    const HttpParser& getParser() const {return _parser;}
-    CgiProcess& getCgiProcess() {return _cgi;}
-    const CgiProcess&getCgiProcess() const {return _cgi;}
-    int getServerPort() const {return _server_port;}
-
+    const ServerBlock&  getServerBlock() const {return *_serverBlock;}
+    HttpParser&         getParser() {return _parser;}
+    const HttpParser&   getParser() const {return _parser;}
+    CgiProcess&         getCgiProcess() {return _cgi;}
+    const CgiProcess&   getCgiProcess() const {return _cgi;}
+    int                 getServerPort() const {return _server_port;}
+    int                 getStatusCode() const {return _statusCode;}
+    const Con
+    CgiEnum getCgiState() const {return _cgi.state;}
 private:
     HttpParser      _parser;
     int             _client_fd;

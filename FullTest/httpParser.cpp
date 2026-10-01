@@ -1,7 +1,5 @@
 #include "HttpParser.hpp"
 
-
-
 // ────────────────────────────────────────────────────────────────────────
 //  Addition to HTTP Parser (rest of file is like HTTPParser.cpp)
 // ────────────────────────────────────────────────────────────────────────
@@ -79,10 +77,12 @@ void HttpParser::print_result()
 // ────────────────────────────────────────────────────────────────────────
 
 // Converts a string to lowercase (for case-insensitive header keys)
-static std::string to_lower(std::string s) 
-{
-  std::transform(s.begin(), s.end(), s.begin(), ::tolower);
-  return s;
+static std::string to_lower(std::string s) {
+    for (std::string::size_type i = 0; i < s.size(); ++i) {
+        if (s[i] >= 'A' && s[i] <= 'Z')
+            s[i] = static_cast<char>(s[i] + ('a' - 'A'));
+    }
+    return s;
 }
 
 // Removes leading and trailing whitespace characters
@@ -94,6 +94,7 @@ static std::string trim(const std::string &s)
   size_t end = s.find_last_not_of(" \t\r\n");
   return s.substr(start, end - start + 1);
 }
+
 
 
 // ────────────────────────────────────────────────────────────────────────
@@ -199,7 +200,11 @@ bool HttpParser::parse_request_line()
     return set_error(ERR_NOT_IMPLEMENTED);
 
   // HTTP version check: we only support HTTP/1.0 and HTTP/1.1
-  if (version != "HTTP/1.1" && version != "HTTP/1.0")
+  if (version == "HTTP/1.1"){
+    _req.version = "HTTP/1.1"; //maybe do this when creating a client
+    _req.request_keep_alive = true; //default for HTTP/1.1
+  }
+  else
     return set_error(ERR_NOT_IMPLEMENTED);
 
   // URI must not be empty and must start with '/'
@@ -327,6 +332,21 @@ bool HttpParser::percent_decode(const std::string &src, std::string &dest)
   return true;
 }
 
+
+//helper header parsing
+static void updateKeepAlive(bool& keep_alive, const std::map<std::string, std::string>& headers){
+    std::map<std::string, std::string>::const_iterator it = headers.find("connection");
+    if (it != headers.end()) {
+        if (it->second == "keep-alive") {
+            keep_alive = true;
+        } else if (it->second == "close") {
+            keep_alive = false;
+        }
+    }
+    else
+        keep_alive = true; // Default to keep-alive if not specified, already done when parsing status request line
+}
+
 // ────────────────────────────────────────────────────────────────────────
 //  Header Parsing
 // ────────────────────────────────────────────────────────────────────────
@@ -362,25 +382,22 @@ bool HttpParser::parse_headers()
     }
 
     _raw.erase(0, crlf + 2);  //erase leftover /r/n
-    // Header must contain ':'.
-    size_t colon = line.find(':');
-    if (colon == std::string::npos || colon == 0)
-        return set_error(ERR_BAD_REQUEST);
-
-    // Whitespace before ':' is invalid.
-    if (line[colon - 1] == ' ' ||
-        line[colon - 1] == '\t')
-        return set_error(ERR_BAD_REQUEST);
 
     // We don't support obsolete header folding. If line begins with ' ', reject it!
     if (line[0] == ' ' || line[0] == '\t')
         return set_error(ERR_BAD_REQUEST);
 
+    // Header must contain ':'.
+    size_t colon = line.find(':');
+    if (colon == std::string::npos || colon == 0)
+        return set_error(ERR_BAD_REQUEST);
+
+    //key
     std::string key = to_lower(line.substr(0, colon));
     if(!is_valid_key(key))
       return set_error(ERR_BAD_REQUEST);
 
-    std::string value = trim(line.substr(colon + 1)); //Key can have whitespaces
+    std::string value = trim(line.substr(colon + 1)); //value can have whitespaces
 
     // Don't allow duplicate Content-Length. If I'm currently parsing a Content-Length header, and I have already seen a Content-Length header, reject the request
     if (key == "content-length" &&
@@ -394,6 +411,9 @@ bool HttpParser::parse_headers()
 
     _req.headers[key] = value;
     }
+    if(!check_host())
+      return set_error(ERR_BAD_REQUEST);
+    updateKeepAlive(_req.request_keep_alive, _req.headers);
 }
 
 // wait for complete headers to arrive, Prevent too large headers
@@ -437,6 +457,10 @@ bool HttpParser::chunked_or_length(){
   std::map<std::string, std::string>::iterator cl = _req.headers.find("content-length");
 
   if(te == _req.headers.end() && cl == _req.headers.end()){ // If Neither ContentLength nor Transfer encoding is given, proceed as if there is no body. 
+    if(_req.method == "POST" || _req.method == "PUT") //POST and PUT must have a body, if not given, return 400 Bad Request
+      return set_error(ERR_BAD_REQUEST);
+    else
+    _req.content_length = 0;
     _state = PS_COMPLETE;
     return true;
   }
@@ -510,13 +534,15 @@ int HttpParser::hex_val(char c)
   return -1;
 }
 
-bool HttpParser::is_valid_key(const std::string& name)
-{
-  if (name.empty())
+bool HttpParser::is_valid_key(const std::string& key){
+  if (key.empty())
       return false;
 
-  for (size_t i = 0; i < name.size(); ++i) {
-    char c = name[i];
+  if (key[key.size() - 1] == ' ' || key[key.size() - 1] == '\t') {
+      return false;
+  }
+  for (size_t i = 0; i < key.size(); ++i) {
+    char c = key[i];
 
     bool valid =
         (c >= 'a' && c <= 'z') ||
@@ -531,7 +557,6 @@ bool HttpParser::is_valid_key(const std::string& name)
       if (!valid)
         return false;
     }
-
   return true;
 }
 
@@ -683,6 +708,7 @@ void HttpParser::reset() {
   //do not reset _raw!
   _bytes_remaining = 0;
 }
+
 bool HttpParser::set_error(ParseError err)
 {
   _error = err;

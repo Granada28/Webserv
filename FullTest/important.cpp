@@ -13,25 +13,24 @@
 
 void serve_target(Client& cli)
 {
-  const LocationBlock* loc = Config::findLocation(cli.getServerBlock(), cli.getParser().request.path); // returns default one if no match was found
+  const LocationBlock* loc = Config::findLocation(cli.getServerBlock(), cli.getParser()._req.path); // returns default one if no match was found
 
-  if (!cli.is_method_allowed(loc))
-    return; // 405
-  // 1. Routing. Check Uri path against servers{} location blocks in config file
-  if (!cli.get_target_path(loc))
-    return; // 500 / appropriate error already set
-  
-
-  // std::cout << "[DEBUG] Resolved target path: " << cli.targetPath() << std::endl;
+  if (!cli.is_method_allowed(loc, cli.getParser()._req.method)){
+    cli.sendErrorResponse(cli.getStatusCode()); // Method Not Allowed //need to add logic to remnove client 
+    return;
+  }
+  // Get file Path on disk
+  if (!cli.get_target_path(loc)){
+      cli.sendErrorResponse(cli.getStatusCode());
+      return;
+  }
+  std::cout << "[DEBUG] Resolved target path on Disk: " << cli.targetPath() << std::endl;
 
   // 2. Resolve filesystem object
   cli.resolve_target(loc, cli.targetPath()); 
-
-  ResourceType type = cli.getResourceType();
-  // std::cout << "[DEBUG] Resolved target type: " << type << ". INFO:  0 Static,1 CGI, 2 Directory,3 Handeled or error" << std::endl;
-
-
-  switch (type) { 
+  
+  //Serve Request
+  switch (cli.getResourceType()){ 
     case RES_STATIC_FILE:
       std::cout << "Serving static file: " << cli.targetPath() << std::endl;
       //serve_static_file(cli, targetPath, loc);
@@ -46,14 +45,16 @@ void serve_target(Client& cli)
       std::cout << "Handling directory: " << cli.targetPath() << std::endl;
       //handle_directory(cli, target_path, loc);
       break;
+
     case RES_UPLOAD:
       std::cout << "Handling file upload: " << cli.targetPath() << std::endl;
       //handle_upload(cli, target_path, loc);
       break;
 
     case RES_ERROR:
-      std::cout << "Request not valid after resolveTarget. Status: " 
+      std::cout << "Invalid " 
                 << cli.statusCode() << " " << std::endl;
+      cli.sendErrorResponse(cli.statusCode());
       break; // resolve_targetalready set error response (e.g., 404, 405) or redirect
   }
 }
@@ -68,7 +69,6 @@ void Client::resolve_target(const LocationBlock* loc, const std::string& target_
 
     // Default state
     _type = RES_ERROR;
-    _statusCode = 403;
 
     // --------------------------------------------------
     // 1. Check that the target exists / is accessible
@@ -83,11 +83,12 @@ void Client::resolve_target(const LocationBlock* loc, const std::string& target_
                 && loc != NULL && !loc->uploadPath.empty()) // adjust to your LocationBlock member
             {
                 _statusCode = 200;
-                _type = RES_UPLOAD;
                 _targetPath = target_path;
+                _type = RES_UPLOAD;
                 return;
             }
-             _statusCode = 404;
+            else
+              _statusCode = 404;
         }
         else if (errno == EACCES){      // Permission denied
             _statusCode = 403;
@@ -95,8 +96,7 @@ void Client::resolve_target(const LocationBlock* loc, const std::string& target_
         else{ // Unexpected filesystem error
             _statusCode = 500;
         }
-        //send_response(*this, parser._req.statusCode); 
-        return;
+        return; //with PS ERROR Code
     }
     // --------------------------------------------------
     // 2. Target is a directory
@@ -118,19 +118,16 @@ void Client::resolve_target(const LocationBlock* loc, const std::string& target_
     // --------------------------------------------------
     if (S_ISREG(st.st_mode))
     {
-        // if GET, file must be readable, but I can check this inidvidually
         
-        _statusCode = Client::checkCgiRequest(loc); //check uri extension for .py
-        // std::cout << "[DEBUG] checkCgiRequest returned status code: " << _statusCode << std::endl;
-	    if(_statusCode == 200){//is valid cgi request
-          _type = RES_CGI_SCRIPT;
-        }
-        else if(_statusCode == 0){ //not a cgi request, no .py or .cgi extension
-          _type = RES_STATIC_FILE;
-          //need to add logic here to check if file is readable, if not, send 403 forbidden
+        this->static_or_cgi(loc); //check uri extension for .py
+        std::cout << "[DEBUG] static_or_cgi returned status code: " << _statusCode << std::endl;
+
+	      if(_type != RES_CGI_SCRIPT){
+          // need to add logic here to check if file is readable, if not, send 403 forbidden
           // std::cout << "[DEBUG] Resolved target is a regular file: " << target_path << std::endl;
+          _type = RES_STATIC_FILE;
         }
-        return; //error status code set
+        return; //with PS ERROR Code
     }
 
     // --------------------------------------------------
@@ -138,5 +135,7 @@ void Client::resolve_target(const LocationBlock* loc, const std::string& target_
     // --------------------------------------------------
     // Socket, FIFO, device, etc.
     // send_response(*this, parser._req.statusCode); //403 forbidden
+    _statusCode = 403;
+    return; //with PS ERROR Code
 }
 

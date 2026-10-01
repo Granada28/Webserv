@@ -114,25 +114,54 @@ std::string Response::getHttpStatusMessage(int statusCode) {
 }
 
 
-void Client::handle_cgi_response(){
+
+void Client::create_cgi_response(){
 
     if(CgiHandler::isValidCgiOutput(_cgi.raw_output, _cgi.cgi_response, *this))
     {
-        std::cout << "===========CGI OUTPUT=================\n";
-        std::cout << "CGI Output parsed successfully." << std::endl;
-        std::cout << "CGI Status Code: " << _cgi.cgi_response.cgi_statusCode << std::endl;
-        std::cout << "CGI Status Message: " << _cgi.cgi_response.cgi_statusMessage << std::endl;
-        std::cout << "CGI Headers:" << std::endl;
-        for (std::map<std::string, std::string>::const_iterator it = _cgi.cgi_response.cgi_headers.begin(); it != _cgi.cgi_response.cgi_headers.end(); ++it)
-        {
-            std::cout << "  " << it->first << ": " << it->second << std::endl;
-        }
-        std::cout << "[DEBUG] CGI Body: " << _cgi.cgi_response.cgi_body << std::endl;     
-        //send HTTP Response to client
+        // std::cout << "[DEBUG CGI PARSING] Script Output parsed successfully." << std::endl;
+        // std::cout << "\n===========CGI OUTPUT=================\n";
+        // std::cout << "[DEBUG CGI PARSING] CGI Status Code: " << _cgi.cgi_response.cgi_statusCode << std::endl;
+        // std::cout << "[DEBUG CGI PARSING] CGI Status Message: " << _cgi.cgi_response.cgi_statusMessage << std::endl;
+        // std::cout << "[DEBUG CGI PARSING] CGI Headers:\n" << std::endl;
+        // for (std::map<std::string, std::string>::const_iterator it = _cgi.cgi_response.cgi_headers.begin(); it != _cgi.cgi_response.cgi_headers.end(); ++it)
+        // {
+        //     std::cout << it->first << ": " << it->second << std::endl;
+        // }
+        // std::cout << "\nCGI Body: \n" << _cgi.cgi_response.cgi_body << std::endl;     
+        // //send HTTP Response to client
+
+        response.reset();
+
+        // 2. Set status line details
+        response.statusCode = intoToString(_cgi.cgi_response.cgi_statusCode);
+        response.statusMessage = Response::getHttpStatusMessage(_cgi.cgi_response.cgi_statusCode);
+
+        // 3. Build default error HTML body
+        response.body.reserve(_cgi.cgi_response.cgi_body.size());
+        response.body.append(_cgi.cgi_response.cgi_body);
+
+        // 4. Forward CGI headers first (excluding internal CGI status)
+        response.headers = _cgi.cgi_response.cgi_headers;
+
+        if (response.headers.find("content-type") == response.headers.end()) {
+            response.headers["content-type"] = "text/html";}
+
+        // 5. Set required headers
+        response.headers["content-length"] = intoToString(response.body.size());
+        response.headers["connection"] = (this->getCgiProcess().cgi_response.cgi_keep_alive) ? "keep-alive" : "close";
+
+        // 6. Serialize and transmit
+        response.serialize(); //add status line and convert response to std::string to raw_response
+        //std::cout << "[DEBUG] Ready to send error response:\n" << response.raw_response << std::endl;
+        //send(this->_client_fd, response.raw_response.c_str(), response.raw_response.size(), 0);
     }
     else
     {
+        std::cout << "[ERROR] CGI OUTPUT: " << _cgi.raw_output << std::endl;
         std::cout << "[ERROR]  Failed to parse CGI output." << std::endl;
-        //send Error Response;
+        sendErrorResponse(_cgi.cgi_response.cgi_statusCode); // 502 for gateway/process communication failures. The Server could not communicate with the CGI process (Gateway) properly. = 502 Bad Gateway
     }
 }
+
+

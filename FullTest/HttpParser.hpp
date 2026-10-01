@@ -59,6 +59,7 @@ struct HttpRequest
     std::string body;
     size_t      content_length;
     std::string content_type;
+    bool        request_keep_alive;
 
 
     void clear() {      // Definition needs to be moved. Used when parsing Http Request
