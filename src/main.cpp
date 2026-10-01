@@ -13,16 +13,41 @@ void signal_handler(int something)
 
 int main(int argc, char* argv[])
 {
-	const ConfigParser& config = ConfigParser::setup_test();
-	
-	bool server_status = true;
+	if (argc != 2)
+	{
+		std::cerr << "Usage: " << argv[0] << " <config-file>" << std::endl;
+		return (1);
+	}
+
+	// ── 1. Parse config file ──────────────────────────────────────────────
+	ConfigParser config;
+	try
+	{
+		config.parse(argv[1]);
+	}
+	catch (const ConfigParser::ConfigException& e)
+	{
+		std::cerr << "Config error: " << e.what() << std::endl;
+		return (1);
+	}
+
+	if (config.getServers().empty())
+	{
+		std::cerr << "Config error: no server blocks found in " << argv[1] << std::endl;
+		return (1);
+	}
+
 	signal(SIGINT, signal_handler);
 
-	sockaddr_in	server_address;
-	server_address.sin_family = AF_INET;
-	server_address.sin_port = htons(TEST_PORT);
-	server_address.sin_addr.s_addr = inet_addr(TEST_ADDR);
-	
+	// ── 2. Build server socket from first server block ────────────────────
+	// TODO: iterate all server blocks and create one Server per unique host:port.
+	const ServerBlock& first = config.getServers()[0];
+
+	sockaddr_in server_address;
+	server_address.sin_family      = AF_INET;
+	server_address.sin_port        = htons(static_cast<uint16_t>(first.port));
+	server_address.sin_addr.s_addr = inet_addr(first.host.c_str());
+
 	Server server(server_address, config);
 	try
 	{

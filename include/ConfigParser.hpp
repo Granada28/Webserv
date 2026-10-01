@@ -28,10 +28,6 @@ enum Directive
     DIR_UNKNOWN
 };
 
-<<<<<<< HEAD
-
-=======
->>>>>>> Judith
 // ─────────────────────────────────────────────────────────────────────────────
 // LocationBlock  — represents a single `location { }` block
 //
@@ -55,12 +51,8 @@ struct LocationBlock
     bool                     autoindex;             
     std::string              upload_store;          
     std::string              cgi_pass;              
-<<<<<<< HEAD
-    std::string              cgi_ext;               
-=======
     std::string              cgi_ext;
     std::string              cgiPath;// (J) just for my test now       
->>>>>>> Judith
     std::string              redirect_url;         
     int                      redirect_code;         
     size_t                   client_max_body_size;  

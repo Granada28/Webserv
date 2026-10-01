@@ -31,22 +31,8 @@ static size_t parseSizeValue(const std::string& raw, int line)
     char        last   = raw[raw.size() - 1];
 
     if (std::isalpha(last))
-<<<<<<< HEAD
-        digits = raw.substr(0, raw.size() - 1);
-
-    if (digits.empty())
-        throw ConfigParser::ConfigException(makeError("invalid size value '" + raw + "'", line));
-
-    for (size_t i = 0; i < digits.size(); ++i)
-        if (!std::isdigit(digits[i]))
-            throw ConfigParser::ConfigException(makeError("invalid size value '" + raw + "'", line));
-
-    if (std::isalpha(last))
-    {
-=======
     {
         digits = raw.substr(0, raw.size() - 1);
->>>>>>> Judith
         char ul = static_cast<char>(std::toupper(last));
         if      (ul == 'K') mult = 1024UL;
         else if (ul == 'M') mult = 1024UL * 1024UL;
@@ -56,8 +42,6 @@ static size_t parseSizeValue(const std::string& raw, int line)
                 "unknown size suffix '" + std::string(1, last) + "' (use K, M or G)", line));
     }
 
-<<<<<<< HEAD
-=======
     for (size_t i = 0; i < digits.size(); ++i)
         if (!std::isdigit(digits[i]))
             throw ConfigParser::ConfigException(makeError("invalid size value '" + raw + "'", line));
@@ -65,7 +49,6 @@ static size_t parseSizeValue(const std::string& raw, int line)
     if (digits.empty())
         throw ConfigParser::ConfigException(makeError("invalid size value '" + raw + "'", line));
 
->>>>>>> Judith
     size_t val = static_cast<size_t>(std::atol(digits.c_str()));
     return val * mult;
 }
@@ -568,8 +551,9 @@ const LocationBlock* ConfigParser::findLocation(const ServerBlock& srv, const st
         const LocationBlock& loc = srv.locations[i];
         const std::string&   p   = loc.path;
 
-        if(p.empty() || p.size() < bestLen)
-        
+        if (p.empty() || p.size() < bestLen)
+            continue;
+
         // Does uri_path start with p? (compare more efficient than substr)
         if (uri_path.compare(0, p.size(), p) != 0)
             continue;
