@@ -60,29 +60,35 @@ ServerBlock* Config::find_server(int port, const std::string& hostname) const
     return defaultServer;
 }
 
-//will return NULL if no matchingBlock was found
-const LocationBlock* Config::findMatchingLocation(const ServerBlock& server, const std::string& path) {
-    const LocationBlock* bestMatch = NULL;
-    size_t longestMatch = 0; 
+const LocationBlock* Config::findLocation(const ServerBlock& srv,
+                                                 const std::string& uri_path) const
+{
+    const LocationBlock* best    = NULL;
+    size_t               bestLen = 0;
 
-    for (size_t i = 0; i < server.locations.size(); ++i)
+    for (size_t i = 0; i < srv.locations.size(); ++i)
     {
-        const std::string& locPath = server.locations[i].path;
-        // 1. Check if uriPath starts with locPath
-        if (path.find(locPath) == 0 && locPath.length() > longestMatch) {
-        // 2. Validate directory boundary
-            bool isExact = (path.length() == locPath.length());
-            bool locEndsWithSlash = (!locPath.empty() && locPath[locPath.length() - 1] == '/');
-            bool nextIsSlash = (path.length() > locPath.length() && path[locPath.length()] == '/');
-            bool isRoot = (locPath == "/");
+        const LocationBlock& loc = srv.locations[i];
+        const std::string&   p   = loc.path;
 
-            if (isExact || locEndsWithSlash || nextIsSlash || isRoot) {
-                longestMatch = locPath.length();
-                bestMatch = &server.locations[i];
-                // std::cout << "[DEBUG] Found matching location: " << locPath << std::endl;
-            }
+        if(p.empty() || p.size() < bestLen)
+        
+        // Does uri_path start with p? (compare more efficient than substr)
+        if (uri_path.compare(0, p.size(), p) != 0)
+            continue;
+
+        // if (uri_path.size() < p.size())  // Already handled by the check above // Comment out if we want real ngnix behaviour because loc=/img does match uri=/images/cat.png in nginx,
+        //      continue;
+        // if (uri_path.substr(0, p.size()) != p) //substr would allocate a temp std::string
+        //     continue;
+        // if (p.size() < uri_path.size() && uri_path[p.size()] != '/') // Non Ngnix behaviour. Makes uri=/folder/file.txt with p=/fol a non match. Need to think about that
+        //     continue;
+
+        if (p.size() >= bestLen)
+        {
+            bestLen = p.size();     // EG uri="imgColor/cat.png": p="/img" will match but p="/imgColor" will win
+            best    = &loc;
         }
     }
-    // std::cout << "[DEBUG]  No matching location found." << std::endl;
-    return bestMatch;
+    return best;
 }

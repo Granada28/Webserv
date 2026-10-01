@@ -28,7 +28,10 @@ enum Directive
     DIR_UNKNOWN
 };
 
+<<<<<<< HEAD
 
+=======
+>>>>>>> Judith
 // ─────────────────────────────────────────────────────────────────────────────
 // LocationBlock  — represents a single `location { }` block
 //
@@ -52,7 +55,12 @@ struct LocationBlock
     bool                     autoindex;             
     std::string              upload_store;          
     std::string              cgi_pass;              
+<<<<<<< HEAD
     std::string              cgi_ext;               
+=======
+    std::string              cgi_ext;
+    std::string              cgiPath;// (J) just for my test now       
+>>>>>>> Judith
     std::string              redirect_url;         
     int                      redirect_code;         
     size_t                   client_max_body_size;  
@@ -77,8 +85,8 @@ struct ServerBlock
     std::map<int, std::string> error_pages;           
     size_t                     client_max_body_size;  
     std::vector<LocationBlock> locations;
+    std::vector<std::string>   defaultMethods; //Need this to implement nginx behavior: If no location block is found, use server block's default methods. If no server block methods are found, default to GET only.
 };
-
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ConfigParser  — parses an NGINX-like config file into ServerBlock objects
@@ -92,6 +100,8 @@ struct ServerBlock
 class ConfigParser
 {
 public:
+    static const ConfigParser& setup_test(); //Inside config.cpp JUST for testing, hardcoding a configfile, not for real webserv
+
     // ── Exception type ────────────────────────────────────────────────────
     // Thrown by parse() on any syntax or semantic error.
     class ConfigException : public std::exception
@@ -101,6 +111,8 @@ public:
         virtual ~ConfigException() throw() {}
         virtual const char* what() const throw() { return _msg.c_str(); }
 
+        
+        
     private:
         std::string _msg;
     };
@@ -125,8 +137,8 @@ public:
     // findLocation():
     //   Longest-prefix match of `uri_path` against all location paths in `srv`.
     //   Returns NULL if no location matches.
-    const LocationBlock* findLocation(const ServerBlock& srv,
-                                      const std::string& uri_path) const;
+    static const LocationBlock* findLocation(const ServerBlock& srv,
+                                      const std::string& uri_path);
 
 private:
     // Non-copyable

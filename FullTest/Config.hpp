@@ -2,9 +2,9 @@
 #define CONFIG_HPP
 
 # include <exception>
-#include <map>
-#include <string>
-#include <vector>
+# include <map>
+# include <string>
+# include <vector>
 # include <stdexcept>
 
 
@@ -81,9 +81,7 @@ public:
     // findLocation():
     //   Longest-prefix match of `uri_path` against all location paths in `srv`.
     //   Returns NULL if no location matches.
-    static const LocationBlock* findMatchingLocation(const ServerBlock& server, const std::string& reqPath);
-    //const LocationBlock* findLocation(const ServerBlock& srv,
-    //                                  const std::string& uri_path) const;
+    const LocationBlock* findLocation(const ServerBlock& srv,const std::string& uri_path) const;
 
     //implemented (J)
     static const Config& setup_test(); //Inside config.cpp JUST for testing, hardcoding a configfile, not for real webserv
