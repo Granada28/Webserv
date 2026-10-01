@@ -5,10 +5,12 @@
 // ────────────────────────────────────────────────────────────────────────
 
 // Converts a string to lowercase (for case-insensitive header keys)
-static std::string to_lower(std::string s) 
-{
-  std::transform(s.begin(), s.end(), s.begin(), ::tolower);
-  return s;
+static std::string to_lower(std::string s) {
+    for (std::string::size_type i = 0; i < s.size(); ++i) {
+        if (s[i] >= 'A' && s[i] <= 'Z')
+            s[i] = static_cast<char>(s[i] + ('a' - 'A'));
+    }
+    return s;
 }
 
 // Removes leading and trailing whitespace characters
@@ -268,6 +270,9 @@ bool HttpParser::percent_decode(const std::string &src, std::string &dest)
 ** After the headers: evaluate Content-Length or Transfer-Encoding
 ** to know what comes next.
 */
+// All Keys will be lowercase.
+// values will be trimmed of leading and trailing whitespace.
+// Duplicate keys are not allowed. If a duplicate key is found, the request is rejected with
 bool HttpParser::parse_headers()
 {
   if (!headers_arrived())
@@ -288,6 +293,7 @@ bool HttpParser::parse_headers()
     }
 
     _raw.erase(0, crlf + 2);  //erase leftover /r/n
+
     // Header must contain ':'.
     size_t colon = line.find(':');
     if (colon == std::string::npos || colon == 0)

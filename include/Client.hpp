@@ -25,7 +25,7 @@
 
 #include "tempMono.hpp"
 #include "HttpParser.hpp"
-#include "Config.hpp"
+#include "ConfigParser.hpp"
 #include "Responder.hpp"
 
 # define CLIENT_BUFFER_SIZE 4096
@@ -42,7 +42,7 @@ enum ClientState
 
 struct Client
 {
-	Client(int fd, int port, const Config& config);
+	Client(int fd, int port, const ConfigParser& config);
 
 	HttpParser			parser;
 	Responder			respond;
@@ -112,6 +112,6 @@ private:
 
     //CgiProcess         _cgi;
     const ServerBlock* _serverBlock;
-    const Config&      _config;
+    const ConfigParser&      _config;
 };
 #endif

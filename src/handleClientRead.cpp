@@ -231,7 +231,7 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
             // If the target doesn't exist, but it's a POST/PUT and upload is permitted
             // (e.g. loc->upload_enable or non-empty loc->upload_store)
             if ((parser.request.method == "POST" || parser.request.method == "PUT") 
-                && loc != NULL && !loc->uploadPath.empty()) // adjust to your LocationBlock member
+                && loc != NULL && !loc->upload_store.empty()) // adjust to your LocationBlock member
             {
                 _statusCode = 200;
                 _type = RES_UPLOAD;
@@ -299,7 +299,7 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
 // ────────────────────────────────────────────────────────────────────────
 void Server::handle_request(Client& cli)
 {
-  const LocationBlock* loc = Config::findMatchingLocation(cli.getServerBlock(), cli.getParser().request.path); // returns default one if no match was found
+  const LocationBlock* loc = ConfigParser::findLocation(cli.getServerBlock(), cli.getParser().request.path); // returns default one if no match was found
 
   if (!cli.is_method_allowed(loc)){
     cli.sendErrorResponse(405); // Method Not Allowed //need to add logic to remnove client 
