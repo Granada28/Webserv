@@ -1,60 +1,40 @@
-
-cat << 'EOF' > www/errors/50x.html
-
-echo "[+] 3. Erstelle Haupt-Website (www/index.html)..."
-cat << 'EOF' > www/index.html
-
-<div class="grid">
-    <div class="card">
-        <h2>POST Upload</h2>
-        <form id="uploadForm">
-            <input type="file" id="uploadFile" required>
-            <button type="submit">Hochladen</button>
-        </form>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>404 — Page Not Found</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background: #0f172a; color: #f8fafc;
+            font-family: system-ui, -apple-system, sans-serif;
+            display: flex; align-items: center; justify-content: center;
+            min-height: 100vh; text-align: center; padding: 2rem;
+        }
+        .box { max-width: 480px; }
+        .code {
+            font-size: 8rem; font-weight: 900; line-height: 1;
+            background: linear-gradient(135deg, #38bdf8, #818cf8);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        h1 { font-size: 1.75rem; margin: 1rem 0 .5rem; }
+        p  { color: #94a3b8; margin-bottom: 2rem; line-height: 1.6; }
+        a  {
+            display: inline-block; background: #38bdf8; color: #0f172a;
+            font-weight: 700; padding: .65rem 1.75rem; border-radius: 8px;
+            text-decoration: none; transition: background .2s;
+        }
+        a:hover { background: #0ea5e9; }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <div class="code">404</div>
+        <h1>Page Not Found</h1>
+        <p>The page you're looking for doesn't exist or has been moved.</p>
+        <a href="/">← Back to Home</a>
     </div>
-
-    <div class="card">
-        <h2>DELETE Datei</h2>
-        <form id="deleteForm">
-            <input type="text" id="deleteTarget" placeholder="dateiname.txt" required>
-            <button type="submit" class="btn-danger">Löschen</button>
-        </form>
-    </div>
-
-    <div class="card">
-        <h2>CGI Test</h2>
-        <p style="color: var(--muted); font-size: 0.85rem; margin-bottom: 0.75rem;">Führt <code>/cgi-bin/test.py</code> aus.</p>
-        <button id="btnCgi">CGI Aufrufen</button>
-    </div>
-
-    <div class="card">
-        <h2>Routen & Verzeichnisse</h2>
-        <p><a href="/uploads/">📁 Uploads Autoindex</a></p>
-        <p><a href="/old-page">↪️ Redirect 301 Test</a></p>
-        <p><a href="/notfound">❌ 404 Fehlerseite Test</a></p>
-    </div>
-</div>
-
-<div class="card">
-    <h2>Server-Antwort</h2>
-    <div class="console" id="logConsole">Bereit...</div>
-</div>
-
-
-echo "[+] 4. Erstelle CGI-Skript (www/cgi-bin/test.py)..."
-cat << 'EOF' > www/cgi-bin/test.py
-#!/usr/bin/env python3
-import os
-import sys
-
-print("Content-Type: text/html\r\n\r\n", end="")
-print("CGI Response")
-print("Python CGI erfolgreich ausgeführt!")
-print("CGI Umgebungsvariablen:")
-
-relevant_vars = ['REQUEST_METHOD', 'QUERY_STRING', 'CONTENT_LENGTH', 'CONTENT_TYPE', 'SCRIPT_NAME', 'PATH_INFO', 'SERVER_PROTOCOL']
-for var in relevant_vars:
-print(f"{var}: {os.environ.get(var, 'nicht gesetzt')}")
-
-print("")
-print("")
+</body>
+</html>
