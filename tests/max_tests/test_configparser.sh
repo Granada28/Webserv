@@ -165,13 +165,11 @@ run_test "location client_max_body_size override" \
     "server { listen 8901; root /tmp; client_max_body_size 1M; location /up { client_max_body_size 50M; } }" \
     0 "Config loaded"
 
-run_test "default.conf (full example)" \
-    "" 0 ""   # tested separately below
-# Override: test the actual default.conf
+# Test the actual default.conf directly (not via run_test, since it needs a real file)
 output=$(timeout 2s $BINARY config/default.conf 2>&1); ex=$?
 [ $ex -eq 124 ] && ex=0
 if [ $ex -eq 0 ] && echo "$output" | grep -q "Config loaded: 3"; then
-    echo -e "  ${GREEN}PASS${RESET}  default.conf loads 3 server blocks"
+    echo -e "  ${GREEN}PASS${RESET}  default.conf (full example) loads 3 server blocks"
     PASS=$((PASS+1))
 else
     echo -e "  ${RED}FAIL${RESET}  default.conf should load 3 blocks (got: $output)"

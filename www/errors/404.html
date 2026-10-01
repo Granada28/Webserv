@@ -1,0 +1,60 @@
+
+cat << 'EOF' > www/errors/50x.html
+
+echo "[+] 3. Erstelle Haupt-Website (www/index.html)..."
+cat << 'EOF' > www/index.html
+
+<div class="grid">
+    <div class="card">
+        <h2>POST Upload</h2>
+        <form id="uploadForm">
+            <input type="file" id="uploadFile" required>
+            <button type="submit">Hochladen</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h2>DELETE Datei</h2>
+        <form id="deleteForm">
+            <input type="text" id="deleteTarget" placeholder="dateiname.txt" required>
+            <button type="submit" class="btn-danger">Löschen</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h2>CGI Test</h2>
+        <p style="color: var(--muted); font-size: 0.85rem; margin-bottom: 0.75rem;">Führt <code>/cgi-bin/test.py</code> aus.</p>
+        <button id="btnCgi">CGI Aufrufen</button>
+    </div>
+
+    <div class="card">
+        <h2>Routen & Verzeichnisse</h2>
+        <p><a href="/uploads/">📁 Uploads Autoindex</a></p>
+        <p><a href="/old-page">↪️ Redirect 301 Test</a></p>
+        <p><a href="/notfound">❌ 404 Fehlerseite Test</a></p>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Server-Antwort</h2>
+    <div class="console" id="logConsole">Bereit...</div>
+</div>
+
+
+echo "[+] 4. Erstelle CGI-Skript (www/cgi-bin/test.py)..."
+cat << 'EOF' > www/cgi-bin/test.py
+#!/usr/bin/env python3
+import os
+import sys
+
+print("Content-Type: text/html\r\n\r\n", end="")
+print("CGI Response")
+print("Python CGI erfolgreich ausgeführt!")
+print("CGI Umgebungsvariablen:")
+
+relevant_vars = ['REQUEST_METHOD', 'QUERY_STRING', 'CONTENT_LENGTH', 'CONTENT_TYPE', 'SCRIPT_NAME', 'PATH_INFO', 'SERVER_PROTOCOL']
+for var in relevant_vars:
+print(f"{var}: {os.environ.get(var, 'nicht gesetzt')}")
+
+print("")
+print("")

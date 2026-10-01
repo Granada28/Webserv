@@ -50,7 +50,7 @@ int main(int argc, char* argv[])
 	server_address.sin_port        = htons(static_cast<uint16_t>(first.port));
 	server_address.sin_addr.s_addr = inet_addr(first.host.c_str());
 
-	Server server(server_address, config);
+	Server server(server_address);
 
 	try
 	{
