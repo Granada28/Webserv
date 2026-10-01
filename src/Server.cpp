@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:39:09 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/29 20:24:43 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/09/30 14:10:10 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -235,7 +235,7 @@ void Server::handleClient(Client& cli)
 		std::cout << "request body" << request.body << std::endl;
 		// std::cout << request.content_length << " reqeust method " << request.method << request.version << std::endl;
 		std::cout << "Request Method is: " << request.method << " Yeah thats it" << std::endl;
-		cli.respond.send_response(cli.parser);
+		cli.respond.send_response(request);
 		if (this->respond(cli, fd) == false)
 		{
 			std::cout << "Something went wrong" << std::endl;

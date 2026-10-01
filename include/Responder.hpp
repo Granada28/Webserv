@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/21 18:24:02 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/29 20:23:45 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/09/30 14:35:34 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -23,11 +23,11 @@
 class Responder
 {
 	public:
-	// Responder();
+	Responder();
 	// Responder(const Responder &other);
 	// Responder &operator=(const Responder &other);
 	// ~Responder();
-		bool send_response(HttpParser& cli);
+		bool send_response(HttpRequest& req);
 	private:
 		// Client		&owner;
 	
@@ -36,10 +36,11 @@ class Responder
 		std::string _content_length;
 		std::vector<char> _body_buffer;
 	
-		std::string make_http_time();
-		std::string reasoner(int status);
+		inline std::string make_http_time();
+		inline std::string reasoner(int status);
+		bool buffer_request_file(std::string path);
 
-		bool make_response();
+		inline bool make_response();
 };
 
 #endif
