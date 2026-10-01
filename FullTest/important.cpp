@@ -13,7 +13,7 @@
 
 void serve_target(Client& cli)
 {
-  const LocationBlock* loc = Config::findMatchingLocation(cli.getServerBlock(), cli.getParser()._req.path); // returns default one if no match was found
+  const LocationBlock* loc = Config::findMatchingLocation(cli.getServerBlock(), cli.getParser().request.path); // returns default one if no match was found
 
   if (!cli.is_method_allowed(loc))
     return; // 405

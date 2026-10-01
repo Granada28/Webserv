@@ -13,30 +13,9 @@ void signal_handler(int something)
 
 int main(int argc, char* argv[])
 {
-	// ── 1. Argument check ────────────────────────────────────────────────
-	if (argc != 2)
-	{
-		std::cerr << "Usage: ./webserv <config_file>" << std::endl;
-		std::cerr << "Example: ./webserv config/default.conf" << std::endl;
-		return (1);
-	}
-
-	// ── 2. Parse configuration ───────────────────────────────────────────
-	ConfigParser config;
-	try
-	{
-		config.parse(argv[1]);
-	}
-	catch (const ConfigParser::ConfigException& e)
-	{
-		std::cerr << "Fatal: " << e.what() << std::endl;
-		return (1);
-	}
-
-	const std::vector<ServerBlock>& servers = config.getServers();
-	std::cout << "Config loaded: " << servers.size() << " server block(s)." << std::endl;
-
-	// ── 3. Set up signal handler ─────────────────────────────────────────
+	const Config config = Config::setup_test();
+	
+	bool server_status = true;
 	signal(SIGINT, signal_handler);
 
 	// ── 4. Build server socket from first server block ───────────────────
@@ -51,7 +30,7 @@ int main(int argc, char* argv[])
 	server_address.sin_addr.s_addr = inet_addr(first.host.c_str());
 
 	Server server(server_address);
-
+	server.config = config;
 	try
 	{
 		if (server.epollSetup() == false)

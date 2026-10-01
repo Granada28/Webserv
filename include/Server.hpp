@@ -29,13 +29,22 @@ class Server
 		bool	epollLoop();
 		bool	epollSetup();
 		int		acceptClient();
-		void	handleClient(Client& cli);
 		bool	respond(Client& cli, int fd);
+		
+
+		void	handleClientRead(Client& cli);
+		void	handleClientWrite(Client& client);
+		void	handle_request(Client& cli);
+		void	serve_target(Client& cli, ResourceType type, const LocationBlock* loc);
+		void	handle_directory(Client& cli, const std::string& targetPath, const LocationBlock* loc);
+		void 	serve_static_file(Client& cli, const std::string& targetPath);
+
 
 		void new_client(int fd);//, Client& client
 		void remove_client(int fd);
 		void remove_all_clients();
 		void check_and_rm_stale();
+		Config			config;	//should be const and private
 	private:
 		int						_server_fd;
 		int						_epoll_fd;

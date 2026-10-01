@@ -364,7 +364,7 @@ bool Client::is_method_allowed(const LocationBlock* loc)
         allowed_methods->end(),
         this->_parser._req.method
     ); 
-    // std::cout << "[DEBUG] Method " << this->_parser._req.method << " is " << (it != allowed_methods->end() ? "allowed" : "not allowed") << std::endl;
+    // std::cout << "[DEBUG] Method " << this->parser.request.method << " is " << (it != allowed_methods->end() ? "allowed" : "not allowed") << std::endl;
     return it != allowed_methods->end(); //true if method is allowed, false otherwise
 }
 
