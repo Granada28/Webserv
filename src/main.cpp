@@ -1,17 +1,8 @@
-/* ************************************************************************** */
-/*                                                                            */
-/*                                                        :::      ::::::::   */
-/*   main.cpp                                           :+:      :+:    :+:   */
-/*                                                    +:+ +:+         +:+     */
-/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
-/*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2026/07/22 12:06:13 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/17 10:45:58 by tanschpe         ###   ########.fr       */
-/*                                                                            */
-/* ************************************************************************** */
 
 #include "tempMono.hpp"
 #include "Server.hpp"
+#include "ConfigParser.hpp"
+
 volatile __sig_atomic_t man_interrupt = false;
 
 void signal_handler(int something)
@@ -20,41 +11,69 @@ void signal_handler(int something)
 	(void)something;
 }
 
-int main (void)
+int main(int argc, char* argv[])
 {
-	bool server_status = true;
+	if (argc != 2)
+	{
+		std::cerr << "Usage: " << argv[0] << " <config-file>" << std::endl;
+		return (1);
+	}
+
+	// ── 1. Parse config file ──────────────────────────────────────────────
+	ConfigParser config;
+	try
+	{
+		config.parse(argv[1]);
+	}
+	catch (const ConfigParser::ConfigException& e)
+	{
+		std::cerr << "Config error: " << e.what() << std::endl;
+		return (1);
+	}
+
+	if (config.getServers().empty())
+	{
+		std::cerr << "Config error: no server blocks found in " << argv[1] << std::endl;
+		return (1);
+	}
+
 	signal(SIGINT, signal_handler);
 
-	sockaddr_in	server_address;
-	server_address.sin_family = AF_INET;
-	server_address.sin_port = htons(TEST_PORT);
-	server_address.sin_addr.s_addr = inet_addr(TEST_ADDR);
-	
+	// ── 2. Build server socket from first server block ────────────────────
+	// TODO: iterate all server blocks and create one Server per unique host:port.
+	//       For now we use the first block only.
+	const ServerBlock& first = config.getServers()[0];
+
+	sockaddr_in server_address;
+	server_address.sin_family      = AF_INET;
+	server_address.sin_port        = htons(static_cast<uint16_t>(first.port));
+	server_address.sin_addr.s_addr = inet_addr(first.host.c_str());
+
 	Server server(server_address);
+	server.config = &config;
 	try
 	{
 		if (server.epollSetup() == false)
-		{
 			return (1);
-		}
 		if (server.createServer() == false)
-		{
 			return (1);
-		}
-		std::cout << "Server successfully setup, starting now" << std::endl;
+		std::cout << "Server listening on "
+		          << first.host << ":" << first.port << std::endl;
 	}
-	catch(const std::exception& e)
+	catch (const std::exception& e)
 	{
 		std::cerr << e.what() << '\n';
 		return (1);
 	}
+
+	// ── 3. Event loop ─────────────────────────────────────────────────────
+	bool server_status = true;
 	while (server_status == true && man_interrupt == false)
 	{
 		server_status = server.epollLoop();
 	}
-	server.remove_all_clients();
 	if (server_status == false)
 		return (1);
-	std::cout << "Server successfully shutting down" << std::endl;
+	std::cout << "Server successfully shutting down." << std::endl;
 	return (0);
 }

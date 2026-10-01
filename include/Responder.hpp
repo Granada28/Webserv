@@ -20,6 +20,28 @@
 
 // class Client;
 
+struct Response {
+    std::string                         statusCode;
+    std::string                         statusMessage;
+    std::map<std::string, std::string>  headers;
+    std::string                         body;
+    
+    // Wire transmission state
+    std::string                 raw_response;  // Full serialized headers + body 
+    size_t                      bytes_sent;   // Tracks partial send() progress
+    bool                        is_ready;     // Set to true when ready to watch EPOLLOUT
+    bool                        is_complete;  // Set to true when bytes_sent == raw_buffer.size()
+
+    Response() 
+        : bytes_sent(0), is_ready(false), is_complete(false) {}
+
+    void serialize();
+
+    void reset();
+    
+    static std::string getHttpStatusMessage(int statusCode); //same as reasoner, but static
+};
+
 class Responder
 {
 	public:

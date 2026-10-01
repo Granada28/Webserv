@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Webserv Testsuite & Dashboard</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card-bg: #1e293b;
+            --accent: #38bdf8;
+            --accent-hover: #0ea5e9;
+            --text: #f8fafc;
+            --text-muted: #94a3b8;
+            --border: #334155;
+            --success: #22c55e;
+            --danger: #ef4444;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            padding: 2rem 1rem;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            max-width: 900px;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        header {
+            text-align: center;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 1.5rem;
+        }
+
+        header h1 {
+            color: var(--accent);
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 1.5rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2);
+        }
+
+        .card h2 {
+            font-size: 1.25rem;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-size: 0.9rem;
+            color: var(--text-muted);
+        }
+
+        input[type="text"],
+        input[type="file"],
+        textarea {
+            width: 100%;
+            padding: 0.6rem;
+            background: #0f172a;
+            border: 1px solid var(--border);
+            color: var(--text);
+            border-radius: 4px;
+            margin-bottom: 1rem;
+        }
+
+        button {
+            background-color: var(--accent);
+            color: #0f172a;
+            font-weight: 600;
+            border: none;
+            padding: 0.6rem 1.2rem;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        button:hover {
+            background-color: var(--accent-hover);
+        }
+
+        .btn-danger {
+            background-color: var(--danger);
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background-color: #dc2626;
+        }
+
+        .response-box {
+            background: #090d16;
+            border: 1px solid var(--border);
+            padding: 1rem;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 0.85rem;
+            white-space: pre-wrap;
+            min-height: 120px;
+            max-height: 300px;
+            overflow-y: auto;
+            color: #38bdf8;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 0.2rem 0.5rem;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>42 Webserv Controller</h1>
+        <p>Interaktive Testseite zur Überprüfung von HTTP-Methoden, CGI und Datei-Handling.</p>
+    </header>
+
+    <div class="grid">
+        <!-- POST / Upload Test -->
+        <div class="card">
+            <h2>📤 Datei hochladen (POST)</h2>
+            <form id="uploadForm">
+                <label for="fileInput">Datei auswählen:</label>
+                <input type="file" id="fileInput" name="file" required>
+                <button type="submit">Upload absenden</button>
+            </form>
+        </div>
+
+        <!-- DELETE Test -->
+        <div class="card">
+            <h2>🗑️ Datei löschen (DELETE)</h2>
+            <form id="deleteForm">
+                <label for="deletePath">Pfad zur Datei (relativ zu /uploads):</label>
+                <input type="text" id="deletePath" placeholder="test.txt" required>
+                <button type="submit" class="btn-danger">Datei löschen</button>
+            </form>
+        </div>
+
+        <!-- CGI Test -->
+        <div class="card">
+            <h2>⚙️ CGI Ausführung</h2>
+            <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1rem;">
+                Ruft das Test-Skript unter <code>/cgi-bin/test.py</code> per GET-Request auf.
+            </p>
+            <button id="btnCgi">CGI Aufrufen</button>
+        </div>
+
+        <!-- Quick Links -->
+        <div class="card">
+            <h2>🔗 Verzeichnis & Status</h2>
+            <ul style="list-style-type: none; display: flex; flex-direction: column; gap: 0.5rem;">
+                <li><a href="/uploads" style="color: var(--accent);">📁 Uploads-Verzeichnis (Autoindex)</a></li>
+                <li><a href="/old-page" style="color: var(--accent);">↪️ Weiterleitungstest (301)</a></li>
+                <li><a href="/nicht-vorhanden" style="color: var(--accent);">❌ 404 Fehlerseite testen</a></li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- Live Output Console -->
+    <div class="card">
+        <h2>Server-Antwort / Terminal-Log</h2>
+        <div class="response-box" id="output">Noch keine Aktion durchgeführt...</div>
+    </div>
+</div>
+
+<script>
+    const output = document.getElementById('output');
+
+    function log(message) {
+        output.textContent = `[${new Date().toLocaleTimeString()}]\n` + message;
+    }
+
+    // Upload Handler
+    document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const file = document.getElementById('fileInput').files[0];
+        if (!file) return;
+
+        try {
+            const response = await fetch(`/uploads/${file.name}`, {
+                method: 'POST',
+                body: file
+            });
+            const text = await response.text();
+            log(`Status: ${response.status} ${response.statusText}\n\n${text}`);
+        } catch (err) {
+            log(`Fehler bei Upload-Anfrage:\n${err.message}`);
+        }
+    });
+
+    // Delete Handler
+    document.getElementById('deleteForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const filename = document.getElementById('deletePath').value;
+
+        try {
+            const response = await fetch(`/uploads/${filename}`, {
+                method: 'DELETE'
+            });
+            const text = await response.text();
+            log(`Status: ${response.status} ${response.statusText}\n\n${text}`);
+        } catch (err) {
+            log(`Fehler bei DELETE-Anfrage:\n${err.message}`);
+        }
+    });
+
+    // CGI Handler
+    document.getElementById('btnCgi').addEventListener('click', async () => {
+        try {
+            const response = await fetch('/cgi-bin/test.py');
+            const text = await response.text();
+            log(`Status: ${response.status} ${response.statusText}\n\n${text}`);
+        } catch (err) {
+            log(`Fehler bei CGI-Anfrage:\n${err.message}`);
+        }
+    });
+</script>
+
+</body>
+</html>
