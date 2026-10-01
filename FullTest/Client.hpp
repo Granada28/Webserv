@@ -114,7 +114,7 @@ public:
     const CgiProcess&   getCgiProcess() const {return _cgi;}
     int                 getServerPort() const {return _server_port;}
     int                 getStatusCode() const {return _statusCode;}
-    const Con
+
     CgiEnum getCgiState() const {return _cgi.state;}
 private:
     HttpParser      _parser;

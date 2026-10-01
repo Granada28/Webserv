@@ -552,6 +552,7 @@ const LocationBlock* ConfigParser::findLocation(const ServerBlock& srv, const st
         const std::string&   p   = loc.path;
 
         if(p.empty() || p.size() < bestLen)
+            continue;
         
         // Does uri_path start with p? (compare more efficient than substr)
         if (uri_path.compare(0, p.size(), p) != 0)

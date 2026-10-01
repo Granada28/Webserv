@@ -153,7 +153,7 @@ void Client::create_cgi_response(){
 
         // 6. Serialize and transmit
         response.serialize(); //add status line and convert response to std::string to raw_response
-        //std::cout << "[DEBUG] Ready to send error response:\n" << response.raw_response << std::endl;
+        std::cout << "[DEBUG] Ready to send error response:\n" << response.raw_response << std::endl;
         //send(this->_client_fd, response.raw_response.c_str(), response.raw_response.size(), 0);
     }
     else
