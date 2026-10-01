@@ -264,7 +264,7 @@
 // called from respond() to check extensions
 // int Client::checkCgiRequest(const LocationBlock* loc){
     
-//     _cgi.script_path = _targetPath; //resolved by get_target_path() and resolve_target() before this function is called
+//     _cgi.script_path = _targetPath; //resolved by get_target_path() and inspect_target() before this function is called
     
 //     const std::string ext = ".py";
 //     if (checkextension(_cgi.script_path, ".py")){
@@ -288,6 +288,10 @@
 //     return 200;
 // }
 
+// ════════════════════════════════════════════════════════════════════════
+// This function ensures that the root path of a location block does not redundantly include the location's path.
+// For example, if a location block has a path of "/cgi-bin" and a root of "/var/www/cgi-bin", this function will return "/var/www" as the clean root.
+// ════════════════════════════════════════════════════════════════════════
 const std::string get_cleanLocationRoot(const LocationBlock& loc){
 
     // Only call this function if loc has a root
@@ -308,8 +312,9 @@ const std::string get_cleanLocationRoot(const LocationBlock& loc){
 
 ////Client public functions
 
-
-
+// ════════════════════════════════════════════════════════════════════════
+// This function resolves the full disk path of the requested resource based on the location block and server block configuration.
+// ════════════════════════════════════════════════════════════════════════
 bool Client::get_target_path(const LocationBlock* loc)
 {
     //need to check for root in ServerBlock and LocationBlock. If both are empty, return 500 server misconfiguration error
@@ -368,6 +373,11 @@ bool Client::is_method_allowed(const LocationBlock* loc)
     return it != allowed_methods->end(); //true if method is allowed, false otherwise
 }
 
+
+// ════════════════════════════════════════════════════════════════════════
+// This function checks if the Host header in the HTTP request matches any server block for the given port.
+// If no match is foind, it defaults to the first server block for that port.
+// ════════════════════════════════════════════════════════════════════════
 bool Client::virtual_hosting(){
 
     std::string hostname = parser.get_hostname();

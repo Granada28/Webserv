@@ -1,79 +1,5 @@
 #include "../include/HttpParser.hpp"
 
-
-
-// ────────────────────────────────────────────────────────────────────────
-//  Addition to HTTP Parser (rest of file is like HTTPParser.cpp)
-// ────────────────────────────────────────────────────────────────────────
-
-
-std::string HttpParser::get_hostname(){
-
-  std::map<std::string, std::string>::const_iterator it =
-    request.headers.find("host");
-
-  // No Host header
-  if (it == request.headers.end())
-      return "";
-
-  // Host header exists but value is empty
-  if (it->second.empty())
-      return "";
-
-  const std::string& host = it->second;
-  size_t colon = host.find(':');
-
-  if (colon == std::string::npos)
-      return host;
-
-  return host.substr(0, colon);
-}
-
-
-void HttpParser::print_result()
-{   
-    std::cout << "\n========== Print Parsed HTTP Request ==========\n";
-
-    if (_state == PS_ERROR){
-        std::cout << "State: ERROR\n";
-        std::cout << "============================\n";
-        return;
-    }
-    if (_state == PS_HEADERS)
-        std::cout << "State: PS_HEADERS\n";
-    else if (_state == PS_COMPLETE)
-        std::cout << "State: COMPLETE\n";
-    else if (_state == PS_BODY_CONTENT_LENGTH)
-        std::cout << "State: BODY_CONTENT_LENGTH\n";
-    else if (_state == PS_BODY_CHUNKED)
-        std::cout << "State: BODY_CHUNKED\n";
-
-    std::cout << "Method: " << request.method << std::endl;
-    std::cout << "Version: " << request.version << std::endl;
-    std::cout << "Path: " << request.path << std::endl;
-    std::cout << "Query: " << request.query << std::endl;
-
-
-    std::cout << "\nHeaders:\n";
-
-    for (std::map<std::string, std::string>::iterator it =
-             request.headers.begin();
-         it != request.headers.end();
-         ++it)
-    {
-        std::cout << "[" << it->first << "] = ["
-                  << it->second << "]\n";
-    }
-
-    std::cout << "Content-Length: "
-              << request.content_length << "\n";
-
-    std::cout << "Body: "
-            << request.body << "\n";
-
-    //std::cout << "============================\n";
-}
-
 // ────────────────────────────────────────────────────────────────────────
 //  String-helper functions (file-local)
 // ────────────────────────────────────────────────────────────────────────
@@ -413,6 +339,7 @@ bool HttpParser::headers_arrived(){
   return true;
 }
 
+//insure that the Host header is present and not empty, as required by HTTP/1.1
 bool HttpParser::check_host(){
   
   if(request.headers.find("host") == request.headers.end())
@@ -427,7 +354,74 @@ bool HttpParser::check_host(){
   return true;
 }
 
+// ────────────────────────────────────────────────────────────────────────
+//  Header Parsing Helper
+// ────────────────────────────────────────────────────────────────────────
 
+std::string HttpParser::get_hostname(){
+
+  std::map<std::string, std::string>::const_iterator it =
+    request.headers.find("host");
+
+  // No Host header
+  if (it == request.headers.end())
+      return "";
+
+  // Host header exists but value is empty
+  if (it->second.empty())
+      return "";
+
+  const std::string& host = it->second;
+  size_t colon = host.find(':');
+
+  if (colon == std::string::npos)
+      return host;
+
+  return host.substr(0, colon);
+}
+
+int HttpParser::hex_val(char c) 
+{
+  if (c >= '0' && c <= '9')
+    return c - '0';
+  if (c >= 'a' && c <= 'f')
+    return c - 'a' + 10;
+  if (c >= 'A' && c <= 'F')
+    return c - 'A' + 10;
+  return -1;
+}
+
+bool HttpParser::is_valid_key(const std::string& name)
+{
+  if (name.empty())
+      return false;
+
+  for (size_t i = 0; i < name.size(); ++i) {
+    char c = name[i];
+
+    bool valid =
+        (c >= 'a' && c <= 'z') ||
+        (c >= 'A' && c <= 'Z') ||
+        (c >= '0' && c <= '9') ||
+        c == '!' || c == '#' || c == '$' ||
+        c == '%' || c == '&' || c == '\'' ||
+        c == '*' || c == '+' || c == '-' ||
+        c == '.' || c == '^' || c == '_' ||
+        c == '`' || c == '|' || c == '~';
+
+      if (!valid)
+        return false;
+    }
+
+  return true;
+}
+
+
+// ────────────────────────────────────────────────────────────────────────
+//  CHUNK OR CONTENT-LENGTH DECISION
+// ────────────────────────────────────────────────────────────────────────
+
+// Prefer Transfer-Encoding over Content-Length if both are present, but parse both!. If neither is present, treat as no body and clear the body.
 bool HttpParser::chunked_or_length(){
     
   //find Transfer header
@@ -493,45 +487,6 @@ bool HttpParser::chunked_or_length(){
 
     _state = PS_BODY_CHUNKED;
   }
-  return true;
-}
-
-// ────────────────────────────────────────────────────────────────────────
-//  Header Parsing Helper
-// ────────────────────────────────────────────────────────────────────────
-int HttpParser::hex_val(char c) 
-{
-  if (c >= '0' && c <= '9')
-    return c - '0';
-  if (c >= 'a' && c <= 'f')
-    return c - 'a' + 10;
-  if (c >= 'A' && c <= 'F')
-    return c - 'A' + 10;
-  return -1;
-}
-
-bool HttpParser::is_valid_key(const std::string& name)
-{
-  if (name.empty())
-      return false;
-
-  for (size_t i = 0; i < name.size(); ++i) {
-    char c = name[i];
-
-    bool valid =
-        (c >= 'a' && c <= 'z') ||
-        (c >= 'A' && c <= 'Z') ||
-        (c >= '0' && c <= '9') ||
-        c == '!' || c == '#' || c == '$' ||
-        c == '%' || c == '&' || c == '\'' ||
-        c == '*' || c == '+' || c == '-' ||
-        c == '.' || c == '^' || c == '_' ||
-        c == '`' || c == '|' || c == '~';
-
-      if (!valid)
-        return false;
-    }
-
   return true;
 }
 
@@ -629,6 +584,56 @@ bool HttpParser::parse_body_chunked()
 
 // ════════════════════════════════════════════════════════════════════════
 //
+//   TESTING
+//
+// ════════════════════════════════════════════════════════════════════════
+
+void HttpParser::print_result()
+{   
+    std::cout << "\n========== Print Parsed HTTP Request ==========\n";
+
+    if (_state == PS_ERROR){
+        std::cout << "State: ERROR\n";
+        std::cout << "============================\n";
+        return;
+    }
+    if (_state == PS_HEADERS)
+        std::cout << "State: PS_HEADERS\n";
+    else if (_state == PS_COMPLETE)
+        std::cout << "State: COMPLETE\n";
+    else if (_state == PS_BODY_CONTENT_LENGTH)
+        std::cout << "State: BODY_CONTENT_LENGTH\n";
+    else if (_state == PS_BODY_CHUNKED)
+        std::cout << "State: BODY_CHUNKED\n";
+
+    std::cout << "Method: " << request.method << std::endl;
+    std::cout << "Version: " << request.version << std::endl;
+    std::cout << "Path: " << request.path << std::endl;
+    std::cout << "Query: " << request.query << std::endl;
+
+
+    std::cout << "\nHeaders:\n";
+
+    for (std::map<std::string, std::string>::iterator it =
+             request.headers.begin();
+         it != request.headers.end();
+         ++it)
+    {
+        std::cout << "[" << it->first << "] = ["
+                  << it->second << "]\n";
+    }
+
+    std::cout << "Content-Length: "
+              << request.content_length << "\n";
+
+    std::cout << "Body: "
+            << request.body << "\n";
+
+    //std::cout << "============================\n";
+}
+
+// ════════════════════════════════════════════════════════════════════════
+//
 //   HttpParser — Implementation
 //
 // ════════════════════════════════════════════════════════════════════════
@@ -711,9 +716,4 @@ int HttpParser::error_code() const
 { 
   return static_cast<int>(_error); 
 }
-
-// const HttpRequest &HttpParser::request() const 
-// { 
-//     return _req; 
-// }
 

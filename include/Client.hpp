@@ -66,7 +66,7 @@ struct Client
     bool virtual_hosting();
     bool get_target_path(const LocationBlock* loc);
 	bool is_method_allowed(const LocationBlock* loc);
-	void resolve_target(const LocationBlock* loc, const std::string& target_path);
+	void inspect_target(const LocationBlock* loc, const std::string& target_path);
 	int	checkCgiRequest(const LocationBlock* loc);
 
 	 // -------------------------
