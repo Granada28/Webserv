@@ -1,5 +1,5 @@
 #include "../include/Client.hpp"
-#include "../include/Config.hpp"
+#include "../include/ConfigParser.hpp"
 
 
 //static bool checkextension(const std::string& path, const std::string& ext);
@@ -377,7 +377,7 @@ bool Client::virtual_hosting(){
     // parsing abbrechen, need to set parser state,
     }
 
-    ServerBlock* matching =  _config.find_server(_server_port, hostname);
+    const ServerBlock* matching = _config.matchServer(hostname, _server_port);
 
     if (matching != NULL){
         std::cout << "[DEBUG] Found matching server block for hostname: " << hostname << std::endl;
@@ -397,7 +397,7 @@ static timespec timestamp()
     return ts;
 }
 
-Client::Client(int fd, int port, const Config& ConfigFile)
+Client::Client(int fd, int port, const ConfigParser& ConfigFile)
         : 
         _client_fd(fd),
         keep_alive(true),

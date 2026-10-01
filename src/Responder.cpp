@@ -215,9 +215,9 @@ void Client::sendErrorResponse(int statusCode) {
     response.headers["Connection"] = "close";
 
     // 5. Serialize and transmit
-    response.serialize(); //add status line and convert response to std::string to raw_response
-    std::cout << "[DEBUG] Ready to send error response:\n" << response.raw_response << std::endl;
-    //sendResponse();
+    response.serialize();
+    std::cout << "[DEBUG] Sending error response " << statusCode << " to fd " << _client_fd << std::endl;
+    send(_client_fd, response.raw_response.c_str(), response.raw_response.size(), 0);
 }
 
 // Build status line + headers + body into one std::string raw_response

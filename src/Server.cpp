@@ -38,7 +38,7 @@ void Server::new_client(int fd)
 	// Convert the server's port from network byte order back to host int
     int port = ntohs(this->_server_address.sin_port);
 
-	_client_map.insert(std::make_pair(fd, Client(fd, port, this->config)));
+	_client_map.insert(std::make_pair(fd, Client(fd, port, *this->config)));
 }
 
 /**

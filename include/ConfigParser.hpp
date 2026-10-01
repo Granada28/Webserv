@@ -28,6 +28,7 @@ enum Directive
     DIR_UNKNOWN
 };
 
+
 // ─────────────────────────────────────────────────────────────────────────────
 // LocationBlock  — represents a single `location { }` block
 //
@@ -77,6 +78,7 @@ struct ServerBlock
     size_t                     client_max_body_size;  
     std::vector<LocationBlock> locations;
 };
+
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ConfigParser  — parses an NGINX-like config file into ServerBlock objects

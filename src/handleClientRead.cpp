@@ -189,19 +189,26 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
     case RES_ERROR:
       std::cout << "[ERROR] Requested Path was not valid in resolveTarget(). Status: " 
                 << cli.statusCode() << " " << std::endl;
-      break; // resolve_targetalready set error response (e.g., 404, 405) or redirect
+      cli.sendErrorResponse(cli.statusCode());
+      break;
   }
 }
 
 void Server::handle_request(Client& cli)
 {
-  const LocationBlock* loc = Config::findMatchingLocation(cli.getServerBlock(), cli.getParser().request.path); // returns default one if no match was found
+  const LocationBlock* loc = config->findLocation(cli.getServerBlock(), cli.getParser().request.path); // returns default one if no match was found
 
   if (!cli.is_method_allowed(loc))
-    return; // 405
+  {
+    cli.sendErrorResponse(405);
+    return;
+  }
   // 1. Routing. Check Uri path against servers{} location blocks in config file
   if (!cli.get_target_path(loc))
+  {
+    cli.sendErrorResponse(500);
     return; // 500 / appropriate error already set
+  }
 
   // 2. Resolve filesystem object
   cli.resolve_target(loc, cli.targetPath()); 
@@ -236,7 +243,7 @@ void Client::resolve_target(const LocationBlock* loc, const std::string& target_
             // If the target doesn't exist, but it's a POST/PUT and upload is permitted
             // (e.g. loc->upload_enable or non-empty loc->upload_store)
             if ((parser.request.method == "POST" || parser.request.method == "PUT") 
-                && loc != NULL && !loc->uploadPath.empty()) // adjust to your LocationBlock member
+                && loc != NULL && !loc->upload_store.empty()) // adjust to your LocationBlock member
             {
                 _statusCode = 200;
                 _type = RES_UPLOAD;

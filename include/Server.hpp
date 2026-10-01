@@ -44,7 +44,7 @@ class Server
 		void remove_client(int fd);
 		void remove_all_clients();
 		void check_and_rm_stale();
-		Config			config;	//should be const and private
+		ConfigParser*		config;	//should be const and private
 	private:
 		int						_server_fd;
 		int						_epoll_fd;
