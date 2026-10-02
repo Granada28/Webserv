@@ -37,20 +37,23 @@ class Server
 		void	handleClientRead(Client& cli);
 		void	handleClientWrite(Client& client);
 
+		//cgi
+		void    readCgi(Client& cli);
+
 		void	handle_request(Client& cli);
 		void	serve_target(Client& cli, ResourceType type, const LocationBlock* loc);
 		void	handle_directory(Client& cli, const std::string& targetPath, const LocationBlock* loc);
 		void 	serve_static_file(Client& cli, const std::string& targetPath);
 
 
-		void new_client(int fd);//, Client& client
-		void remove_client(int fd);
-		void remove_all_clients();
+		void	new_client(int fd);//, Client& client
+		void	remove_client(int fd);
+		void	remove_all_clients();
 		static bool remove_from_epoll(const int& epoll_fd, const int& fd);
 		void check_and_rm_stale();
 
 		const ConfigParser&		config;								//should be const and private
-		//const int& get_epoll_fd() const { return _epoll_fd; }		//need it to register CGI
+		const int& getEpollFd() const { return _epoll_fd; }		//need it to register CGI
 	private:
 		int						_server_fd;
 		int						_epoll_fd;
@@ -62,5 +65,9 @@ class Server
 };
 
 timespec timestamp();
+
+bool add_to_epoll(const int& epoll_fd, const int& fd, uint32_t events);
+bool set_nonblocking(const int& fd);
+
 
 #endif

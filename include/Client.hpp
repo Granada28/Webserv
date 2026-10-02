@@ -85,10 +85,8 @@ public:
     // -------------------------
     void    runCgi(std::map<int, Client>& _client_map);
     void    writeCgi( std::map<int, Client>& _client_map);
-    void    readCgi(std::map<int, Client>& _client_map);
-    void    readCgi_child_finished(int status);
+
     void    closeCgiWritePipe();
-    void    readCgi_eof_reached(std::map<int, Client>& _client_map);
 	
 	// -------------------------
     // Accessors
@@ -97,6 +95,7 @@ public:
     ResourceType            getResourceType() const { return _type; }
     std::string             targetPath() const { return _targetPath; }
     int                     statusCode() const { return _statusCode; }
+    int&                    statusCode(){ return _statusCode; }
 
     const ServerBlock&      getServerBlock() const {return *_serverBlock;}
     HttpParser&             getParser() {return parser;}
