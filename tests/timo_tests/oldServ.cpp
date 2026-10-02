@@ -327,7 +327,7 @@ bool Server::respond(Client& cli, int fd)
 	}
 	return (true);
 }
-
+/*
 void Server::handleClient(Client& cli)
 {
 	// Client test_client;
@@ -365,7 +365,8 @@ void Server::handleClient(Client& cli)
 	}
 	std::cout << buf << std::endl;
 }
-
+*/
+/*
 bool Server::epollLoop()
 {
 	epoll_event *events = this->_events;
@@ -413,3 +414,4 @@ bool Server::epollLoop()
 	}
 	return true;
 }
+*/
