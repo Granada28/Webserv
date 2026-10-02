@@ -20,7 +20,7 @@ void CgiHandler::epollSetupCGI(Client& cli){
     set_nonblocking(cli.CgiProcess.cgi_stdout);
     add_to_epoll(cli.CgiProcess.cgi_stdout, EPOLLIN);
 
-    if (cli.parser._req.method == "POST" && !cli.parser._req.body.empty()){
+    if (cli.parser.request.method == "POST" && !cli.parser.request.body.empty()){
         set_nonblocking(cli.CgiProcess.cgi_stdin);
         add_to_epoll(cli.CgiProcess.cgi_stdin, EPOLLOUT);
     } else { // If GET or empty body, close write end immediately so the child gets EOF on stdin

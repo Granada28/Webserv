@@ -15,8 +15,7 @@
 #include "cgi_files/Cgi.hpp"
 
 #define CLIENT_BUFFER_SIZE 4096
-#define MAX_CGI_OUTPUT 1048576 // 1 MB
-#define MAX_CGI_RUNTIME 5 // 5 seconds
+
 
 void serve_target(Client& cli); //will belong to Server Class, but for testing it is here, inside important.cpp
 
@@ -57,6 +56,7 @@ public:
     Client(int fd, int port, const Config& config);
     //~Client();
     
+    HttpParser  parser;
     ClientState state;
     bool        keep_alive;
     char        buffer[CLIENT_BUFFER_SIZE];
@@ -108,8 +108,8 @@ public:
     int statusCode() const { return _statusCode; }
 
     const ServerBlock&  getServerBlock() const {return *_serverBlock;}
-    HttpParser&         getParser() {return _parser;}
-    const HttpParser&   getParser() const {return _parser;}
+    HttpParser&         getParser() {return parser;}
+    const HttpParser&   getParser() const {return parser;}
     CgiProcess&         getCgiProcess() {return _cgi;}
     const CgiProcess&   getCgiProcess() const {return _cgi;}
     int                 getServerPort() const {return _server_port;}
@@ -117,7 +117,6 @@ public:
 
     CgiEnum getCgiState() const {return _cgi.state;}
 private:
-    HttpParser      _parser;
     int             _client_fd;
     int             _server_port;
 

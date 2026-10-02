@@ -284,7 +284,8 @@ bool CgiHandler::parseCgiOutput(Client& cli)
     //Parse and validate HeaderBlock from cgi output
     std::string cgi_HeaderBlock = cli.getCgiProcess().raw_output.substr(0, header_end); //Get Header part as string
     if(!CgiHandler::parseHeaderBlock(cli.getCgiProcess().cgi_response, cgi_HeaderBlock))
-        return false;
+    return false;
+    std::cout << "[DEBUG CGI Parsing] I AM HERE AFTER HEADERBLOCK" << std::endl;
 
     return true;
 }
@@ -293,9 +294,9 @@ bool CgiHandler::parseCgiOutput(Client& cli)
 
 
 bool CgiHandler::isValidCgiOutput(std::string& cgi_output, CgiResponse& cgi_response, Client& cli){
+    std::cout << "[DEBUG CGI Parsing] I AM HERE IN isValidCgiOutput" << std::endl;
     if (cgi_output.empty())
         return false;
-
     (void)cgi_response; // Avoid unused variable warning if not used in this function
     if (!CgiHandler::parseCgiOutput(cli))
         return false;

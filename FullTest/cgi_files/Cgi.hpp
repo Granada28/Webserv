@@ -19,6 +19,9 @@
 
 #include <ctime>
 
+#define MAX_CGI_OUTPUT 1048576 // 1 MB
+#define MAX_CGI_RUNTIME 5 // 5 seconds
+
 class Client;
 struct HttpRequest;
 

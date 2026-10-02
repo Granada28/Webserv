@@ -184,7 +184,7 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
 
     case RES_CGI_SCRIPT:
       std::cout << "Executing CGI script: " << cli.targetPath() << std::endl;
-      //cli.runCgi();
+      cli.runCgi(_client_map); //runCgi() will handle the CGI execution and response generation
       break;
 
     case RES_DIRECTORY:
@@ -197,7 +197,7 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
       break;
 
     case RES_ERROR:
-      std::cout << "[ERROR] Requested Path was not valid in resolveTarget(). Status: " 
+      std::cout << "[ERROR] Requested Path was not valid in inspecr_target(). Status: " 
                 << cli.statusCode() << " " << std::endl;
       break; // inspect_targetalready set error response (e.g., 404, 405) or redirect
   }
@@ -209,7 +209,7 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
 // ────────────────────────────────────────────────────────────────────────
 void Client::inspect_target(const LocationBlock* loc, const std::string& target_path)
 {
-   // decide what fiile type target is
+    // decide what fiile type target is
    // check if rules in loc block are sufficient to allow the request to be processed
    // if not, set Resourcetype to Err and send response 
 
@@ -217,16 +217,14 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
 
     // Default state
     _type = RES_ERROR;
-    _statusCode = 403;
 
     // --------------------------------------------------
     // 1. Check that the target exists / is accessible
     // --------------------------------------------------
     if (stat(target_path.c_str(), &st) != 0)
     {
-        std::cout << "[DEBUG] Target path does not exist or is not accessible, might be upload target: " << target_path << std::endl;
-        if (errno == ENOENT)// File or directory does not exist
-        {           
+        std::cout << "[DEBUG] stat() failed for target path: " << target_path << " with errno: " << errno << std::endl;
+        if (errno == ENOENT){           // File or directory does not exist
             // === UPLOAD HANDLING ===
             // If the target doesn't exist, but it's a POST/PUT and upload is permitted
             // (e.g. loc->upload_enable or non-empty loc->upload_store)
@@ -234,19 +232,17 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
                 && loc != NULL && !loc->upload_store.empty()) // adjust to your LocationBlock member
             {
                 _statusCode = 200;
-                _type = RES_UPLOAD;
                 _targetPath = target_path;
+                _type = RES_UPLOAD;
                 return;
             }
-            std::cout << "[ERROR] Target path does not exist: " << target_path << std::endl;
-             _statusCode = 404;
+            else
+              _statusCode = 404;
         }
         else if (errno == EACCES){      // Permission denied
-            std::cout << "[ERROR] Target path is not accessible (permission): " << target_path << std::endl;
             _statusCode = 403;
         }
         else{ // Unexpected filesystem error
-            std::cout << "[ERROR] Target path is not accessible (unexpected error): " << target_path << std::endl;
             _statusCode = 500;
         }
         return; //with PS ERROR Code
@@ -257,6 +253,7 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
     if (S_ISDIR(st.st_mode))
     {
         _statusCode = 200;
+        std::cout << "[DEBUG] Resolved target is a directory: " << target_path << std::endl;
         //need to add logic here to check if index file exists in directory, if not, check autoindex, if not, send 403 forbidden
         // === TRAILING SLASH REDIRECT ===
         // ===  DIRECTORY INDEX CHECK ===
@@ -271,26 +268,25 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
     // --------------------------------------------------
     if (S_ISREG(st.st_mode))
     {
-        // if GET, file must be readable, but I can check this inidvidually
         
-        //_statusCode = Client::checkCgiRequest(loc); //check uri extension for .py
-        // std::cout << "[DEBUG] checkCgiRequest returned status code: " << _statusCode << std::endl;
-	    // if(_statusCode == 200){//is valid cgi request
-        //   _type = RES_CGI_SCRIPT;
-        // }
-        // `
-          _type = RES_STATIC_FILE;
-          //need to add logic here to check if file is readable, if not, send 403 forbidden
+        this->static_or_cgi(loc); //check uri extension for .py
+        std::cout << "[DEBUG] static_or_cgi returned status code: " << _statusCode << std::endl;
+
+	      if(_type != RES_CGI_SCRIPT){
+          // need to add logic here to check if file is readable, if not, send 403 forbidden
           // std::cout << "[DEBUG] Resolved target is a regular file: " << target_path << std::endl;
-        //}
-        return; //error status code set
+          _type = RES_STATIC_FILE;
+        }
+        return; //with PS ERROR Code
     }
 
     // --------------------------------------------------
     // 4. Anything else
     // --------------------------------------------------
     // Socket, FIFO, device, etc.
-    // send_response(*this, parser._req.statusCode); //403 forbidden
+    // send_response(*this, parser.request.statusCode); //403 forbidden
+    _statusCode = 403;
+    return; //with PS ERROR Code
 }
 
 
@@ -301,7 +297,7 @@ void Server::handle_request(Client& cli)
 {
   const LocationBlock* loc = ConfigParser::findLocation(cli.getServerBlock(), cli.getParser().request.path); // returns default one if no match was found
 
-  if (!cli.is_method_allowed(loc)){
+  if (!cli.is_method_allowed(loc, cli.getParser().request.method)) {
     cli.sendErrorResponse(405); // Method Not Allowed //need to add logic to remnove client 
     return;
   }
@@ -310,6 +306,7 @@ void Server::handle_request(Client& cli)
       cli.sendErrorResponse(500); // Internal Server Error   //need to add logic to remnove client 
       return; 
   }
+  std::cout << "[DEBUG] Resolved target path: " << cli.targetPath() << std::endl;
 
   // 2. Resolve filesystem object
   cli.inspect_target(loc, cli.targetPath()); 

@@ -3,13 +3,13 @@
       {
         "name": "Mac",
         "includePath": [
-          "${workspaceFolder}/**",
-          "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include"
+          "${workspaceFolder}/include",
+          "${workspaceFolder}/src"
         ],
-        "compilerPath": "/usr/bin/clang++",
+        "compilerPath": "/usr/bin/g++",
         "cStandard": "c99",
         "cppStandard": "c++98",
-        "intelliSenseMode": "macos-clang-x64"
+        "intelliSenseMode": "linux-gcc"
       }
     ],
     "version": 4

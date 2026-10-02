@@ -1,6 +1,10 @@
 #include "Client.hpp"
 #include "Config.hpp"
 
+// # include <sys/epoll.h>
+// static bool add_to_epoll(const int& epoll_fd, const int& fd, uint32_t events);
+// static bool set_nonblocking(const int& fd);
+
 
 void Client::readCgi_child_finished(int status) {
     if(WIFEXITED(status))
@@ -194,6 +198,55 @@ void Client::writeCgi(){
     closeCgiWritePipe();
 }
 
+/// no class assigned yet
+static bool checkextension(const std::string& path, const std::string& ext){
+
+    if (path.length() >= ext.length())
+    {
+        if(path.compare(path.length() - ext.length(), ext.length(), ext) == 0)
+            return true;
+    }
+    return false;       
+}
+
+// Checks if Interpreter is needed, Interpreter exists with -xpermission, if Script has -r(or -x) persmissions
+// Populates cli.CgiProcess.script_path and cli.CgiProcess.interpreter_path.
+// return 200 on success, or an HTTP error status code (403, 404, 500)
+// called from respond() to check extensions
+void Client::static_or_cgi(const LocationBlock* loc){
+    
+    _cgi.script_path = _targetPath; //resolved by get_target_path() and resolve_target() before this function is called
+    
+    if (checkextension(_cgi.script_path, ".py")){
+        
+        if(loc->cgiPath.empty()){                               // Interpreter Path MUST be specified in locBLock for .py scripts
+            _statusCode = 500;                                  //send 500 Internal Server Error to client because the CGI process could not be started
+        }
+        else if (access(loc->cgiPath.c_str(), X_OK) != 0){           // Interpreter File MUST exist and be executable                            
+            _statusCode = 500;                                  // host fault (Misconfiguration)
+        }
+        else if (access(_cgi.script_path.c_str(), R_OK) != 0){       // The script File only needs read (-r) permissions because the interpreter reads it                  
+            _statusCode = 403;// Forbidden: script cannot be read
+        }
+        else{
+            _type = RES_CGI_SCRIPT; //set resource type to CGI
+            _cgi.interpreter_path = loc->cgiPath;                   // overwrites save for exec, otherwise empty string
+        }                              
+    }
+    else if (checkextension(_cgi.script_path, ".cgi")){
+        if (access(_cgi.script_path.c_str(),R_OK | X_OK) != 0){ // Binary script must have read and execute permissions
+            _statusCode = 403;                                  // Forbidden, server understands, but refuses request
+        }
+        else{
+            _type = RES_CGI_SCRIPT;
+            _cgi.interpreter_path = "";                             //no interpreter needed                                 //success, script is valid and can be executed
+        }
+    }
+    else
+        _type = RES_STATIC_FILE;
+    return;
+
+}
 
 /*
     * fork process, setup pipes
@@ -228,16 +281,16 @@ void Client::runCgi()
     
     //server.active_cgi_clients.push_back(&cli); // Maybe For Fast (timeout) tracking with direct pointer access: std::list<Client*> active_cgi_clients;
     
-        if(cli.getParser()._req.method == "GET"){
+        if(cli.parser.request.method == "GET"){
         close(parent_to_child[1]); // Parent does not write to child
         _cgi.cgi_stdin = -1;
     }
     else
     */
-    if(_parser._req.method == "POST"){  
+    if(parser.request.method == "POST"){  
         // std::cout << "[DEBUG] First attempt to write HTTP Request body to CGI child process (fd: " << std::endl;
-        _cgi.body_to_write = _parser._req.body.data();
-        _cgi.bytes_left = _parser._req.body.size();
+        _cgi.body_to_write = parser.request.body.data();
+        _cgi.bytes_left = parser.request.body.size();
         _cgi.total_bytes_written = 0;
         Client::writeCgi();             //first attempt to write the body to the child process. If the pipe is full, this function will return and wait for the next epoll event to write more.
         if (_cgi.bytes_left > 0 && _cgi.state == CGI_RUNNING) {

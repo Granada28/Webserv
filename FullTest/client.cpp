@@ -2,55 +2,7 @@
 #include "Config.hpp"
 
 
-/// no class assigned yet
-static bool checkextension(const std::string& path, const std::string& ext){
 
-    if (path.length() >= ext.length())
-    {
-        if(path.compare(path.length() - ext.length(), ext.length(), ext) == 0)
-            return true;
-    }
-    return false;       
-}
-
-// Checks if Interpreter is needed, Interpreter exists with -xpermission, if Script has -r(or -x) persmissions
-// Populates cli.CgiProcess.script_path and cli.CgiProcess.interpreter_path.
-// return 200 on success, or an HTTP error status code (403, 404, 500)
-// called from respond() to check extensions
-void Client::static_or_cgi(const LocationBlock* loc){
-    
-    _cgi.script_path = _targetPath; //resolved by get_target_path() and resolve_target() before this function is called
-    
-    if (checkextension(_cgi.script_path, ".py")){
-        
-        if(loc->cgiPath.empty()){                               // Interpreter Path MUST be specified in locBLock for .py scripts
-            _statusCode = 500;                                  //send 500 Internal Server Error to client because the CGI process could not be started
-        }
-        else if (access(loc->cgiPath.c_str(), X_OK) != 0){           // Interpreter File MUST exist and be executable                            
-            _statusCode = 500;                                  // host fault (Misconfiguration)
-        }
-        else if (access(_cgi.script_path.c_str(), R_OK) != 0){       // The script File only needs read (-r) permissions because the interpreter reads it                  
-            _statusCode = 403;// Forbidden: script cannot be read
-        }
-        else{
-            _type = RES_CGI_SCRIPT; //set resource type to CGI
-            _cgi.interpreter_path = loc->cgiPath;                   // overwrites save for exec, otherwise empty string
-        }                              
-    }
-    else if (checkextension(_cgi.script_path, ".cgi")){
-        if (access(_cgi.script_path.c_str(),R_OK | X_OK) != 0){ // Binary script must have read and execute permissions
-            _statusCode = 403;                                  // Forbidden, server understands, but refuses request
-        }
-        else{
-            _type = RES_CGI_SCRIPT;
-            _cgi.interpreter_path = "";                             //no interpreter needed                                 //success, script is valid and can be executed
-        }
-    }
-    else
-        _type = RES_STATIC_FILE;
-    return;
-
-}
 
 const std::string get_cleanLocationRoot(const LocationBlock& loc){
 
@@ -76,13 +28,13 @@ bool Client::get_target_path(const LocationBlock* loc)
 
     if(loc && !loc->root.empty()){
         const std::string cleanRoot = get_cleanLocationRoot(*loc); //can take server root if loc has no root
-        this->_targetPath = cleanRoot + _parser._req.path;
+        this->_targetPath = cleanRoot + parser.request.path;
         // std::cout << "[DEBUG] Found location root: " << cleanRoot << std::endl;
         return true;
     }
     if(!this->_serverBlock->root.empty()){
         //No loc root, but server root exists
-        this->_targetPath = this->_serverBlock->root + this->_parser._req.path;
+        this->_targetPath = this->_serverBlock->root + this->parser.request.path;
         // std::cout << "[DEBUG] Found Server root: " << this->_serverBlock->root << std::endl;
         return true;
     }
@@ -127,7 +79,7 @@ bool Client::is_method_allowed(const LocationBlock* loc, const std::string& meth
 
 bool Client::virtual_hosting(){
 
-    std::string hostname = _parser.get_hostname();
+    std::string hostname = parser.get_hostname();
     if(hostname.empty()){
     std::cout << "HOST HEADER ERROR" << std::endl;
     return false;
@@ -145,7 +97,7 @@ bool Client::virtual_hosting(){
     
     std::cout << "[DEBUG] Server Max Body Size: " << _serverBlock->client_max_body_size << std::endl;
     
-    _parser.maxBodySize = _serverBlock->client_max_body_size;
+    parser.maxBodySize = _serverBlock->client_max_body_size;
     return true;
 }
 

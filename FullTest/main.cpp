@@ -123,7 +123,7 @@ int main() //SOll wie HandleClient functionieren, identisch ab parser.feed(reque
 
 
     // // std::cout << test<< std::endl;                                   //🚧 
-    // if (CgiHandler::static_or_cgi(cli.parser._req.path)) //check uri extension for .py
+    // if (CgiHandler::static_or_cgi(cli.parser.request.path)) //check uri extension for .py
 	// {	
 	// 	if(CgiHandler::validateCgiFiles(cli) != 200){
     //         printf("Error from validateCgiFiles()");
@@ -158,7 +158,7 @@ int main() //SOll wie HandleClient functionieren, identisch ab parser.feed(reque
 		locationBlock = findLocationBlock(ServerBlock, ) 
 	2. Check if request method is allowed in the block
 	3. Create actual Filepath using root + URI path
-		std::string fullPath = root(from config file) + cli.parser._req.path; //full path to file on disk
+		std::string fullPath = root(from config file) + cli.parser.request.path; //full path to file on disk
 	4. Check if the Filepath matches an existing file
 		- check for file or directory
 		-> if its a directory: exit and handle directory!*\

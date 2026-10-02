@@ -102,7 +102,7 @@ public:
     //HttpRequest& request();
     //const HttpRequest& request() const;
 
-    HttpRequest _req;
+    HttpRequest request;
     size_t maxBodySize;
 
 private:

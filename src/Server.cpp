@@ -12,7 +12,27 @@
 
 
 #include "Server.hpp"
-// #include "Client.hpp"
+#include "Cgi.hpp"
+#include "Client.hpp"
+
+bool Server::remove_from_epoll(const int& epoll_fd, const int& fd) {
+    if (epoll_fd < 0 || fd < 0) {
+        return false;
+    }
+
+    // In modern Linux (kernel >= 2.6.9), the event pointer can be NULL for DEL.
+    // For maximum compatibility with older kernels, passing a dummy struct is safest.
+    struct epoll_event ev;
+    std::memset(&ev, 0, sizeof(ev));
+
+    if (epoll_ctl(epoll_fd, EPOLL_CTL_DEL, fd, &ev) == -1) {
+        std::cerr << "[ERROR] epoll_ctl(EPOLL_CTL_DEL) failed for fd " << fd 
+                  << ": " << std::strerror(errno) << std::endl;
+        return false;
+    }
+
+    return true;
+}
 
 /**
  * @brief Util function that returns "timespec" struct with safe to use time unlike gettimeofday()
@@ -38,7 +58,7 @@ void Server::new_client(int fd)
 	// Convert the server's port from network byte order back to host int
     int port = ntohs(this->_server_address.sin_port);
 
-	_client_map.insert(std::make_pair(fd, Client(fd, port, this->config)));
+	_client_map.insert(std::make_pair(fd, Client(fd, this->_epoll_fd, port, this->config)));
 }
 
 /**
@@ -279,16 +299,16 @@ bool Server::epollLoop()
 					std::cout << "[DEBUG] EPOLL OUT Triggered for client fd: " << cli._client_fd << std::endl;
 					handleClientWrite(cli);
 				}
-				// // 3. CGI STDIN PIPE: Ready to write HTTP request body to CGI script
-				// else if (epoll_notified_fd == cli.cgi.parent_out && (ev_mask & EPOLLOUT))
-				// {
-				// 	writeCGI(cli);  //An EPOLLOUT event on a pipe write-end is triggered simply by the availability of free space in the kernel pipe buffer, provided the read-end remains open.
-				// }
-				// // 4. CGI STDOUT PIPE: Ready to read output from CGI script
-				// else if (epoll_notified_fd == cli.cgi.parent_in && (ev_mask & (EPOLLIN | EPOLLHUP)))
-				// {
-				// 	readCGI(cli);
-				// }
+				// 3. CGI STDIN PIPE: Ready to write HTTP request body to CGI script
+				else if (epoll_notified_fd == cli.getCgiProcess().cgi_stdin && (ev_mask & EPOLLOUT))
+				{
+					cli.writeCgi(_client_map);  //An EPOLLOUT event on a pipe write-end is triggered simply by the availability of free space in the kernel pipe buffer, provided the read-end remains open.
+				}
+				// 4. CGI STDOUT PIPE: Ready to read output from CGI script
+				else if (epoll_notified_fd == cli.getCgiProcess().cgi_stdout && (ev_mask & (EPOLLIN | EPOLLHUP)))
+				{
+					cli.readCgi(_client_map);
+				}
 			}
 			catch(const std::exception& e)
 			{

@@ -8,10 +8,10 @@
 std::string HttpParser::get_hostname(){
 
   std::map<std::string, std::string>::const_iterator it =
-    _req.headers.find("host");
+    request.headers.find("host");
 
   // No Host header
-  if (it == _req.headers.end())
+  if (it == request.headers.end())
       return "";
 
   // Host header exists but value is empty
@@ -46,17 +46,17 @@ void HttpParser::print_result()
     else if (_state == PS_BODY_CHUNKED)
         std::cout << "State: BODY_CHUNKED\n";
 
-    std::cout << "Method: " << _req.method << std::endl;
-    std::cout << "Version: " << _req.version << std::endl;
-    std::cout << "Path: " << _req.path << std::endl;
-    std::cout << "Query: " << _req.query << std::endl;
+    std::cout << "Method: " << request.method << std::endl;
+    std::cout << "Version: " << request.version << std::endl;
+    std::cout << "Path: " << request.path << std::endl;
+    std::cout << "Query: " << request.query << std::endl;
 
 
     std::cout << "\nHeaders:\n";
 
     for (std::map<std::string, std::string>::iterator it =
-             _req.headers.begin();
-         it != _req.headers.end();
+             request.headers.begin();
+         it != request.headers.end();
          ++it)
     {
         std::cout << "[" << it->first << "] = ["
@@ -64,10 +64,10 @@ void HttpParser::print_result()
     }
 
     std::cout << "Content-Length: "
-              << _req.content_length << "\n";
+              << request.content_length << "\n";
 
     std::cout << "Body: "
-            << _req.body << "\n";
+            << request.body << "\n";
 
     //std::cout << "============================\n";
 }
@@ -201,8 +201,8 @@ bool HttpParser::parse_request_line()
 
   // HTTP version check: we only support HTTP/1.0 and HTTP/1.1
   if (version == "HTTP/1.1"){
-    _req.version = "HTTP/1.1"; //maybe do this when creating a client
-    _req.request_keep_alive = true; //default for HTTP/1.1
+    request.version = "HTTP/1.1"; //maybe do this when creating a client
+    request.request_keep_alive = true; //default for HTTP/1.1
   }
   else
     return set_error(ERR_NOT_IMPLEMENTED);
@@ -214,8 +214,8 @@ bool HttpParser::parse_request_line()
   if(!parse_uri(raw_uri))
     return false;
 
-  _req.method = method;
-  _req.version = version;
+  request.method = method;
+  request.version = version;
 
   _state = PS_HEADERS;
   return true; // Continue to next state
@@ -231,14 +231,14 @@ bool HttpParser::parse_uri(std::string& raw_uri){
   } 
   else {
     raw_path = raw_uri.substr(0, qmark);
-    _req.query = raw_uri.substr(qmark + 1);
+    request.query = raw_uri.substr(qmark + 1);
   }
 
   std::string decoded_path;
   if(!percent_decode(raw_path, decoded_path))
     return false;
 
-  normalize_path(decoded_path, _req.path);
+  normalize_path(decoded_path, request.path);
 
   return true;
 }
@@ -401,19 +401,19 @@ bool HttpParser::parse_headers()
 
     // Don't allow duplicate Content-Length. If I'm currently parsing a Content-Length header, and I have already seen a Content-Length header, reject the request
     if (key == "content-length" &&
-        _req.headers.find(key) != _req.headers.end())
+        request.headers.find(key) != request.headers.end())
         return set_error(ERR_BAD_REQUEST);
 
     // Don't allow duplicate Transfer-Encoding.
     if (key == "transfer-encoding" &&
-        _req.headers.find(key) != _req.headers.end())
+        request.headers.find(key) != request.headers.end())
         return set_error(ERR_BAD_REQUEST);
 
-    _req.headers[key] = value;
+    request.headers[key] = value;
     }
     if(!check_host())
       return set_error(ERR_BAD_REQUEST);
-    updateKeepAlive(_req.request_keep_alive, _req.headers);
+    updateKeepAlive(request.request_keep_alive, request.headers);
 }
 
 // wait for complete headers to arrive, Prevent too large headers
@@ -435,13 +435,13 @@ bool HttpParser::headers_arrived(){
 
 bool HttpParser::check_host(){
   
-  if(_req.headers.find("host") == _req.headers.end())
+  if(request.headers.find("host") == request.headers.end())
     return set_error(ERR_BAD_REQUEST);
 
-  std::map<std::string, std::string>::iterator host = _req.headers.find("host");
+  std::map<std::string, std::string>::iterator host = request.headers.find("host");
   
   // Host exists but is empty.
-  if (host != _req.headers.end() && host->second.empty())
+  if (host != request.headers.end() && host->second.empty())
         return set_error(ERR_BAD_REQUEST);
 
   return true;
@@ -451,22 +451,22 @@ bool HttpParser::check_host(){
 bool HttpParser::chunked_or_length(){
     
   //find Transfer header
-  std::map<std::string, std::string>::iterator te = _req.headers.find("transfer-encoding");
+  std::map<std::string, std::string>::iterator te = request.headers.find("transfer-encoding");
 
   // find Content-Length
-  std::map<std::string, std::string>::iterator cl = _req.headers.find("content-length");
+  std::map<std::string, std::string>::iterator cl = request.headers.find("content-length");
 
-  if(te == _req.headers.end() && cl == _req.headers.end()){ // If Neither ContentLength nor Transfer encoding is given, proceed as if there is no body. 
-    if(_req.method == "POST" || _req.method == "PUT") //POST and PUT must have a body, if not given, return 400 Bad Request
+  if(te == request.headers.end() && cl == request.headers.end()){ // If Neither ContentLength nor Transfer encoding is given, proceed as if there is no body. 
+    if(request.method == "POST" || request.method == "PUT") //POST and PUT must have a body, if not given, return 400 Bad Request
       return set_error(ERR_BAD_REQUEST);
     else
-    _req.content_length = 0;
+    request.content_length = 0;
     _state = PS_COMPLETE;
     return true;
   }
 
   //parse content Length
-  if (cl != _req.headers.end()) {
+  if (cl != request.headers.end()) {
     const std::string& value = cl->second;
 
     if (value.empty()){
@@ -493,7 +493,7 @@ bool HttpParser::chunked_or_length(){
         }
       len = len * 10 + digit;
     }
-    _req.content_length = len;
+    request.content_length = len;
     if (len == 0) {
         _state = PS_COMPLETE;
     } 
@@ -504,7 +504,7 @@ bool HttpParser::chunked_or_length(){
   }
 
   //Overwrite the previos if transfer Encoding is found. Parse Transfer Encoding
-  if (te != _req.headers.end()) {
+  if (te != request.headers.end()) {
 
     if(te->second.empty())
         return set_error(ERR_BAD_REQUEST);
@@ -566,19 +566,19 @@ bool HttpParser::is_valid_key(const std::string& key){
 
 bool HttpParser::parse_body_content_length()
 {
-  if (_req.content_length > maxBodySize) 
+  if (request.content_length > maxBodySize) 
     return set_error(ERR_TOO_LARGE);// 413 Payload Too Large
   
-  size_t needed = _req.content_length - _req.body.size();
+  size_t needed = request.content_length - request.body.size();
   size_t to_take = std::min(_raw.size(), needed);
-  //std::cout << "Printing _req.content_length " << _req.content_length << std::endl;
+  //std::cout << "Printing request.content_length " << request.content_length << std::endl;
   //std::cout << "Test whats left in _raw: " << _raw << std::endl;
-  _req.body.append(_raw, 0, to_take);
+  request.body.append(_raw, 0, to_take);
   _raw.erase(0, to_take);
-  //std::cout << "Test whats was appendend to body: " << _req.body << std::endl;
-  if (_req.body.size() == _req.content_length){
-    if (_req.method == "GET") //dont store the body
-      _req.body.clear();
+  //std::cout << "Test whats was appendend to body: " << request.body << std::endl;
+  if (request.body.size() == request.content_length){
+    if (request.method == "GET") //dont store the body
+      request.body.clear();
     _state = PS_COMPLETE;
     return true;
   }
@@ -633,7 +633,7 @@ bool HttpParser::parse_body_chunked()
     }
 
     if (_bytes_remaining > maxBodySize || 
-        _req.body.size() > maxBodySize - _bytes_remaining)
+        request.body.size() > maxBodySize - _bytes_remaining)
       return set_error(ERR_TOO_LARGE);// 413 Payload Too Large
   }
   // We know how many bytes belong to this chunk.
@@ -644,7 +644,7 @@ bool HttpParser::parse_body_chunked()
   if (_raw.compare(_bytes_remaining, 2, "\r\n") != 0)
     return set_error(ERR_BAD_REQUEST);
   
-  _req.body.append(_raw, 0, _bytes_remaining);
+  request.body.append(_raw, 0, _bytes_remaining);
   _raw.erase(0, _bytes_remaining + 2);
   _bytes_remaining = 0;
 
@@ -677,7 +677,7 @@ HttpParser::HttpParser(int n)
 
 HttpParser::HttpParser(const HttpParser &src)
   : 
-    _req(src._req),
+    request(src.request),
     _state(src._state),
     _error(src._error),
     _raw(src._raw),
@@ -690,7 +690,7 @@ HttpParser &HttpParser::operator=(const HttpParser &src) {
   if (this != &src) {
     _state = src._state;
     _error = src._error;
-    _req = src._req;
+    request= src.request;
     _raw = src._raw;
     _bytes_remaining = src._bytes_remaining;
   }
@@ -704,7 +704,7 @@ HttpParser::~HttpParser() {
 void HttpParser::reset() {
   _state = PS_REQUEST_LINE;
   _error = ERR_NONE;
-  _req.clear();
+  request.clear();
   //do not reset _raw!
   _bytes_remaining = 0;
 }

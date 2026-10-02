@@ -2,7 +2,7 @@
 #include "Config.hpp"
 
 /*
-    ** Finds the most specific LocationBlock matching the requested URI (cli.getParser()._req.path) using the client’s assigned ServerBlock (or falls back to a default block).
+    ** Finds the most specific LocationBlock matching the requested URI (cli.parser.request.path) using the client’s assigned ServerBlock (or falls back to a default block).
     ** Verifies if the request method is allowed for the given location.
     ** Resolves the target path based on the location or Server root and the requested URI.
     ** important: resolve_target() checks if file exists and what type it is
@@ -13,9 +13,9 @@
 
 void serve_target(Client& cli)
 {
-  const LocationBlock* loc = Config::findLocation(cli.getServerBlock(), cli.getParser()._req.path); // returns default one if no match was found
+  const LocationBlock* loc = Config::findLocation(cli.getServerBlock(), cli.parser.request.path); // returns default one if no match was found
 
-  if (!cli.is_method_allowed(loc, cli.getParser()._req.method)){
+  if (!cli.is_method_allowed(loc, cli.parser.request.method)){
     cli.sendErrorResponse(cli.getStatusCode()); // Method Not Allowed //need to add logic to remnove client 
     return;
   }
@@ -79,7 +79,7 @@ void Client::resolve_target(const LocationBlock* loc, const std::string& target_
             // === UPLOAD HANDLING ===
             // If the target doesn't exist, but it's a POST/PUT and upload is permitted
             // (e.g. loc->upload_enable or non-empty loc->upload_store)
-            if ((_parser._req.method == "POST" || _parser._req.method == "PUT") 
+            if ((parser.request.method == "POST" || parser.request.method == "PUT") 
                 && loc != NULL && !loc->uploadPath.empty()) // adjust to your LocationBlock member
             {
                 _statusCode = 200;
@@ -134,7 +134,7 @@ void Client::resolve_target(const LocationBlock* loc, const std::string& target_
     // 4. Anything else
     // --------------------------------------------------
     // Socket, FIFO, device, etc.
-    // send_response(*this, parser._req.statusCode); //403 forbidden
+    // send_response(*this, parser.request.statusCode); //403 forbidden
     _statusCode = 403;
     return; //with PS ERROR Code
 }

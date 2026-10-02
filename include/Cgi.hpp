@@ -19,31 +19,43 @@
 
 #include <ctime>
 
+#define MAX_CGI_OUTPUT 1048576 // 1 MB
+#define MAX_CGI_RUNTIME 5 // 5 seconds
+
 class Client;
 struct HttpRequest;
 
 //int test_waitpid(Client& cli); //for testing
-
+enum CgiEnum
+{
+    CGI_RUNNING,
+    CGI_WAITING_CHILD_EXIT,
+    CGI_COMPLETE,
+    CGI_ERROR
+};
 
 struct CgiResponse
 {
+    CgiResponse() : cgi_statusCode(0), cgi_statusMessage(""), cgi_headers(), cgi_body("") {}
     int cgi_statusCode;
     std::string cgi_statusMessage;
     std::map<std::string, std::string> cgi_headers;
+    bool cgi_keep_alive;
     std::string cgi_body;
 };
 
 struct CgiProcess
 {
+    CgiEnum     state;
     pid_t       pid;
     int         cgi_stdin;
     int         cgi_stdout;
 
 
     const char* body_to_write; 
-    size_t      total_bytes_written;
+    size_t      total_bytes_written; //to childs  stdin
     size_t      bytes_left;
-    //CgiEnum     state;
+    size_t      total_bytes_read; //from child stdout
     time_t      start_time;
     bool        is_active;
     bool        error;
@@ -56,9 +68,9 @@ struct CgiProcess
     std::string raw_output;
     CgiResponse cgi_response;
 
-    CgiProcess() : pid(-1), cgi_stdin(-1), cgi_stdout(-1), total_bytes_written(0), is_active(false), error(false), script_path(""), interpreter_path(""){}
+    CgiProcess() : pid(-1), cgi_stdin(-1), cgi_stdout(-1), total_bytes_written(0), total_bytes_read(0), is_active(false), error(false), script_path(""), interpreter_path(""){}
 
-    void reset();
+    //void reset(); //see if needed
 
 };
 
@@ -79,6 +91,7 @@ class CgiHandler
     static bool isValidContentType(const std::string& ct);
     static bool isValidKey(const std::string& key);
     static bool isValidLocation(const std::string& location);
+    //static void updateKeepAlive(bool& keep_alive, const std::map<std::string, std::string>& headers);
 
     //Cgi Setup
     static char** buildArgv (const CgiProcess& cgi);
