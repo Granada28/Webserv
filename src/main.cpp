@@ -41,7 +41,6 @@ int main(int argc, char* argv[])
 
 	// ── 2. Build server socket from first server block ────────────────────
 	// TODO: iterate all server blocks and create one Server per unique host:port.
-	//       For now we use the first block only.
 	const ServerBlock& first = config.getServers()[0];
 
 	sockaddr_in server_address;
@@ -49,8 +48,7 @@ int main(int argc, char* argv[])
 	server_address.sin_port        = htons(static_cast<uint16_t>(first.port));
 	server_address.sin_addr.s_addr = inet_addr(first.host.c_str());
 
-	Server server(server_address);
-	server.config = &config;
+	Server server(server_address, config);
 	try
 	{
 		if (server.epollSetup() == false)

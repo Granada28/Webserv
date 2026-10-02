@@ -31,17 +31,8 @@ static size_t parseSizeValue(const std::string& raw, int line)
     char        last   = raw[raw.size() - 1];
 
     if (std::isalpha(last))
-        digits = raw.substr(0, raw.size() - 1);
-
-    if (digits.empty())
-        throw ConfigParser::ConfigException(makeError("invalid size value '" + raw + "'", line));
-
-    for (size_t i = 0; i < digits.size(); ++i)
-        if (!std::isdigit(digits[i]))
-            throw ConfigParser::ConfigException(makeError("invalid size value '" + raw + "'", line));
-
-    if (std::isalpha(last))
     {
+        digits = raw.substr(0, raw.size() - 1);
         char ul = static_cast<char>(std::toupper(last));
         if      (ul == 'K') mult = 1024UL;
         else if (ul == 'M') mult = 1024UL * 1024UL;
@@ -50,6 +41,13 @@ static size_t parseSizeValue(const std::string& raw, int line)
             throw ConfigParser::ConfigException(makeError(
                 "unknown size suffix '" + std::string(1, last) + "' (use K, M or G)", line));
     }
+
+    for (size_t i = 0; i < digits.size(); ++i)
+        if (!std::isdigit(digits[i]))
+            throw ConfigParser::ConfigException(makeError("invalid size value '" + raw + "'", line));
+
+    if (digits.empty())
+        throw ConfigParser::ConfigException(makeError("invalid size value '" + raw + "'", line));
 
     size_t val = static_cast<size_t>(std::atol(digits.c_str()));
     return val * mult;
@@ -541,9 +539,9 @@ const ServerBlock* ConfigParser::matchServer(const std::string& host, int port) 
 }
 
 // findLocation():
-//   Longest-prefix match (no regex, 42-compliant).
-const LocationBlock* ConfigParser::findLocation(const ServerBlock& srv,
-                                                 const std::string& uri_path) const
+// Longest-prefix match (no regex, 42-compliant).
+// must assume uri path is only parsed if starts with a '/' 
+const LocationBlock* ConfigParser::findLocation(const ServerBlock& srv, const std::string& uri_path)
 {
     const LocationBlock* best    = NULL;
     size_t               bestLen = 0;
@@ -553,16 +551,23 @@ const LocationBlock* ConfigParser::findLocation(const ServerBlock& srv,
         const LocationBlock& loc = srv.locations[i];
         const std::string&   p   = loc.path;
 
-        if (uri_path.size() < p.size())
+        if (p.empty() || p.size() < bestLen)
             continue;
-        if (uri_path.substr(0, p.size()) != p)
+
+        // Does uri_path start with p? (compare more efficient than substr)
+        if (uri_path.compare(0, p.size(), p) != 0)
             continue;
-        if (p.size() < uri_path.size() && uri_path[p.size()] != '/')
-            continue;
+
+        // if (uri_path.size() < p.size())  // Already handled by the check above // Comment out if we want real ngnix behaviour because loc=/img does match uri=/images/cat.png in nginx,
+        //      continue;
+        // if (uri_path.substr(0, p.size()) != p) //substr would allocate a temp std::string
+        //     continue;
+        // if (p.size() < uri_path.size() && uri_path[p.size()] != '/') // Non Ngnix behaviour. Makes uri=/folder/file.txt with p=/fol a non match. Need to think about that
+        //     continue;
 
         if (p.size() >= bestLen)
         {
-            bestLen = p.size();
+            bestLen = p.size();     // EG uri="imgColor/cat.png": p="/img" will match but p="/imgColor" will win
             best    = &loc;
         }
     }

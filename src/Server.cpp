@@ -38,7 +38,7 @@ void Server::new_client(int fd)
 	// Convert the server's port from network byte order back to host int
     int port = ntohs(this->_server_address.sin_port);
 
-	_client_map.insert(std::make_pair(fd, Client(fd, port, *this->config)));
+	_client_map.insert(std::make_pair(fd, Client(fd, port, this->config)));
 }
 
 /**
@@ -82,12 +82,18 @@ void Server::check_and_rm_stale()
 	_last_sweep = timestamp();
 }
 
-Server::Server() : _server_fd(-1), _epoll_fd(-1), _server_address(), _last_sweep(timestamp())
-{
+// Server::Server() : _server_fd(-1), _epoll_fd(-1), _server_address(), _last_sweep(timestamp())
+// {
 	
-}
+// }
 
-Server::Server(const sockaddr_in& config) : _server_fd(-1), _epoll_fd(-1), _server_address(config), _last_sweep(timestamp())
+Server::Server(const sockaddr_in& config, const ConfigParser& configParser) 
+		:
+		config(configParser),
+		_server_fd(-1), 
+		_epoll_fd(-1), 
+		_server_address(config),
+		_last_sweep(timestamp())
 {
 	//here I create the actual server socket
 	_server_fd = socket(AF_INET, SOCK_STREAM, 0);
