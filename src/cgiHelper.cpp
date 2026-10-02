@@ -1,5 +1,105 @@
-#include "Cgi.hpp"
-#include "Client.hpp"
+
+
+#include "Server.hpp"
+
+
+# include <sys/epoll.h>
+
+bool add_to_epoll(const int& epoll_fd, const int& fd, uint32_t events) {
+    if (epoll_fd < 0 || fd < 0) {
+        return false;
+    }
+
+    struct epoll_event ev;
+    // Zero out the struct to prevent valgrind / uninitialized memory warnings
+    std::memset(&ev, 0, sizeof(ev));
+
+    ev.events = events;
+    ev.data.fd = fd;
+
+    if (epoll_ctl(epoll_fd, EPOLL_CTL_ADD, fd, &ev) == -1) {
+        std::cerr << "[ERROR] epoll_ctl(EPOLL_CTL_ADD) failed for fd " << fd 
+                  << ": " << std::strerror(errno) << std::endl;
+        return false;
+    }
+
+    return true;
+}
+
+bool set_nonblocking(const int& fd) {
+    if (fd < 0) {
+        return false;
+    }
+
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (flags == -1) {
+        std::cerr << "[ERROR] fcntl(F_GETFL) failed on fd " << fd 
+                  << ": " << std::strerror(errno) << std::endl;
+        return false;
+    }
+
+    if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) == -1) {
+        std::cerr << "[ERROR] fcntl(F_SETFL, O_NONBLOCK) failed on fd " << fd 
+                  << ": " << std::strerror(errno) << std::endl;
+        return false;
+    }
+
+    return true;
+}
+
+/// no class assigned yet
+static bool checkextension(const std::string& path, const std::string& ext){
+
+    if (path.length() >= ext.length())
+    {
+        if(path.compare(path.length() - ext.length(), ext.length(), ext) == 0)
+            return true;
+    }
+    return false;       
+}
+
+// Checks if Interpreter is needed, Interpreter exists with -xpermission, if Script has -r(or -x) persmissions
+// Populates cli.CgiProcess.script_path and cli.CgiProcess.interpreter_path.
+// return 200 on success, or an HTTP error status code (403, 404, 500)
+// called from respond() to check extensions
+void Client::static_or_cgi(const LocationBlock* loc){
+    
+    _cgi.script_path = _targetPath; //resolved by get_target_path() and resolve_target() before this function is called
+    
+    if (checkextension(_cgi.script_path, ".py")){
+        
+        if(loc->cgiPath.empty()){                               // Interpreter Path MUST be specified in locBLock for .py scripts
+            _statusCode = 500;                                  //send 500 Internal Server Error to client because the CGI process could not be started
+        }
+        else if (access(loc->cgiPath.c_str(), X_OK) != 0){           // Interpreter File MUST exist and be executable                            
+            _statusCode = 500;                                  // host fault (Misconfiguration)
+        }
+        else if (access(_cgi.script_path.c_str(), R_OK) != 0){       // The script File only needs read (-r) permissions because the interpreter reads it                  
+            _statusCode = 403;// Forbidden: script cannot be read
+        }
+        else{
+            _type = RES_CGI_SCRIPT; //set resource type to CGI
+            _cgi.interpreter_path = loc->cgiPath;                   // overwrites save for exec, otherwise empty string
+        }                              
+    }
+    else if (checkextension(_cgi.script_path, ".cgi")){
+        if (access(_cgi.script_path.c_str(),R_OK | X_OK) != 0){ // Binary script must have read and execute permissions
+            _statusCode = 403;                                  // Forbidden, server understands, but refuses request
+        }
+        else{
+            _type = RES_CGI_SCRIPT;
+            _cgi.interpreter_path = "";                             //no interpreter needed                                 //success, script is valid and can be executed
+        }
+    }
+    else
+        _type = RES_STATIC_FILE;
+    return;
+
+}
+
+
+
+/////////////For cgiStart.cpp
 
 template <typename T>
 static std::string toString(T val)
@@ -113,90 +213,4 @@ std::map<std::string, std::string> CgiHandler::buildEnv(const Client& cli)
     }
 
     return env;
-}
-
-
-
-// setup pipes, execute child process, store cgi pipe fds inside Client struct, return.
-//pipes are uni-directional => Either child OR parent writes to it.
-//Get: Only Child writes Script result to parent. Parent does not write to child. (Parent passed Query to Child via argv[), not via pipe]
-//POST: Both need to write to each other (Parent writes Body to Child, Child writes result back to Parent)
-//I always setup both pipes, because its not much complexity to close unnecesary pipes.
-bool CgiHandler::execCgi(CgiProcess& _cgi, Client& cli)
-{
-    
-    
-    int parent_to_child[2]; // Parent writes -- child reads HTTP Body // only needed for POST
-    if (pipe(parent_to_child) < 0) {
-        return false;
-    }
-
-    int child_to_parent[2];  // Child writes -- parent reads CGI Response result //always needed
-    if (pipe(child_to_parent) < 0) {
-        close(parent_to_child[0]); // Closes read end of first pipe
-        close(parent_to_child[1]); // Closes write end of first pipe
-        return false;
-    }
-
-    int pid = fork();
-    if (pid < 0) {
-        close(parent_to_child[0]); close(parent_to_child[1]);
-        close(child_to_parent[0]); close(child_to_parent[1]);
-        return false;
-    }
-    //std::cout << "[DEBUG CHILD] Forked CGI child process with PID: " << _cgi.pid << std::endl;
-    if(pid == 0){//this is the child process. Parent has pid > 0
-
-        
-        dup2(child_to_parent[1], STDOUT_FILENO);    //child must always write to pipe
-        dup2(parent_to_child[0], STDIN_FILENO);     //direct child stdin to read from parent, in case of GET, stdin will be "ignored": parent closes write end immediatly, does not affect child
-
-        //close all fds the Child will not use anymore
-        close(parent_to_child[0]); close(parent_to_child[1]);
-        close(child_to_parent[0]); close(child_to_parent[1]);
-
-        //std::cerr << "[DEBUG CHILD] builing envMap executing CGI script..." << std::endl;
-
-        std::map<std::string, std::string> envMap = CgiHandler::buildEnv(cli);  //convert HTTP Request data to env for child use map first. convert to char** for execve() later
-        //std::cerr << "[DEBUG CHILD] CGI Environment Variables built successfully." << std::endl;
-        char** env  = CgiHandler::envMapToChar(envMap); //execve expects c style
-        char** argv = CgiHandler::buildArgv(cli.getCgiProcess()); // e.g. "/usr/bin/python3" or ""
-
-/////////// 🚧 TESTING envMap and char** env
-        // std::cerr << "--- MAP CGI Environment Variables (" << envMap.size() << ") ---" << std::endl;
-        // for (std::map<std::string, std::string>::const_iterator it = envMap.begin(); it != envMap.end(); ++it) {
-        //     std::cerr << it->first << "=" << it->second << std::endl;
-        // }
-        // std::cerr << "------------------------------------------" << std::endl;
-
-        // // Using a standard loop
-        // std::cerr << "--- Formatted char** env ---" << std::endl;
-        // for (size_t i = 0; env && env[i] != NULL; ++i) {
-        //     std::cerr << "[" << i << "] " << env[i] << std::endl;
-        // }
-        // std::cerr << "----------------------------" << std::endl;    
-/////////// 🚧 end
-        
-        //const char* binaryToExec = "Quatsch";     //🚧 
-        const char* binaryToExec = _cgi.interpreter_path.empty() ? _cgi.script_path.c_str() : _cgi.interpreter_path.c_str();
-
-        execve(binaryToExec, argv, env);
-        perror("execve");
-        (void)argv;
-        _exit(127); // MUST exit immediately; use _exit instead of exit to avoid flushing parent buffers    
-
-    }
-    //Parent Process
-    close(child_to_parent[1]); 
-    close(parent_to_child[0]); //close fds the parent doesnt need (it will not write to childs pipe, it will not read from its own pipe)    
-    
-    // Safe pipe fds for epollsetup before returning
-    _cgi.cgi_stdout = child_to_parent[0];        //parent always reads from child
-    _cgi.cgi_stdin = parent_to_child[1];   // Safe fds for epollsetup before returning
-
-    _cgi.pid = pid;
-    _cgi.start_time = time(NULL);
-    _cgi.is_active = true;
-    
-    return true; //all good in parent process
 }

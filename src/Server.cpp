@@ -307,7 +307,7 @@ bool Server::epollLoop()
 				// 4. CGI STDOUT PIPE: Ready to read output from CGI script
 				else if (epoll_notified_fd == cli.getCgiProcess().cgi_stdout && (ev_mask & (EPOLLIN | EPOLLHUP)))
 				{
-					cli.readCgi(_client_map);
+					readCgi(cli);
 				}
 			}
 			catch(const std::exception& e)

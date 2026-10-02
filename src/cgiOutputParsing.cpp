@@ -291,8 +291,6 @@ bool CgiHandler::parseCgiOutput(Client& cli)
 }
 
 
-
-
 bool CgiHandler::isValidCgiOutput(std::string& cgi_output, CgiResponse& cgi_response, Client& cli){
     std::cout << "[DEBUG CGI Parsing] I AM HERE IN isValidCgiOutput" << std::endl;
     if (cgi_output.empty())
