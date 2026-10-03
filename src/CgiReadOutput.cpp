@@ -52,36 +52,32 @@ static void readCgi_eof_reached(Server& srv, Client& cli) {
     // std::cout << "[DEBUG] read() returned 0 bytes (EOF)" << std::endl;
     // Unregister the pipe from epoll (epoll_ctl(..., EPOLL_CTL_DEL, ...)).
     std::cout << "[DEBUG] CGI child process finished." << std::endl;
-    close(cli.getCgiProcess().cgi_stdout);
-    cli.getCgiProcess().cgi_stdout = -1;
+    
+    srv.unregisterFd(cgi.cgi_stdout); 
 
     int status = 0;
-    pid_t result;
-    result = waitpid(cli.getCgiProcess().pid, &status, WNOHANG);   //does not wait, it checks the childs status and returns immediately.
+    pid_t r;
+    r = waitpid(cli.getCgiProcess().pid, &status, WNOHANG);   //does not wait, it checks the childs status and returns immediately.
     
-    if(result > 0){
+    if(r > 0){
         cli.getCgiProcess().state = CGI_COMPLETE;
-        std::cout << "[DEBUG] CGI child process finished." << std::endl;
-        //_client_map.erase(this->_cgi.cgi_stdout);
-        Server::remove_from_epoll(srv.getEpollFd(), cli.getCgiProcess().cgi_stdout);
+        finishCgi(cli);
         readCgi_child_finished(srv, cli, status);
         return;
     }
-    else if (result < 0){
+    else if (r < 0){
         cli.getCgiProcess().state = CGI_ERROR;
         std::cerr << "[ERROR] waitpid() failed with error: " << strerror(errno) << std::endl;
         cli.statusCode() = 502;
-        //_client_map.erase(this->_cgi.cgi_stdout);
-        Server::remove_from_epoll(srv.getEpollFd(), cli.getCgiProcess().cgi_stdout);
         cli.sendErrorResponse(502); // // 502 for gateway/process communication failures. The Server could not communicate with the CGI process (Gateway) properly. = 502 Bad Gateway
     }
-    else if (result == 0)
+    else if (r== 0)
     { //NEED TO RETHINK THIS. If the child is still running, we should not send a response yet. Need to tell the server to keep monitoring the child process until it finishes. Maybe set a flag in the Client struct to indicate that the CGI process is still running, and check that flag in the main event loop.
-        cli.getCgiProcess().state = CGI_WAITING_CHILD_EXIT;
+        cli.getCgiProcess().state = CGI_RUNNING;
         std::cout << "[DEBUG] CGI child process closed its write end of the pipe but is still running." << std::endl;
         sleep(1);
-        result = waitpid(cli.getCgiProcess().pid, &status, WNOHANG);
-        if(result > 0){
+        r = waitpid(cli.getCgiProcess().pid, &status, WNOHANG);
+        if(r > 0){
             cli.getCgiProcess().state = CGI_COMPLETE;
             std::cout << "[DEBUG] CGI child process finished." << std::endl;
             readCgi_child_finished(srv, cli, status);
@@ -103,63 +99,60 @@ static void readCgi_eof_reached(Server& srv, Client& cli) {
  * Info: Default capacity of a linux pipe (=kernel buffer) is 65,536 bytes. read() takes up to the exact size of the destination buffer you pass to it.
  *  -> So looping read() ist the best solution. The bytes inside the kerne buffer are read in chunks
 */
+//collect data, and notice EOF.
 void Server::readCgi(Client& cli)
 {
-    char    buffer[4096]; // Read in chunks of 4 KB
-    ssize_t  bytes_read;
     // std::cout << "[DEBUG] readCgi() called for client fd: " << _client_fd << std::endl;
-    // exit(0); // For testing, exit after reading the CGI output. In production, you would return to the event loop.
-    if (cli.getCgiProcess().cgi_stdout == -1){
+
+    CgiProcess& cgi = cli.getCgiProcess();
+    if (cgi .cgi_stdout == -1){
         return;
     }
+    char    buffer[4096]; // Read in chunks of 4 KB
+    ssize_t  bytes_read;
 
-    while(true){
-        bytes_read = read(cli.getCgiProcess().cgi_stdout, buffer, sizeof(buffer));
-        
-        // Appends raw bytes safely, preserving null bytes (\0) for binary output (e.g. images)
-        if (bytes_read > 0)
-        {
-            size_t n = static_cast<size_t>(bytes_read);
+    //!X while(true) : Subject rule: every read/write must be preceded by an epoll readiness check. A loop makes extra reads that epoll never approved.
+    bytes_read = read(cgi.cgi_stdout, buffer, sizeof(buffer));
 
-            cli.getCgiProcess().raw_output.append(buffer, n);
-            cli.getCgiProcess().total_bytes_read += n;
+    if (bytes_read > 0){
+        size_t n = static_cast<size_t>(bytes_read);
 
-            // CGI OUTPUT IS TOO LARGE
-            if (cli.getCgiProcess().total_bytes_read > MAX_CGI_OUTPUT)
-            {
-                std::cerr << "[ERROR] CGI output exceeded maximum allowed size of " << MAX_CGI_OUTPUT << " bytes." << std::endl;
-                
-                cli.getCgiProcess().state = CGI_ERROR;
-                
-                Server::remove_from_epoll(getEpollFd(), cli.getCgiProcess().cgi_stdout); // Remove the CGI pipe from the epoll set
-                //_client_map.erase(this->_cgi.cgi_stdout);                         // Remove cgi fd  from map to prevent further processing
-                cli.sendErrorResponse(500); // 500 Internal Server Error for exceeding output size
-                break;
-            }
+        cgi .raw_output.append(buffer, n);           // Appends raw bytes safely, preserving null bytes (\0) for binary output (e.g. images)
+        cgi .total_bytes_read += n;
+
+        if (cgi .total_bytes_read > MAX_CGI_OUTPUT)  // CGI OUTPUT IS TOO LARGE
+            failCgi(cli, 500);
         }
-        // EOF reached, child closed write end of pipe
-        else if (bytes_read == 0){
-            readCgi_eof_reached(*this, cli);
-            return;
-        }
-        else { //(bytes_read < 0)
-            if (errno == EAGAIN || errno == EWOULDBLOCK){// No more data to read at the moment, return and wait for the next epoll event
-                std::cout << "[DEBUG] No more data available right now for CGI pipe." << std::endl;
-                return;
-            }
-            else{
-                // An actual error occurred during read()
-                cli.getCgiProcess().state = CGI_ERROR;
-                std::cerr << "[ERROR] readCgi() failed with error: " << strerror(errno) << std::endl;
-
-                //_client_map.erase(this->_cgi.cgi_stdout);
-                Server::remove_from_epoll(getEpollFd(), cli.getCgiProcess().cgi_stdout);
-                cli.sendErrorResponse(502); // _client.sendErrorResponse(502); // 502 for gateway/process communication failures. The Server could not communicate with the CGI process (Gateway) properly. = 502 Bad Gateway
-                break;
-            }
-        }
+        return;
     }
-    std::cout << "[DEBUG] Finished readCgi() Raw Output: " << cli.getCgiProcess().raw_output << std::endl;
-    //send_response(*this, _cgi.cgi_response.cgi_statusCode); //send HTTP Response to client
+    if (bytes_read == 0)                                       // EOF reached, child closed write end of pipe
+        readCgi_eof_reached(*this, cli);
+    // else if( bytes_read < 0){           // read returns -1 if there are more bytes to read
+    //     return; // See comment below
+    // }
 }
+
+/*
+What if read returns -1 is in case of a real error?
+
+Subject forbids to check errno after read or write operation!
+// if( bytes_read < 0){
+// if (errno == EAGAIN || errno == EWOULDBLOCK){        // No more data to read at the moment, return and wait for the next epoll event
+//     return;
+// else 
+//  failCgi(cli, 500); //!! REAL ERROR
+
+A read returning -1 on a pipe that epoll just reported readable is very rare. 
+The realistic causes are EINTR (only if you install signal handlers) or a spurious wakeup.
+Both are transient, so ignoring them is correct.
+
+One could check via:
+else if (n < 0)
+{
+    if (++cgi.read_failures >= 3)   // reset to 0 on every successful read
+        failCgi(cli, 502);
+    // otherwise: return and wait for the next epoll event
+}
+
+*/
 

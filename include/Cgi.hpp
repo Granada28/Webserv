@@ -29,7 +29,6 @@ struct HttpRequest;
 enum CgiEnum
 {
     CGI_RUNNING,
-    CGI_WAITING_CHILD_EXIT,
     CGI_COMPLETE,
     CGI_ERROR
 };
@@ -52,12 +51,9 @@ struct CgiProcess
     int         cgi_stdout;
 
 
-    const char* body_to_write; 
     size_t      total_bytes_written; //to childs  stdin
-    size_t      bytes_left;
     size_t      total_bytes_read; //from child stdout
     time_t      start_time;
-    bool        is_active;
     bool        error;
     bool        pipe_closed;
 
@@ -68,7 +64,7 @@ struct CgiProcess
     std::string raw_output;
     CgiResponse cgi_response;
 
-    CgiProcess() : pid(-1), cgi_stdin(-1), cgi_stdout(-1), total_bytes_written(0), total_bytes_read(0), is_active(false), error(false), script_path(""), interpreter_path(""){}
+    CgiProcess() : pid(-1), cgi_stdin(-1), cgi_stdout(-1), total_bytes_written(0), total_bytes_read(0), error(false), script_path(""), interpreter_path(""){}
 
     //void reset(); //see if needed
 

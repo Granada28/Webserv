@@ -114,6 +114,7 @@ public:
     const CgiProcess&   getCgiProcess() const {return _cgi;}
     int                 getServerPort() const {return _server_port;}
     int                 getStatusCode() const {return _statusCode;}
+    const int&          getClientFd() const {return _client_fd;}
 
     CgiEnum getCgiState() const {return _cgi.state;}
 private:

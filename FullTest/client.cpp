@@ -2,48 +2,53 @@
 #include "Config.hpp"
 
 
+static std::string trimTrailingSlashes(std::string s)
+{
+    while (s.size() > 1 && s[s.size() - 1] == '/')
+        s.erase(s.size() - 1);
+    return s;
+}
 
-
-const std::string get_cleanLocationRoot(const LocationBlock& loc){
+static const std::string cleanLocationRoot(const LocationBlock& loc){
 
     // Only call this function if loc has a root
     // Assume following logic with all paths are normalized and every location has a path.
     // In your configuration syntax (borrowed from Nginx): every location block must have a path
-    std::string cleanRoot = loc.root;
+    std::string root = trimTrailingSlashes(loc.root);
 
     // Check if root ends with loc->path (e.g. "/var/www/cgi-bin" and "/cgi-bin") And erase the location path from the root
-    if(loc.path != "/" &&
-        cleanRoot.length() >= loc.path.length() &&
-        cleanRoot.compare(cleanRoot.length() - loc.path.length(), loc.path.length(), loc.path) == 0) //With paths normalized to start with / and end without /, Because your normalizer guarantees loc->path starts with / (i.e. "/bin"), "/var/www/cabin" does not end with "/bin" (cabin $\neq$ /bin).
+    if (loc.path != "/" && 
+        root.size() >= loc.path.size() &&
+        root.compare(root.size() - loc.path.size(), loc.path.size(), loc.path) == 0)
     {
-       cleanRoot.erase(cleanRoot.length() - loc.path.length());
+        root.erase(root.size() - loc.path.size());
     }
-    return cleanRoot;
+    return root;
 }
 
-
+// ════════════════════════════════════════════════════════════════════════
+// This function resolves the full disk path of the requested resource based on the location block and server block configuration.
+// ════════════════════════════════════════════════════════════════════════
 bool Client::get_target_path(const LocationBlock* loc)
 {
+    std::string root;
     //need to check for root in ServerBlock and LocationBlock. If both are empty, return 500 server misconfiguration error
 
     if(loc && !loc->root.empty()){
-        const std::string cleanRoot = get_cleanLocationRoot(*loc); //can take server root if loc has no root
-        this->_targetPath = cleanRoot + parser.request.path;
-        // std::cout << "[DEBUG] Found location root: " << cleanRoot << std::endl;
-        return true;
+        root = cleanLocationRoot(*loc);
     }
-    if(!this->_serverBlock->root.empty()){
-        //No loc root, but server root exists
-        this->_targetPath = this->_serverBlock->root + this->parser.request.path;
-        // std::cout << "[DEBUG] Found Server root: " << this->_serverBlock->root << std::endl;
-        return true;
+    else if (!_serverBlock->root.empty()){
+        root = trimTrailingSlashes(_serverBlock->root);
     }
-    std::cout << "[DEBUG] Error get_target_path: No root given for server nor location block" << std::endl;
-    _statusCode = 500;
-    return false; //500s erver misonfiguration: Server OR location need a root!
+    else{
+        std::cout << "[ERROR] Error get_target_path: No root given for server nor location block" << std::endl;
+        _statusCode = 500;
+        return false;
+    }
+    _targetPath = root + parser.request.path;
+    
+    return true; 
 }
-
-
 
 
 bool Client::is_method_allowed(const LocationBlock* loc, const std::string& method)
@@ -81,9 +86,8 @@ bool Client::virtual_hosting(){
 
     std::string hostname = parser.get_hostname();
     if(hostname.empty()){
-    std::cout << "HOST HEADER ERROR" << std::endl;
-    return false;
-    // parsing abbrechen, need to set parser state,
+        std::cout << "HOST HEADER ERROR" << std::endl;
+        return false;
     }
 
     ServerBlock* matching =  _config.find_server(_server_port, hostname);

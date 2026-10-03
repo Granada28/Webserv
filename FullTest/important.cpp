@@ -43,7 +43,7 @@ void serve_target(Client& cli)
 
     case RES_DIRECTORY:
       std::cout << "Handling directory: " << cli.targetPath() << std::endl;
-      //handle_directory(cli, target_path, loc);
+      //serve_directory(cli, target_path, loc);
       break;
 
     case RES_UPLOAD:

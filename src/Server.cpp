@@ -15,24 +15,6 @@
 #include "Cgi.hpp"
 #include "Client.hpp"
 
-bool Server::remove_from_epoll(const int& epoll_fd, const int& fd) {
-    if (epoll_fd < 0 || fd < 0) {
-        return false;
-    }
-
-    // In modern Linux (kernel >= 2.6.9), the event pointer can be NULL for DEL.
-    // For maximum compatibility with older kernels, passing a dummy struct is safest.
-    struct epoll_event ev;
-    std::memset(&ev, 0, sizeof(ev));
-
-    if (epoll_ctl(epoll_fd, EPOLL_CTL_DEL, fd, &ev) == -1) {
-        std::cerr << "[ERROR] epoll_ctl(EPOLL_CTL_DEL) failed for fd " << fd 
-                  << ": " << std::strerror(errno) << std::endl;
-        return false;
-    }
-
-    return true;
-}
 
 /**
  * @brief Util function that returns "timespec" struct with safe to use time unlike gettimeofday()

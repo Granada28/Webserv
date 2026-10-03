@@ -238,7 +238,8 @@ bool HttpParser::parse_uri(std::string& raw_uri){
   if(!percent_decode(raw_path, decoded_path))
     return false;
 
-  normalize_path(decoded_path, request.path);
+  if(!normalize_path(decoded_path, request.path))
+    return false;
 
   return true;
 }
@@ -246,55 +247,54 @@ bool HttpParser::parse_uri(std::string& raw_uri){
 // ────────────────────────────────────────────────────────────────────────
 //  request Line (uri) helper functions
 // ────────────────────────────────────────────────────────────────────────
-
-void  HttpParser::normalize_path(const std::string& src, std::string& dest)
+bool HttpParser::normalize_path(const std::string& src, std::string& dest)
 {
-    std::vector<std::string> segments;
-    size_t start = 0;
-    bool ends_with_slash = false;
+    // Origin-form request target must begin with '/'
+    if (src.empty() || src[0] != '/')
+        return false;
 
-    // Check if the original path intended a directory via trailing slash, '.', or '..'
-    if (!src.empty() && src[src.size() - 1] == '/')
-        ends_with_slash = true;
+    std::string out;
+    std::string last;
+    out.reserve(src.size());
 
-    while (start < src.size()) {
-        while (start < src.size() && src[start] == '/')
-            start++;
-        if (start >= src.size())
-            break;
+    size_t pos = 0;
 
-        size_t end = src.find('/', start);
-        if (end == std::string::npos)
-            end = src.size();
+    while (pos < src.size()) {
+    size_t end = src.find('/', pos);
+    if (end == std::string::npos)
+        end = src.size();
 
-        std::string seg = src.substr(start, end - start);
+    std::string seg = src.substr(pos, end - pos);
+    pos = end + 1;
 
-        if (seg == "..") {
-            if (!segments.empty())
-                segments.pop_back();
-            ends_with_slash = true; // '/a/b/..' refers to a directory
-        } else if (seg == ".") {
-            ends_with_slash = true; // '/a/.' refers to a directory
-        } else {
-            segments.push_back(seg);
-            ends_with_slash = false;
-        }
-        start = end;
+    if (seg.empty())
+        continue; // Collapses consecutive slashes like "//"
+
+    last = seg;
+    if (seg == "..")
+    {
+      if (out.empty()){
+        std::cout << "[ERROR] Root traversal"<< std::endl;
+        return false;             // If out is empty, we are at root (/..) and trying to step higher -> 400
+      }
+      out.erase(out.rfind('/'));    // drop the previous "/segment", because /b/.. neutralilzes itself
     }
-
-    // Use a local string to guarantee 100% alias safety (normalize_path(p, p))
-    std::string result;
-    for (size_t i = 0; i < segments.size(); ++i) {
-        result += "/" + segments[i];
+    else if (seg != "."){
+      out.append("/");
+      out.append(seg);
     }
+  }
 
-    if (result.empty()) {
-        result = "/";
-    } else if (ends_with_slash && result[result.size() - 1] != '/') {
-        result += "/";
+    bool is_dir = (src[src.size() - 1] == '/') || last == "." || last == "..";
+
+    // Reconstruct final path
+    if (out.empty())
+      dest = "/";
+    else if (is_dir){
+      dest = out;
+      out.append("/");
     }
-
-    dest = result;
+    return true;
 }
 
 bool HttpParser::percent_decode(const std::string &src, std::string &dest) 

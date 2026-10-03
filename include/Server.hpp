@@ -27,41 +27,47 @@ class Server
 		~Server();
 		//make copy (=) and copy assignment constructor(Server(Server))
 		bool	createServer();
-		bool	connectClient();
 		bool	epollLoop();
 		bool	epollSetup();
-		int		acceptClient();
 		bool	respond(Client& cli, int fd);
 		
-
+		//epoll loop
+		int		acceptClient();
 		void	handleClientRead(Client& cli);
-		void	handleClientWrite(Client& client);
-
-		//cgi
 		void    readCgi(Client& cli);
-
-		void	handle_request(Client& cli);
-		void	serve_target(Client& cli, ResourceType type, const LocationBlock* loc);
-		void	handle_directory(Client& cli, const std::string& targetPath, const LocationBlock* loc);
-		void 	serve_static_file(Client& cli, const std::string& targetPath);
-
+		void	writeCgi(Client& cli);
+		void	handleClientWrite(Client& client);
 
 		void	new_client(int fd);//, Client& client
 		void	remove_client(int fd);
 		void	remove_all_clients();
-		static bool remove_from_epoll(const int& epoll_fd, const int& fd);
-		void check_and_rm_stale();
+		void	check_and_rm_stale();
+		static void closeFd(int& fd);
 
-		const ConfigParser&		config;								//should be const and private
+		//getter
 		const int& getEpollFd() const { return _epoll_fd; }		//need it to register CGI
+		
+		const ConfigParser&		config;								//should be const and private
 	private:
 		int						_server_fd;
 		int						_epoll_fd;
 		sockaddr_in				_server_address;
 
-		std::map<int, Client>	_client_map;
+		std::map<int, Client&>	_client_map;
+		std::map<int, int>		_cgi_to_client;  
 		epoll_event				_events[MAX_CLIENT_AMOUNT];
 		timespec				_last_sweep;
+
+		//From inside handleClientRead
+		void	handle_request(Client& cli);
+		void	serve_target(Client& cli, ResourceType type, const LocationBlock* loc);
+		void	serve_directory(Client& cli, const std::string& targetPath, const LocationBlock* loc);
+		void 	serve_static_file(Client& cli, const std::string& targetPath);
+
+				//cgi
+		void 	failCgi(Client& cli, int status);
+		void	finishCgi(cli);
+		void	unregisterCgiFd(int& fd);
 };
 
 timespec timestamp();

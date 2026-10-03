@@ -1,28 +1,23 @@
 
 
 #include "Server.hpp"
-
-
 # include <sys/epoll.h>
 
-bool add_to_epoll(const int& epoll_fd, const int& fd, uint32_t events) {
-    if (epoll_fd < 0 || fd < 0) {
-        return false;
-    }
 
-    struct epoll_event ev;
-    // Zero out the struct to prevent valgrind / uninitialized memory warnings
+bool Server::addPipe_to_epoll(Client& cli, int pipe_fd, uint32_t events)
+{
+    if (pipe_fd == -1)
+        return false;
+
+    epoll_event ev;
     std::memset(&ev, 0, sizeof(ev));
+    ev.events  = events;
+    ev.data.fd = pipe_fd;
 
-    ev.events = events;
-    ev.data.fd = fd;
-
-    if (epoll_ctl(epoll_fd, EPOLL_CTL_ADD, fd, &ev) == -1) {
-        std::cerr << "[ERROR] epoll_ctl(EPOLL_CTL_ADD) failed for fd " << fd 
-                  << ": " << std::strerror(errno) << std::endl;
+    if (epoll_ctl(_epoll_fd, EPOLL_CTL_ADD, pipe_fd, &ev) < 0)
         return false;
-    }
 
+    this->cgi_to_client[pipe_fd] = cli._client_fd;   // alias: pipe -> owning client
     return true;
 }
 

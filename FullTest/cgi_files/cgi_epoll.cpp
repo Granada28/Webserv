@@ -28,7 +28,6 @@ void CgiHandler::epollSetupCGI(Client& cli){
         close(cli.CgiProcess.cgi_stdin);
         cli.CgiProcess.cgi_stdin = -1;
     }
-    cli.CgiProcess.is_active = true;
     //cli.CgiProcess.start_time = std::time(NULL);
     // RETURN TO MAIN LOOP. Do not write, do not read here!
     

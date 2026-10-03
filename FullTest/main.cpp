@@ -18,7 +18,7 @@ int main() //SOll wie HandleClient functionieren, identisch ab parser.feed(reque
 
     std::string request =
     "\r\n"
-    "GET /index.html?ThisIsAQuery HTTP/1.1\r\n" //this will find no location block and take the root from server block: "." which will resolve in full path ./index.html
+    "GET /../index.html?ThisIsAQuery HTTP/1.1\r\n" //this will find no location block and take the root from server block: "." which will resolve in full path ./index.html
     "Host: example.com\r\n"
     "User-Agent: test-client\r\n"
     "Accept: text/html\r\n"

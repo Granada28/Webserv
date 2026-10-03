@@ -196,7 +196,6 @@ bool CgiHandler::execCgi(CgiProcess& _cgi, Client& cli)
 
     _cgi.pid = pid;
     _cgi.start_time = time(NULL);
-    _cgi.is_active = true;
     
     return true; //all good in parent process
 }

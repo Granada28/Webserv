@@ -120,7 +120,7 @@ private:
     bool parse_request_line();
     bool parse_uri(std::string& raw_uri);
     static bool percent_decode(const std::string &src, std::string &dest);
-    static void normalize_path(const std::string& src, std::string& dest);
+    static bool normalize_path(const std::string& src, std::string& dest);
 
       //parse headers
     bool parse_headers();

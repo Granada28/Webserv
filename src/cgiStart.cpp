@@ -62,8 +62,6 @@ bool CgiHandler::execCgi(CgiProcess& _cgi, Client& cli)
     _cgi.cgi_stdin = parent_to_child[1];   // Safe fds for epollsetup before returning
 
     _cgi.pid = pid;
-    _cgi.start_time = time(NULL);
-    _cgi.is_active = true;
     
     return true; //all good in parent process
 }
@@ -82,58 +80,51 @@ bool CgiHandler::execCgi(CgiProcess& _cgi, Client& cli)
     * Return to the event loop.
 
 */
-void Client::runCgi(std::map<int, Client>& _client_map)
+void Server::runCgi(Client& cli)
 { 
     //Setup pipes, fork(), and execve()
     if(!CgiHandler::execCgi(_cgi, *this)){
-        sendErrorResponse(502); //send 502 Bad Gateway to client because the CGI process could not be started
-        //cleanupcgi
+        sendErrorResponse(502); //send 502 Bad Gateway to client because the CGI process could not be started, cleanup was handeled inside, no need to close Client connection
         return;
     }
-    //This is the parent process basically directly after fork()
-    _cgi.state = CGI_RUNNING;
-    //add client to server.active_cgi_clients list for timeout tracking (if needed)
 
-    // 🚧   activate later in real program 🚧 
+    CgiState& cgi = cli.getCgiProcess();
+
+    cgi.state = CGI_RUNNING;
+    cgi.start_time = time(NULL);
     
     //Always set nonblocking
-    set_nonblocking(_cgi.cgi_stdin);
-    set_nonblocking(_cgi.cgi_stdout);
-
-    std::cout << "[DBEUG] Set pipes non bloking" << std::endl;
-
-    _client_map.insert(std::make_pair(_cgi.cgi_stdout, *this)); //register the Client pointer in the global map for epoll event handling
-    //_client_map[_cgi.cgi_stdout] = this;
-
-    //Setup epoll for READING output
-    add_to_epoll(this->epoll_fd, _cgi.cgi_stdout, EPOLLIN);
-    //server.active_cgi_clients.push_back(&cli); // Maybe For Fast (timeout) tracking with direct pointer access: std::list<Client*> active_cgi_clients;
-    
-    std::cout << "[DEBUG] Added CGI stdout to epoll" << std::endl;
-    if(parser.request.method == "GET"){
-        //Server::remove_from_epoll(this->epoll_fd, _cgi.cgi_stdin); //remove from epoll if it was registered
-        closeCgiWritePipe(); //close the write end if GET request
-        close(_cgi.cgi_stdin); // Parent does not write to child
-        _cgi.cgi_stdin = -1;
+    if(!set_nonblocking(cgi.cgi_stdin || set_nonblocking(cgi.cgi_stdout){
+        failCgi(cli);
+        return;
     }
-    else if (parser.request.method == "POST"){  
-        // std::cout << "[DEBUG] First attempt to write HTTP Request body to CGI child process (fd: " << std::endl;
-        _cgi.body_to_write = parser.request.body.data();
-        _cgi.bytes_left = parser.request.body.size();
-        _cgi.total_bytes_written = 0;
-        Client::writeCgi(_client_map);             //first attempt to write the body to the child process. If the pipe is full, this function will return and wait for the next epoll event to write more.
-        if (_cgi.bytes_left > 0 && _cgi.state == CGI_RUNNING) {
-            std::cout << "[DEBUG] HttpRequest body not fully written to Child. Need to register fd for epollout!"<< std::endl;
-            //epoll_add(_cgi.parent_out, EPOLLOUT);
-        }
-        else if (_cgi.state == CGI_ERROR) {
-            std::cerr << "[ERROR] Failed to write HTTP Request body to CGI child process." << std::endl;
-            sendErrorResponse(500); //send 500 Internal Server Error to client because the CGI process could not be written to
+    
+    if(!addPipe_to_epoll(this->epoll_fd, cgi.cgi_stdout, EPOLLIN)){    //Setup epoll for READING output
+        failCgi(cli);
+        return;
+    }
+    std::cout << "[DEBUG] Added CGI stdout to epoll" << std::endl;
+    
+    if(parser.request.method == "GET"){
+        Server::closeFd(cgi.cgi_stdin); // Parent does not write to child
+    }
+    else if (parser.request.method == "POST"){
+        const std::string& body = cli.parser.request.body;
+        if (body.empty())
+        {
+            Server::closeFd(cgi.cgi_stdin);          // close now: script sees EOF
             return;
         }
+        cgi.bytes_left = body.size();
+        cgi.total_bytes_written = 0;
+        if(!addPipe_to_epoll(cli, cgi.cgi_stdin, EPOLLOUT)){    //Setup epoll for READING output
+            failCgi(cli);
+            return;
+        }
+        std::cout << "[DEBUG] Added CGI stdin to epoll" << std::endl;
     }
 
-    std::cout << "[DEBUG] Finished writing to CGI child process (fd: " << _cgi.cgi_stdin << ")." << std::endl;
+    std::cout << "[DEBUG] Finished writing to CGI child process (fd: " << cgi.cgi_stdin << ")." << std::endl;
 
     return;        
 }

@@ -74,7 +74,7 @@ void Client::readCgi_eof_reached() {
         sendErrorResponse(502); // // 502 for gateway/process communication failures. The Server could not communicate with the CGI process (Gateway) properly. = 502 Bad Gateway
     }
     else if (result == 0){ //NEED TO RETHINK THIS. If the child is still running, we should not send a response yet. Need to tell the server to keep monitoring the child process until it finishes. Maybe set a flag in the Client struct to indicate that the CGI process is still running, and check that flag in the main event loop.
-        _cgi.state = CGI_WAITING_CHILD_EXIT;
+        _cgi.state = CGI_RUNNING;
         std::cout << "[DEBUG] CGI child process closed its write end of the pipe but is still running." << std::endl;
         sleep(1);
         result = waitpid(_cgi.pid, &status, WNOHANG);
@@ -292,10 +292,10 @@ void Client::runCgi()
         _cgi.body_to_write = parser.request.body.data();
         _cgi.bytes_left = parser.request.body.size();
         _cgi.total_bytes_written = 0;
+            //epoll_add(_cgi.parent_out, EPOLLOUT);
         Client::writeCgi();             //first attempt to write the body to the child process. If the pipe is full, this function will return and wait for the next epoll event to write more.
         if (_cgi.bytes_left > 0 && _cgi.state == CGI_RUNNING) {
             std::cout << "[DEBUG] HttpRequest body not fully written to Child. Need to register fd for epollout!"<< std::endl;
-            //epoll_add(_cgi.parent_out, EPOLLOUT);
         }
         else if (_cgi.state == CGI_ERROR) {
             std::cerr << "[ERROR] Failed to write HTTP Request body to CGI child process." << std::endl;

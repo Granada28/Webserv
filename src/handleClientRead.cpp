@@ -56,7 +56,7 @@ static std::string intoToString(long num) {
 //  * If no index file exists and autoindex is enabled, generate and serve a directory listing
 //  * If no index file exists and autoindex is disabled, the server denies access (403 Forbidden).
 // ────────────────────────────────────────────────────────────────────────
-void Server::handle_directory(Client& cli, const std::string& targetPath, const LocationBlock* loc)
+void Server::serve_directory(Client& cli, const std::string& targetPath, const LocationBlock* loc)
 {
    // hardcoded for now, cause this is complex, including autoindex
     (void)targetPath;
@@ -71,7 +71,7 @@ void Server::handle_directory(Client& cli, const std::string& targetPath, const 
         "  <link rel=\"icon\" href=\"data:,\">\n"
         "</head>\n" 
         "<body>\n"
-        "  <h1>Hello from webserv handle_directory!</h1>\n"
+        "  <h1>Hello from webserv serve_directory!</h1>\n"
         "  <p>Path requested: " + cli.parser.request.path + "</p>\n"
         "  <p>Target path on disk: " + cli.targetPath() + "</p>\n"
         "</body>\n"
@@ -184,12 +184,12 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
 
     case RES_CGI_SCRIPT:
       std::cout << "Executing CGI script: " << cli.targetPath() << std::endl;
-      cli.runCgi(_client_map); //runCgi() will handle the CGI execution and response generation
+      this->runCgi(cli); //runCgi() will handle the CGI execution and response generation
       break;
 
     case RES_DIRECTORY:
       std::cout << "Handling directory: " << cli.targetPath() << std::endl;
-      this->handle_directory(cli, cli.targetPath(), loc);
+      this->serve_directory(cli, cli.targetPath(), loc);
       break;
     case RES_UPLOAD:
       std::cout << "Handling file upload: " << cli.targetPath() << std::endl;
@@ -295,26 +295,30 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
 // ────────────────────────────────────────────────────────────────────────
 void Server::handle_request(Client& cli)
 {
-  const LocationBlock* loc = ConfigParser::findLocation(cli.getServerBlock(), cli.getParser().request.path); // returns default one if no match was found
+    const LocationBlock* loc = ConfigParser::findLocation(cli.getServerBlock(), cli.getParser().request.path); // returns default one if no match was found
+    const std::string& method = cli.getParser().request.method;
 
-  if (!cli.is_method_allowed(loc, cli.getParser().request.method)) {
-    cli.sendErrorResponse(405); // Method Not Allowed //need to add logic to remnove client 
-    return;
-  }
-  // 1. Routing. Check Uri path against servers{} location blocks in config file
-  if (!cli.get_target_path(loc)){
-      cli.sendErrorResponse(500); // Internal Server Error   //need to add logic to remnove client 
-      return; 
-  }
-  std::cout << "[DEBUG] Resolved target path: " << cli.targetPath() << std::endl;
+    if (!cli.is_method_allowed(loc, method)) {
+        cli.sendErrorResponse(405); // Method Not Allowed
+        return;
+    }
+    // 1. Routing. Check Uri path against servers{} location blocks in config file
+    if (!cli.get_target_path(loc)){
+        cli.sendErrorResponse(500); // Internal Server Error
+        return; 
+    }
+    std::cout << "[DEBUG] Resolved target path: " << cli.targetPath() << std::endl;
 
-  // 2. Resolve filesystem object
-  cli.inspect_target(loc, cli.targetPath()); 
+    if (method == "DELETE")
+        return handleDelete(cli);  
 
-  ResourceType type = cli.getResourceType();
-  // std::cout << "[DEBUG] Resolved target type: " << type << ". INFO:  0 Static,1 CGI, 2 Directory,3 Handeled or error" << std::endl;
-  
-  this->serve_target(cli, type, loc);
+    // 2. Resolve filesystem object
+    cli.inspect_target(loc, cli.targetPath()); 
+
+    ResourceType type = cli.getResourceType();
+    // std::cout << "[DEBUG] Resolved target type: " << type << ". INFO:  0 Static,1 CGI, 2 Directory,3 Handeled or error" << std::endl;
+    
+    this->serve_target(cli, type, loc);
 }
 
 // ────────────────────────────────────────────────────────────────────────

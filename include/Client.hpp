@@ -83,10 +83,9 @@ public:
 	// -------------------------
     // CGI
     // -------------------------
-    void    runCgi(std::map<int, Client>& _client_map);
+    void    runCgi(Client& cli);
     void    writeCgi( std::map<int, Client>& _client_map);
-
-    void    closeCgiWritePipe();
+    void    readCgi(Client& cli);
 	
 	// -------------------------
     // Accessors
@@ -103,6 +102,7 @@ public:
     CgiProcess&             getCgiProcess() {return _cgi;}
     const CgiProcess&       getCgiProcess() const {return _cgi;}
     int                     getServerPort() const {return _server_port;}
+    //const int&              getClientFd() const {return _client_fd;} //need this if client fd is private
 
 private:
     //int           _client_fd;

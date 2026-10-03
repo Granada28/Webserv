@@ -39,6 +39,5 @@
 
 //     // 4. Reset primitive tracking variables
 //     total_bytes_written = 0;
-//     is_active = false;
 //     start_time = 0;
 // }
