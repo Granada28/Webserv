@@ -160,11 +160,12 @@ bool HttpParser::parse_uri(std::string& raw_uri){
   std::string decoded_path;
   if(!percent_decode(raw_path, decoded_path))
     return false;
-
+  std::cout << "[DEBUG] Decoded path: " << decoded_path << std::endl;
   if(!normalize_path(decoded_path, request.path)){
       return false;
   }
-
+  std::cout << "[DEBUG] Normalized path: " << request.path << std::endl;
+  //exit(0); // For testing, exit after parsing the request line. In production, you would continue processing.
   return true;
 }
 
@@ -217,11 +218,14 @@ bool HttpParser::normalize_path(const std::string& src, std::string& dest)
     bool is_dir = (src[src.size() - 1] == '/') || last == "." || last == "..";
 
     // Reconstruct final path
-    if (out.empty())
-        dest = "/";
-    else if (is_dir){
+    if (out.empty()) {
+      dest = "/";
+    } 
+    else {
+      if (is_dir) {
+          out.append("/");
+      }
       dest = out;
-      out.append("/");
     }
     return true;
 }

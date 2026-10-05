@@ -20,14 +20,13 @@
 #include <ctime>
 
 #define MAX_CGI_OUTPUT 1048576 // 1 MB
-#define MAX_CGI_RUNTIME 5 // 5 seconds
+#define CGI_TIMEOUT_SEC 5 // 5 seconds
 
-class Client;
-struct HttpRequest;
 
 //int test_waitpid(Client& cli); //for testing
 enum CgiState
 {
+    CGI_NOT_STARTED,
     CGI_RUNNING,
     CGI_COMPLETE,
     CGI_ERROR
@@ -36,11 +35,12 @@ enum CgiState
 struct CgiResponse
 {
     CgiResponse() : cgi_statusCode(0), cgi_statusMessage(""), cgi_headers(), cgi_body("") {}
-    int cgi_statusCode;
-    std::string cgi_statusMessage;
-    std::map<std::string, std::string> cgi_headers;
-    bool cgi_keep_alive;
-    std::string cgi_body;
+    int                                 cgi_statusCode;
+    std::string                         cgi_statusMessage;
+    std::map<std::string, std::string>  cgi_headers;
+    bool                                cgi_keep_alive;
+    std::string                         cgi_body;
+    std::string                         raw_headers; // Raw output from the CGI script, including headers and body
 };
 
 struct CgiProcess
@@ -52,8 +52,6 @@ struct CgiProcess
     bool        eof_reached;   // Set to true when read() == 0
     bool        child_exited;  // Set to true when waitpid() > 0
     int         exit_status;   // Stores status from waitpid
-};
-
 
     size_t      total_bytes_written; //to childs  stdin
     size_t      total_bytes_read; //from child stdout
@@ -63,12 +61,13 @@ struct CgiProcess
 
     std::string script_path;
     std::string interpreter_path;
+    std::map<std::string, std::string> env;
 
     std::string raw_output;
     CgiResponse cgi_response;
 
-    CgiProcess() : pid(-1), cgi_stdin(-1), cgi_stdout(-1), total_bytes_written(0), total_bytes_read(0), error(false), script_path(""), interpreter_path(""){}
-
+ 
+    CgiProcess(); 
     //void reset(); //see if needed
 
 };
@@ -76,16 +75,15 @@ struct CgiProcess
 class CgiHandler
 {
   public:
-    static bool execCgi(CgiProcess& _cgi, Client& client);
-    //static void epollSetup(Client& client);
-    static bool parseCgiOutput(Client& cli);
-    static bool isValidCgiOutput(std::string& cgi_output, CgiResponse& cgi_response, Client& cli);
+    static bool execCgi(CgiProcess& cgi);
+    static bool parseCgiOutput(CgiResponse& cgi_response, const std::string& raw_output);
 
   private:
     CgiHandler();
 
   // CGI Output parsing&validation. Need to be public because called from within readCGI
-    static bool parseHeaderBlock(CgiResponse& cgi_response, const std::string& HeaderBlock);
+    static bool splitHeadersBody(const std::string& raw_output, CgiResponse& cgi_response);
+    static bool parseHeaders(CgiResponse& cgi_response, const std::string& HeaderBlock);
     static bool isValidStatus(CgiResponse& cgi_response, const std::string& value);
     static bool isValidContentType(const std::string& ct);
     static bool isValidKey(const std::string& key);
@@ -95,7 +93,6 @@ class CgiHandler
     //Cgi Setup
     static char** buildArgv (const CgiProcess& cgi);
     static char** envMapToChar(const std::map<std::string, std::string>& envMap );
-    static std::map<std::string, std::string> buildEnv(const Client& cli);
       // static HttpResponse toHttpResponse(
       //     const CgiResponse& response
       // );

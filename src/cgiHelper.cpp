@@ -1,10 +1,7 @@
-
-
 #include "Server.hpp"
-# include <sys/epoll.h>
 
 
-bool Server::addPipe_to_epoll(Client& cli, int pipe_fd, uint32_t events)
+bool Server::cgiAddToEpoll(const int& client_fd, const int& pipe_fd, uint32_t events)
 {
     if (pipe_fd == -1)
         return false;
@@ -17,7 +14,7 @@ bool Server::addPipe_to_epoll(Client& cli, int pipe_fd, uint32_t events)
     if (epoll_ctl(_epoll_fd, EPOLL_CTL_ADD, pipe_fd, &ev) < 0)
         return false;
 
-    this->cgi_to_client[pipe_fd] = cli._client_fd;   // alias: pipe -> owning client
+    this->_cgi_map[pipe_fd] = client_fd;   // alias: pipe -> owning client
     return true;
 }
 
@@ -59,31 +56,35 @@ static bool checkextension(const std::string& path, const std::string& ext){
 // called from respond() to check extensions
 void Client::static_or_cgi(const LocationBlock* loc){
     
-    _cgi.script_path = _targetPath; //resolved by get_target_path() and resolve_target() before this function is called
+    cgi.script_path = _targetPath; //resolved by get_target_path() and resolve_target() before this function is called
     
-    if (checkextension(_cgi.script_path, ".py")){
+    if (checkextension(cgi.script_path, ".py")){
         
         if(loc->cgiPath.empty()){                               // Interpreter Path MUST be specified in locBLock for .py scripts
+            std::cout << "[ERROR] No interpreter path specified in location block for .py script: " << cgi.script_path << std::endl;
             _statusCode = 500;                                  //send 500 Internal Server Error to client because the CGI process could not be started
         }
         else if (access(loc->cgiPath.c_str(), X_OK) != 0){           // Interpreter File MUST exist and be executable                            
+            std::cout << "[ERROR] Interpreter path specified in location block is not executable: " << loc->cgiPath << std::endl;
             _statusCode = 500;                                  // host fault (Misconfiguration)
         }
-        else if (access(_cgi.script_path.c_str(), R_OK) != 0){       // The script File only needs read (-r) permissions because the interpreter reads it                  
+        else if (access(cgi.script_path.c_str(), R_OK) != 0){       // The script File only needs read (-r) permissions because the interpreter reads it                  
+            std::cout << "[ERROR] CGI script is not readable: " << cgi.script_path << std::endl;
             _statusCode = 403;// Forbidden: script cannot be read
         }
         else{
             _type = RES_CGI_SCRIPT; //set resource type to CGI
-            _cgi.interpreter_path = loc->cgiPath;                   // overwrites save for exec, otherwise empty string
+            cgi.interpreter_path = loc->cgiPath;                   // overwrites save for exec, otherwise empty string
         }                              
     }
-    else if (checkextension(_cgi.script_path, ".cgi")){
-        if (access(_cgi.script_path.c_str(),R_OK | X_OK) != 0){ // Binary script must have read and execute permissions
+    else if (checkextension(cgi.script_path, ".cgi")){
+        if (access(cgi.script_path.c_str(),R_OK | X_OK) != 0){ // Binary script must have read and execute permissions
+            std::cout << "[ERROR] CGI script .cgi is not readable or executable: " << cgi.script_path << std::endl;
             _statusCode = 403;                                  // Forbidden, server understands, but refuses request
         }
         else{
             _type = RES_CGI_SCRIPT;
-            _cgi.interpreter_path = "";                             //no interpreter needed                                 //success, script is valid and can be executed
+            cgi.interpreter_path = "";                             //no interpreter needed                                 //success, script is valid and can be executed
         }
     }
     else
@@ -165,47 +166,45 @@ char** CgiHandler::envMapToChar(const std::map<std::string, std::string>& envMap
 
 
 //called from CgiHandler::execCgi in ChildProcess to populate env[][]
-std::map<std::string, std::string> CgiHandler::buildEnv(const Client& cli)
+void Client::buildEnvMap()
 {
-    std::map<std::string, std::string> env;
 
-    const HttpRequest& req = cli.parser.request;
+    const HttpRequest& req = parser.request;
 
-    env["GATEWAY_INTERFACE"] = "CGI/1.1";
-    env["SERVER_PROTOCOL"]   = "HTTP/1.1";
-    env["SERVER_SOFTWARE"]   = "webserv/1.0";
-    env["REDIRECT_STATUS"]   = "200"; // Required by php-cgi
+    cgi.env["GATEWAY_INTERFACE"] = "CGI/1.1";
+    cgi.env["SERVER_PROTOCOL"]   = "HTTP/1.1";
+    cgi.env["SERVER_SOFTWARE"]   = "webserv/1.0";
+    cgi.env["REDIRECT_STATUS"]   = "200"; // Required by php-cgi
 
     // --- Server & Connection details ---
-    env["SERVER_NAME"]       = cli.parser.request.headers.at("host"); // Http request definetely has a Host header, otherwise the request would have been rejected earlier in the process.
-    env["SERVER_PORT"]       = toString(cli.getServerPort());
-    env["REMOTE_ADDR"]       = "127.0.0.1"; // 🚨 Placeholder for the client's IP address. In a real implementation, this should be set to the actual client IP.
+    cgi.env["SERVER_NAME"]       = parser.request.headers.at("host"); // Http request definetely has a Host header, otherwise the request would have been rejected earlier in the process.
+    cgi.env["SERVER_PORT"]       = toString(_server_port); // Server port number (as a string)
+    cgi.env["REMOTE_ADDR"]       = "127.0.0.1"; // 🚨 Placeholder for the client's IP address. In a real implementation, this should be set to the actual client IP.
 
-    env["REQUEST_METHOD"]    = req.method;
-    env["SCRIPT_NAME"]       = req.path;
-    env["SCRIPT_FILENAME"]   = cli.getCgiProcess().script_path; // Absolute filesystem path
-    env["PATH"]              = "/usr/local/bin:/usr/bin:/bin";
-    env["PATH_INFO"]         = ""; //need to reasearch more
+    cgi.env["REQUEST_METHOD"]    = req.method;
+    cgi.env["SCRIPT_NAME"]       = req.path;
+    cgi.env["SCRIPT_FILENAME"]   = cgi.script_path; // Absolute filesystem path
+    cgi.env["PATH"]              = "/usr/local/bin:/usr/bin:/bin";
+    cgi.env["PATH_INFO"]         = ""; //need to reasearch more
 
-    env["QUERY_STRING"]      = req.query; // Empty if no query string is present. Need to ensure req is clear, otherwise it may contain garbage data. This is set in HttpParser::parseRequestLine().
+    cgi.env["QUERY_STRING"]      = req.query; // Empty if no query string is present. Need to ensure req is clear, otherwise it may contain garbage data. This is set in HttpParser::parseRequestLine().
     if(req.method == "POST"){
-        env["CONTENT_LENGTH"] = toString(req.body.size()); //safer than relying on Header from Request
+        cgi.env["CONTENT_LENGTH"] = toString(req.body.size()); //safer than relying on Header from Request
         
         //CGI specification (RFC 3875 § 4.1.3): "The CONTENT_TYPE variable ... must be set to the MIME type of the entity body, or not set if the body is not present."
         //get content type from req if possible
         if (!req.content_type.empty()) {
-            env["CONTENT_TYPE"] = req.content_type;
+            cgi.env["CONTENT_TYPE"] = req.content_type;
         }
         //if no conent type is set, but request has a body,  RFC says I should set it to application/octet-stream (RFC 2046 (MIME), RFC 2616 (HTTP/1.1), Section 7.2.1:)
         else if(!req.body.empty()){
-            env["CONTENT_TYPE"] = "application/octet-stream";
+            cgi.env["CONTENT_TYPE"] = "application/octet-stream";
         }
     }
 
     //optional, look for common headers and set them if they exist
     if (req.headers.find("cookie") != req.headers.end()) { 
-        env["HTTP_COOKIE"] = req.headers.at("cookie");
+        cgi.env["HTTP_COOKIE"] = req.headers.at("cookie");
     }
 
-    return env;
 }

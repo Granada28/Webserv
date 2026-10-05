@@ -553,6 +553,9 @@ const LocationBlock* ConfigParser::findLocation(const ServerBlock& srv, const st
 
         if(p.empty() || p.size() < bestLen)
             continue;
+
+        if (uri_path.size() < p.size())
+            continue;
         
         // Does uri_path start with p? (compare more efficient than substr)
         if (uri_path.compare(0, p.size(), p) != 0)
@@ -571,5 +574,8 @@ const LocationBlock* ConfigParser::findLocation(const ServerBlock& srv, const st
             best    = &loc;
         }
     }
+    std::cout << "[DEBUG] Requested URI: '" << uri_path 
+              << "' -> Matched location: " << (best ? best->path : "NULL") << std::endl;
+    //exit(0); // For testing, exit after parsing the request line. In production, you would continue processing.
     return best;
 }

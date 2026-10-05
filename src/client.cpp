@@ -1,5 +1,6 @@
 #include "../include/Client.hpp"
 #include "../include/ConfigParser.hpp"
+
 static std::string trimTrailingSlashes(std::string s)
 {
     while (s.size() > 1 && s[s.size() - 1] == '/')
@@ -12,21 +13,24 @@ static std::string trimTrailingSlashes(std::string s)
 // This function ensures that the root path of a location block does not redundantly include the location's path.
 // For example, if a location block has a path of "/cgi-bin" and a root of "/var/www/cgi-bin", this function will return "/var/www" as the clean root.
 // ════════════════════════════════════════════════════════════════════════
-static const std::string cleanLocationRoot(const LocationBlock& loc){
 
-    // Only call this function if loc has a root
-    // Assume following logic with all paths are normalized and every location has a path.
-    // In your configuration syntax (borrowed from Nginx): every location block must have a path
+static const std::string cleanLocationRoot(const LocationBlock& loc, const std::string& uri) {
     std::string root = trimTrailingSlashes(loc.root);
+    std::string rel_path;
 
-    // Check if root ends with loc->path (e.g. "/var/www/cgi-bin" and "/cgi-bin") And erase the location path from the root
-    if (loc.path != "/" && 
-        root.size() >= loc.path.size() &&
-        root.compare(root.size() - loc.path.size(), loc.path.size(), loc.path) == 0)
-    {
-        root.erase(root.size() - loc.path.size());
+    // Strip the location prefix from the request URI (alias behavior)
+    if (uri.rfind(loc.path, 0) == 0) {
+        rel_path = uri.substr(loc.path.length());
+    } else {
+        rel_path = uri;
     }
-    return root;
+
+    // Ensure leading slash if relative path is not empty
+    if (!rel_path.empty() && rel_path[0] != '/') {
+        rel_path = "/" + rel_path;
+    }
+
+    return root + rel_path;
 }
 
 
@@ -35,23 +39,21 @@ static const std::string cleanLocationRoot(const LocationBlock& loc){
 // ════════════════════════════════════════════════════════════════════════
 bool Client::get_target_path(const LocationBlock* loc)
 {
-    std::string root;
-    //need to check for root in ServerBlock and LocationBlock. If both are empty, return 500 server misconfiguration error
 
-    if(loc && !loc->root.empty()){
-        root = cleanLocationRoot(*loc)
-    }
+    const std::string& uri = parser.request.path;
+
+    if (loc && !loc->root.empty())            // alias: replace the location prefix
+        _targetPath = cleanLocationRoot(*loc, uri);
     else if (!_serverBlock->root.empty())
-        root = trimTrailingSlashes(_serverBlock->root);
-    }
-    else{
+        _targetPath = trimTrailingSlashes(_serverBlock->root) + uri;
+    else
+    {
+        _statusCode = 500;                     // no root anywhere: misconfiguration
         std::cout << "[ERROR] Error get_target_path: No root given for server nor location block" << std::endl;
-        _statusCode = 500;
         return false;
     }
-    _targetPath = root + parser.request.path;
-    
-    return true; 
+    std::cout << "[DEBUG] Resolved target path: " << _targetPath << std::endl;
+    return true;
 }
 
 bool Client::is_method_allowed(const LocationBlock* loc, const std::string& method)
@@ -68,8 +70,9 @@ bool Client::is_method_allowed(const LocationBlock* loc, const std::string& meth
         std::cout << "[DEBUG] Using server methods from server block" << std::endl;
         allowed_methods = &this->_serverBlock->defaultMethods;
     }
+    
     // 3. Still no allowed methods found
-    if (allowed_methods == NULL) {
+    if (allowed_methods == NULL || allowed_methods->empty()) {
         std::cout << "[DEBUG] Defaulting to allow GET." << std::endl;
         allowed = (method == "GET"); // Default to allowing GET if no methods are specified
     }
@@ -130,3 +133,18 @@ Client::Client(int fd, const int& epoll_fd, int port, const ConfigParser& Config
     {
         out_buffer[0] = '\0';
     }
+
+CgiProcess::CgiProcess() 
+    : pid(-1),
+      cgi_stdin(-1),
+      cgi_stdout(-1),
+      state(CGI_NOT_STARTED),
+      eof_reached(false),
+      child_exited(false), 
+      exit_status(0),
+      total_bytes_written(0),
+      total_bytes_read(0), 
+      start_time(0),
+      script_path(""),
+      interpreter_path("")
+      {}

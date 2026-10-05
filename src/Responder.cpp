@@ -159,6 +159,44 @@ static std::string intoToString(long num) {
     return dest;
 }
 
+bool Client::register_epollout()
+{
+    struct epoll_event ev;
+    std::memset(&ev, 0, sizeof(ev));
+
+    // Enable EPOLLOUT so the loop notifies you when socket is writable.
+    // Adding EPOLLRDHUP/EPOLLHUP/EPOLLERR catches premature disconnects while waiting to send.
+    ev.events = EPOLLOUT | EPOLLRDHUP | EPOLLERR | EPOLLHUP;
+    ev.data.fd = this->_client_fd;
+
+    if (epoll_ctl(this->epoll_fd, EPOLL_CTL_MOD, this->_client_fd, &ev) == -1)
+    {
+        std::cerr << "[ERROR] epoll_ctl EPOLL_CTL_MOD to EPOLLOUT failed on fd: " 
+                  << this->_client_fd << ": " << strerror(errno) << std::endl;
+        return false;
+    }
+    return true;
+}
+
+bool Client::register_epollin()
+{
+    struct epoll_event ev;
+    std::memset(&ev, 0, sizeof(ev));
+
+    // Enable EPOLLIN so the loop notifies you when socket is readable.
+    ev.events = EPOLLIN | EPOLLRDHUP | EPOLLERR | EPOLLHUP;
+    ev.data.fd = this->_client_fd;
+
+    if (epoll_ctl(this->epoll_fd, EPOLL_CTL_MOD, this->_client_fd, &ev) == -1)
+    {
+        std::cerr << "[ERROR] epoll_ctl EPOLL_CTL_MOD to EPOLLIN failed on fd: " 
+                  << this->_client_fd << ": " << strerror(errno) << std::endl;
+        return false;
+    }
+    return true;
+}
+
+
 
 void Client::sendErrorResponse(int statusCode) {
     std::cerr << "[ERROR] Generating error response with status code: " 
@@ -181,16 +219,28 @@ void Client::sendErrorResponse(int statusCode) {
     response.body.append(response.statusCode);
     response.body.append(" ");
     response.body.append(response.statusMessage);
+    if(statusCode == 404){
+        response.body.append("\r\n");
+        response.body.append(this->targetPath());
+        response.body.append("\r\n");
+        response.body.append(" ");
+    }
     response.body.append("</h1></center>\r\n<hr><center>webserv</center>\r\n</body>\r\n</html>\r\n");
 
     // 4. Set required headers
     response.headers["Content-Type"] = "text/html";
     response.headers["Content-Length"] = intoToString(response.body.size());
-    response.headers["Connection"] = "close";
+    if(statusCode == 400 || statusCode == 413 || statusCode == 414 || statusCode == 431
+        || statusCode == 502 )
+        response.headers["Connection"] = "close";
+    else
+        response.headers["Connection"] = "keep-alive";
 
     // 5. Serialize and transmit
     response.serialize(); //add status line and convert response to std::string to raw_response
     std::cout << "[DEBUG] Ready to send error response:\n" << response.raw_response << std::endl;
+    //register client fd for epollout
+    this->register_epollout();
     //sendResponse();
 }
 
@@ -250,56 +300,38 @@ std::string Response::getHttpStatusMessage(int statusCode) {
     }
 }
 
+bool Client::cgiCreateResponse(){
 
-
-void Server::sendCgiResponse(){
-
-    if(CgiHandler::isValidCgiOutput(_cgi.raw_output, _cgi.cgi_response, *this))
-    {
-        // std::cout << "[DEBUG CGI PARSING] Script Output parsed successfully." << std::endl;
-        // std::cout << "\n===========CGI OUTPUT=================\n";
-        // std::cout << "[DEBUG CGI PARSING] CGI Status Code: " << _cgi.cgi_response.cgi_statusCode << std::endl;
-        // std::cout << "[DEBUG CGI PARSING] CGI Status Message: " << _cgi.cgi_response.cgi_statusMessage << std::endl;
-        // std::cout << "[DEBUG CGI PARSING] CGI Headers:\n" << std::endl;
-        // for (std::map<std::string, std::string>::const_iterator it = _cgi.cgi_response.cgi_headers.begin(); it != _cgi.cgi_response.cgi_headers.end(); ++it)
-        // {
-        //     std::cout << it->first << ": " << it->second << std::endl;
-        // }
-        // std::cout << "\nCGI Body: \n" << _cgi.cgi_response.cgi_body << std::endl;     
-        // //send HTTP Response to client
-
-        response.reset();
-
-        // 2. Set status line details
-        response.statusCode = intoToString(_cgi.cgi_response.cgi_statusCode);
-        response.statusMessage = Response::getHttpStatusMessage(_cgi.cgi_response.cgi_statusCode);
-
-        // 3. Build default error HTML body
-        response.body.reserve(_cgi.cgi_response.cgi_body.size());
-        response.body.append(_cgi.cgi_response.cgi_body);
-
-        // 4. Forward CGI headers first (excluding internal CGI status)
-        response.headers = _cgi.cgi_response.cgi_headers;
-
-        if (response.headers.find("content-type") == response.headers.end()) {
-            response.headers["content-type"] = "text/html";}
-
-        // 5. Set required headers
-        response.headers["content-length"] = intoToString(response.body.size());
-        response.headers["connection"] = (this->getCgiProcess().cgi_response.cgi_keep_alive) ? "keep-alive" : "close";
-
-        // 6. Serialize and transmit
-        response.serialize(); //add status line and convert response to std::string to raw_response
-        std::cout << "[DEBUG] Ready to send error response:\n" << response.raw_response << std::endl;
-        send(this->_client_fd, response.raw_response.c_str(), response.raw_response.size(), 0);
+    if(!CgiHandler::parseCgiOutput(cgi.cgi_response, cgi.raw_output)){
+        std::cerr << "[ERROR] Failed to parse CGI output." << std::endl;
+        return false; //invalid CGI output, send 502 Bad Gateway  // 502 for gateway/process communication failures. The Server could not communicate with the CGI process (Gateway) properly. = 502 Bad Gateway
     }
-    else
-    {
-        std::cout << "[ERROR] CGI OUTPUT: " << _cgi.raw_output << std::endl;
-        std::cout << "[ERROR]  Failed to parse CGI output." << std::endl;
-        Cgi::cgiFail()
-        sendErrorResponse(_cgi.cgi_response.cgi_statusCode); // 502 for gateway/process communication failures. The Server could not communicate with the CGI process (Gateway) properly. = 502 Bad Gateway
-    }
+    response.reset();
+
+    // 2. Set status line details
+    response.statusCode = intoToString(cgi.cgi_response.cgi_statusCode);
+    response.statusMessage = Response::getHttpStatusMessage(cgi.cgi_response.cgi_statusCode);
+
+    // 3. Build default error HTML body
+    response.body.reserve(cgi.cgi_response.cgi_body.size());
+    response.body.append(cgi.cgi_response.cgi_body);
+
+    // 4. Forward CGI headers first (excluding internal CGI status)
+    response.headers = cgi.cgi_response.cgi_headers;
+
+    if (response.headers.find("content-type") == response.headers.end()) {
+        response.headers["content-type"] = "text/html";}
+
+    // 5. Set required headers
+    response.headers["content-length"] = intoToString(response.body.size());
+    response.headers["connection"] = (cgi.cgi_response.cgi_keep_alive) ? "keep-alive" : "close";
+
+    // 6. Serialize and transmit
+    response.serialize(); //add status line and convert response to std::string to raw_response
+    std::cout << "[DEBUG] Ready to send valid http response from cgi output:\n" << response.raw_response << std::endl;
+    this->register_epollout();
+    std::cout << "[DEBUG] Registered epollout for client: " << this->_client_fd << std::endl;
+    return true;
 }
 
 

@@ -81,7 +81,7 @@ void Server::check_and_rm_stale()
 		if (timestamp().tv_sec - last.tv_sec > TIMEOUT_SEC)
 			remove_client(fd);
 	}
-	_last_sweep = timestamp();
+	//_last_sweep = timestamp();
 }
 
 // Server::Server() : _server_fd(-1), _epoll_fd(-1), _server_address(), _last_sweep(timestamp())
@@ -225,6 +225,27 @@ bool Server::respond(Client& cli, int fd)
 
 
 
+Client* Server::findOwner(int fd)
+{
+    // Find the owner of a given file descriptor
+    std::map<int,int>::iterator cgiFd = _cgi_map.find(fd);
+    int owner = -1;
+	if(cgiFd != _cgi_map.end()){
+		owner = cgiFd->second; // 
+	}
+	else{
+		owner = fd;   // not a cgifd
+	}
+
+    std::map<int,Client>::iterator c = _client_map.find(owner);
+	if(c == _client_map.end()){
+		return NULL; //owner not found, maybe disconnected
+	}
+	else{
+		return &c->second; //return pointer to client
+	}
+}
+
 
 bool Server::epollLoop()
 {
@@ -240,70 +261,85 @@ bool Server::epollLoop()
 			int epoll_notified_fd = events[i].data.fd;
 			uint32_t ev_mask = events[i].events;
 			
+			// LISTENING SOCKET
 			if (epoll_notified_fd == _server_fd)
 			{
 				try {
-                this->acceptClient();
+                	this->acceptClient();
             	} catch (const std::exception& e) {
-                std::cerr << "acceptClient error: " << e.what() << std::endl;
+                	std::cerr << "acceptClient error: " << e.what() << std::endl;
 				}
 				continue;
             }
 			//else //else should not be here, it can be both multipl in one wait wakeup
-			
-			std::map<int, Client>::iterator it = this->_client_map.find(epoll_notified_fd);
-			if (it == this->_client_map.end())
-        	{
-            	// Socket event fired for an untracked FD (already closed/removed)
-            	continue;
-        	}
 
-			Client& cli = it->second;
+			// PIPE FD
+			Client* owner = findOwner(epoll_notified_fd);
+			if (!owner)
+				continue;                       // untracked/stale fd
+			Client& cli = *owner;
 
 			try
 			{
-				// Handle disconnect or errors first
-				if (ev_mask & (EPOLLERR | EPOLLHUP | EPOLLRDHUP))
+				// CGI STDIN PIPE: write request body to script
+				if (epoll_notified_fd == cli.cgi.cgi_stdin)
 				{
-					std::cout << "[DEBUG] Disconnect/Error on client fd: " << epoll_notified_fd << std::endl;
-					this->remove_client(epoll_notified_fd);
-					continue;
+					if (ev_mask & (EPOLLOUT | EPOLLERR))
+						writeCgi(cli);
 				}
-				// 1. CLIENT BROWSER SOCKET: Reading HTTP request
-				else if (epoll_notified_fd == cli._client_fd && (ev_mask & EPOLLIN))
+				// CGI STDOUT PIPE: read script output (HUP just means the script closed its end)
+				else if (epoll_notified_fd == cli.cgi.cgi_stdout)
 				{
-					std::cout << "[DEBUG] EPOLL IN Triggered for client fd: " << cli._client_fd << std::endl;
-					handleClientRead(cli);
+					if (ev_mask & (EPOLLIN | EPOLLHUP | EPOLLERR))
+						readCgi(cli);
 				}
-				// 2. CLIENT BROWSER SOCKET: Writing HTTP response back to browser
-				else if (epoll_notified_fd == cli._client_fd && (ev_mask & EPOLLOUT))
+				// CLIENT SOCKET
+				else if (epoll_notified_fd == cli._client_fd)
 				{
-					std::cout << "[DEBUG] EPOLL OUT Triggered for client fd: " << cli._client_fd << std::endl;
-					handleClientWrite(cli);
+					if (ev_mask & (EPOLLERR | EPOLLHUP | EPOLLRDHUP))
+					{
+						remove_client(cli._client_fd);
+						continue;
+					}
+					if (ev_mask & EPOLLIN)
+						handleClientRead(cli);
+					if (_client_map.count(epoll_notified_fd) && (ev_mask & EPOLLOUT))
+						handleClientWrite(cli);   // re-check: the read may have removed the client
 				}
-				// 3. CGI STDIN PIPE: Ready to write HTTP request body to CGI script
-				else if (epoll_notified_fd == cli.getCgiProcess().cgi_stdin && (ev_mask & EPOLLOUT))
-				{
-					cli.writeCgi(_client_map);  //An EPOLLOUT event on a pipe write-end is triggered simply by the availability of free space in the kernel pipe buffer, provided the read-end remains open.
-				}
-				// 4. CGI STDOUT PIPE: Ready to read output from CGI script
-				else if (epoll_notified_fd == cli.getCgiProcess().cgi_stdout && (ev_mask & (EPOLLIN | EPOLLHUP)))
-				{
-					readCgi(cli);
-				}
+				// else: stale _cgi_map entry pointing at a client whose pipes were already reset -> ignore
 			}
-			catch(const std::exception& e)
+			catch (const std::exception& e)
 			{
 				std::cerr << e.what() << '\n';
-				remove_client(epoll_notified_fd);
+				remove_client(cli._client_fd);    // NOT epoll_notified_fd, it may be a pipe fd
 			}
 		}
+		time_t now = timestamp().tv_sec;
 		//make function that sweeps every now and then even if there wasnt a timeout, but like in time like 10x or 100x the timeout amount, so it doesnt impact performance too much
-		if (timestamp().tv_sec - _last_sweep.tv_sec > TIMEOUT_SEC)
+		if (now - _last_sweep.tv_sec > TIMEOUT_SEC)
 		{
 			std::cout << "checking connections" << std::endl;
+			
+			_last_sweep.tv_sec = now;
+			// Safe iteration over client map
+            std::map<int, Client>::iterator it = _client_map.begin();
+            while (it != _client_map.end())
+            {
+                Client& cli = it->second;
+                
+                // Only inspect primary client sockets (avoids duplicate sweeps on alias FDs)
+                if (it->first == cli._client_fd)
+                {
+                    // 1. Check CGI script health/timeouts
+                    if (cli.cgi.state == CGI_RUNNING) {
+                        cgiCheckTimeout(cli);
+                    }
+                }
+                ++it;
+            }
 			check_and_rm_stale();
 		}
+
 	}
 	return true;
 }

@@ -184,7 +184,7 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
 
     case RES_CGI_SCRIPT:
       std::cout << "Executing CGI script: " << cli.targetPath() << std::endl;
-      this->runCgi(cli); //runCgi() will handle the CGI execution and response generation
+      this->serve_Cgi(cli); //serve_Cgi() will handle the CGI execution and response generation
       break;
 
     case RES_DIRECTORY:
@@ -199,6 +199,7 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
     case RES_ERROR:
       std::cout << "[ERROR] Requested Path was not valid in inspecr_target(). Status: " 
                 << cli.statusCode() << " " << std::endl;
+      cli.sendErrorResponse(cli.statusCode());
       break; // inspect_targetalready set error response (e.g., 404, 405) or redirect
   }
 }
@@ -270,11 +271,9 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
     {
         
         this->static_or_cgi(loc); //check uri extension for .py
-        std::cout << "[DEBUG] static_or_cgi returned status code: " << _statusCode << std::endl;
-
+        std::cout << "[DEBUG] File is  of type [0 static, 1 cgi] :" << _type << std::endl;    
 	      if(_type != RES_CGI_SCRIPT){
           // need to add logic here to check if file is readable, if not, send 403 forbidden
-          // std::cout << "[DEBUG] Resolved target is a regular file: " << target_path << std::endl;
           _type = RES_STATIC_FILE;
         }
         return; //with PS ERROR Code
@@ -296,12 +295,21 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
 void Server::handle_request(Client& cli)
 {
     const LocationBlock* loc = ConfigParser::findLocation(cli.getServerBlock(), cli.getParser().request.path); // returns default one if no match was found
+    // if (!loc) {
+    //     std::cout << "[ERROR] No matching location block found for request path: " << cli.getParser().request.path << std::endl;
+    //     cli.sendErrorResponse(404); // Not Found
+    //     return;
+    // }
+
     const std::string& method = cli.getParser().request.method;
 
     if (!cli.is_method_allowed(loc, method)) {
+        std::cout << "[ERROR] Method " << method << " not allowed for location: " << (loc ? loc->path : "NULL") << std::endl;
         cli.sendErrorResponse(405); // Method Not Allowed
         return;
     }
+    std::cout << "[DEBUG] Method " << method << " is allowed for location: " << (loc ? loc->path : "NULL") << std::endl;
+    
     // 1. Routing. Check Uri path against servers{} location blocks in config file
     if (!cli.get_target_path(loc)){
         cli.sendErrorResponse(500); // Internal Server Error
@@ -309,16 +317,16 @@ void Server::handle_request(Client& cli)
     }
     std::cout << "[DEBUG] Resolved target path: " << cli.targetPath() << std::endl;
 
-    if (method == "DELETE")
-        return handleDelete(cli);  
+    if (method == "DELETE"){
+        std::cout << "[DEBUG] DELETE request received" << std::endl;
+        //return handleDelete(cli);  
+    }
 
     // 2. Resolve filesystem object
     cli.inspect_target(loc, cli.targetPath()); 
-
-    ResourceType type = cli.getResourceType();
-    // std::cout << "[DEBUG] Resolved target type: " << type << ". INFO:  0 Static,1 CGI, 2 Directory,3 Handeled or error" << std::endl;
+    std::cout << "[DEBUG] Resolved target type: " << cli.getResourceType() << ". INFO:  0 Static,1 CGI, 2 Directory,3 Handeled or error" << std::endl;
     
-    this->serve_target(cli, type, loc);
+    this->serve_target(cli, cli.getResourceType(), loc);
 }
 
 // ────────────────────────────────────────────────────────────────────────

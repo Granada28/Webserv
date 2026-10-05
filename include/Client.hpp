@@ -50,9 +50,9 @@ public:
 	Responder			respond;
 
 	int					_client_fd;
-    const int&           epoll_fd; // For registering CGI stdout with epoll
-	bool				keep_alive;
-	// std::ifstream		_client_stream;
+    const int&          epoll_fd; // reference to the epoll fd in Server, needed for epoll_ctl in cgiAddToEpoll
+	bool                keep_alive;
+	// need IP address for builing envMap for CGI
 	
 	char				out_buffer[CLIENT_BUFFER_SIZE];
 	std::string			_input_buffer;
@@ -61,14 +61,16 @@ public:
 	ClientState			_state;
 	timespec			_last_activity;
     Response            response;
+    CgiProcess          cgi;
 
     // -------------------------
     // Responding
     // -------------------------
 
     void sendErrorResponse(int statusCode);
-    //void Client::sendResponse(int statusCode);
-    voidcgiSendResponse();
+    bool cgiCreateResponse();
+    bool register_epollout();
+    bool register_epollin();
 
 	// -------------------------
     // Request / routing
@@ -79,14 +81,12 @@ public:
 	bool is_method_allowed(const LocationBlock* loc, const std::string& method);
 	void inspect_target(const LocationBlock* loc, const std::string& target_path);
 	void static_or_cgi(const LocationBlock* loc);
-
-	// -------------------------
-    // CGI
-    // -------------------------
-    void    runCgi(Client& cli);
-    void    writeCgi( std::map<int, Client>& _client_map);
-    void    readCgi(Client& cli);
 	
+    //Cgi 
+    void buildEnvMap();
+    void cgiFail(int status, std::map<int, int>& cgi_client_map);
+    void cgiUnregisterFd(int& fd, std::map<int, int>& cgi_client_map);
+
 	// -------------------------
     // Accessors
     // -------------------------
@@ -99,8 +99,6 @@ public:
     const ServerBlock&      getServerBlock() const {return *_serverBlock;}
     HttpParser&             getParser() {return parser;}
     const                   HttpParser& getParser() const {return parser;}
-    CgiProcess&             getCgiProcess() {return _cgi;}
-    const CgiProcess&       getCgiProcess() const {return _cgi;}
     int                     getServerPort() const {return _server_port;}
     //const int&              getClientFd() const {return _client_fd;} //need this if client fd is private
 
@@ -112,7 +110,6 @@ private:
     int             _statusCode;
     ResourceType    _type;
 
-    CgiProcess          _cgi;
     const ServerBlock*  _serverBlock;
     const ConfigParser& _config;
 };

@@ -180,11 +180,11 @@ static void updateKeepAlive(bool& cgi_keep_alive, const std::map<std::string, st
     Problem: Some scripts emit \n instead of \r\n. 
     I need to check for \r after getline stripped away \n automatically and take away \r manually.
 */
-bool CgiHandler::parseHeaderBlock(CgiResponse& cgi_response, const std::string& HeaderBlock){
+bool CgiHandler::parseHeaders(CgiResponse& cgi_response, const std::string& HeaderBlock){
 
     std::istringstream stream(HeaderBlock);
     std::string line;
-
+    std::cout << "[DEBUG] block=[" << HeaderBlock << "] size=" << HeaderBlock.size() << std::endl;
     //populate header map of cgiResponse struct
     while (std::getline(stream, line)) {
 
@@ -228,7 +228,7 @@ bool CgiHandler::parseHeaderBlock(CgiResponse& cgi_response, const std::string& 
         }
         cgi_response.cgi_headers[key] = val;
     }
-
+    std::cout << "[DEBUG] map size=" << cgi_response.cgi_headers.size() << std::endl;
     updateKeepAlive(cgi_response.cgi_keep_alive, cgi_response.cgi_headers);
     // RFC 3875 check: Must have at least Content-Type OR Location
     bool hasContentType = cgi_response.cgi_headers.find("content-type") != cgi_response.cgi_headers.end();
@@ -260,43 +260,41 @@ bool CgiHandler::parseHeaderBlock(CgiResponse& cgi_response, const std::string& 
     return true;
 }
 
+bool CgiHandler::splitHeadersBody(const std::string& raw_output, CgiResponse& cgi_response){
 
-
-//called from  cgi_to_http_response
-bool CgiHandler::parseCgiOutput(Client& cli)
-{
-    // std::cout << "[DEBUG] Raw CGI Output received from script:\n" << cli.getCgiProcess().raw_output << std::endl;
+    // std::cout << "[DEBUG] Raw CGI Output received from script:\n" << cli.cgi.raw_output << std::endl;
     // Find the end of header (== find the empty line). Scripts use \r\n or \n as line delimiter => "\r\n\r\n" or "\n\n" as empty line
-    size_t header_end = cli.getCgiProcess().raw_output.find("\r\n\r\n");
+    size_t header_end = raw_output.find("\r\n\r\n");
     size_t delim_len = 4;
     if (header_end == std::string::npos) {
-        header_end = cli.getCgiProcess().raw_output.find("\n\n");
+        header_end = raw_output.find("\n\n");
         delim_len = 2;
     }
-
+    
     // Invalid CGI output (no blank line separator found)
     if (header_end == std::string::npos)
         return false;
+
     std::cout << "[DEBUG CGI Parsing] CGI Output Header Block found. Header length: " << header_end << " bytes." << std::endl;
-    //populate cgi_response struct
-    cli.getCgiProcess().cgi_response.cgi_body = cli.getCgiProcess().raw_output.substr(header_end + delim_len);
+    cgi_response.raw_headers = raw_output.substr(0, header_end);
 
-    //Parse and validate HeaderBlock from cgi output
-    std::string cgi_HeaderBlock = cli.getCgiProcess().raw_output.substr(0, header_end); //Get Header part as string
-    if(!CgiHandler::parseHeaderBlock(cli.getCgiProcess().cgi_response, cgi_HeaderBlock))
-    return false;
-    std::cout << "[DEBUG CGI Parsing] I AM HERE AFTER HEADERBLOCK" << std::endl;
-
+    cgi_response.cgi_body = raw_output.substr(header_end + delim_len);
     return true;
 }
 
+//called from  cgi_to_http_response
+bool CgiHandler::parseCgiOutput(CgiResponse& cgi_response, const std::string& raw_output){
 
-bool CgiHandler::isValidCgiOutput(std::string& cgi_output, CgiResponse& cgi_response, Client& cli){
-    std::cout << "[DEBUG CGI Parsing] I AM HERE IN isValidCgiOutput" << std::endl;
-    if (cgi_output.empty())
+    std::cout << "[DEBUG CGI Parsing] Raw Output:" << std::endl << raw_output << std::endl;
+    if (raw_output.empty())
         return false;
-    (void)cgi_response; // Avoid unused variable warning if not used in this function
-    if (!CgiHandler::parseCgiOutput(cli))
+    
+    if(!CgiHandler::splitHeadersBody(raw_output, cgi_response))  
+        return false; //invalid CGI output, send 502 Bad Gateway
+    std::cout << "[DEBUG CGI Parsing] Raw Headers: " << cgi_response.raw_headers << std::endl;
+
+    //Parse and validate HeaderBlock from cgi output
+    if(!CgiHandler::parseHeaders(cgi_response, cgi_response.raw_headers))
         return false;
 
     return true;

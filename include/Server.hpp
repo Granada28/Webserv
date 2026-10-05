@@ -11,12 +11,20 @@
 /* ************************************************************************** */
 
 #ifndef SERVER_HPP
-# define SERVER_HPP
+#define SERVER_HPP
 
 #include "tempMono.hpp"
 #include "Client.hpp"
 #include "Responder.hpp"
 #include "ConfigParser.hpp"
+
+enum FdType { FD_LISTEN, FD_CLIENT, FD_CGI_IN, FD_CGI_OUT };
+
+struct FdInfo
+{
+    FdType type;
+    int    client_fd;   // owning client (== fd itself for FD_CLIENT)
+};
 
 class Server
 {
@@ -33,6 +41,7 @@ class Server
 		
 		//epoll loop
 		int		acceptClient();
+		Client* findOwner(int fd);
 		void	handleClientRead(Client& cli);
 		void    readCgi(Client& cli);
 		void	writeCgi(Client& cli);
@@ -42,8 +51,11 @@ class Server
 		void	remove_client(int fd);
 		void	remove_all_clients();
 		void	check_and_rm_stale();
+		
+		//cgi Process
 		static void closeFd(int& fd);
-
+		
+		
 		//getter
 		const int& getEpollFd() const { return _epoll_fd; }		//need it to register CGI
 		
@@ -53,8 +65,10 @@ class Server
 		int						_epoll_fd;
 		sockaddr_in				_server_address;
 
-		std::map<int, Client&>	_client_map;
-		std::map<int, int>		_cgi_to_client;  
+		std::map<int, Client>	_client_map;
+		std::map<int, int>		_cgi_map;
+		std::map<int, FdInfo>   _fd_map;       // every fd epoll knows about
+
 		epoll_event				_events[MAX_CLIENT_AMOUNT];
 		timespec				_last_sweep;
 
@@ -63,17 +77,20 @@ class Server
 		void	serve_target(Client& cli, ResourceType type, const LocationBlock* loc);
 		void	serve_directory(Client& cli, const std::string& targetPath, const LocationBlock* loc);
 		void 	serve_static_file(Client& cli, const std::string& targetPath);
+		void	serve_Cgi(Client& cli);
 
-				//cgi
-		void 	cgiFail(Client& cli, int status);
-		void	finishCgi(cli);
-		void	unregisterCgiFd(int& fd);
+		//Monitor CGi Process
+		bool cgiAddToEpoll(const int& client_fd, const int& pipe_fd, uint32_t events);
+		void cgiFail(Client& cli, int status);
+		void cgiOutputToResponse(Client& cli);
+		void cgi_check_child_exit(Client& cli); //could be bool and of CgiHandler or Client.hpp
+		void cgiCheckTimeout(Client& cli);
+		void cgiUnregisterFd(int& fd);
+		void cgiComplete(Client& cli);
 };
-
-timespec timestamp();
-
-bool add_to_epoll(const int& epoll_fd, const int& fd, uint32_t events);
-bool set_nonblocking(const int& fd);
+	
+timespec 	timestamp();
+bool		set_nonblocking(const int& fd);
 
 
 #endif

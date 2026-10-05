@@ -1,7 +1,7 @@
 #include "Server.hpp"
 
-static voidcgiKillProcess(Client& cli){
-    CgiProcess& cgi = cli.getCgiProcess();
+static void cgiKillProcess(Client& cli){
+    CgiProcess& cgi = cli.cgi;
     if (cgi.pid <= 0)
         return;                                       // no child, or already reaped
 
@@ -15,62 +15,61 @@ static voidcgiKillProcess(Client& cli){
     cgi.pid = -1;                                     // r > 0 or r < 0: nothing left to reap
 }
 
-void closeFd(int& fd)
+void Client::cgiUnregisterFd(int& fd, std::map<int, int>& cgi_client_map)
 {
     if (fd == -1)
         return;
+    epoll_ctl(epoll_fd, EPOLL_CTL_DEL, fd, NULL);
     close(fd);
+    cgi_client_map.erase(fd);
     fd = -1;
 }
 
-void Server::cgiUnregisterFd(int& fd)
+void Client::cgiFail(int status, std::map<int, int>& cgi_client_map)
 {
-    if (fd == -1)
-        return;
-    epoll_ctl(_epoll_fd, EPOLL_CTL_DEL, fd, NULL);
-    close(fd);
-    this->cgi_to_client.erase(fd);
-    fd = -1;
-}
-
-
-void Server::cgiFail(Client& cli, int status)
-{
-   CgiProcess& cgi = cli.getCgiProcess();
    if(cgi.state != CGI_COMPLETE){
-    cgiUnregisterFd(cgi.cgi_stdin);     // epoll DEL, close, erase alias, set fd to -1 (safe to call twice)
-    cgiUnregisterFd(cgi.cgi_stdout);    //
-    cgiKillProcess(cli);                              // kill if still running, waitpid
+    cgiUnregisterFd(cgi.cgi_stdin, cgi_client_map);     // epoll DEL, close, erase alias, set fd to -1 (safe to call twice)
+    cgiUnregisterFd(cgi.cgi_stdout, cgi_client_map);    //
+    cgiKillProcess(*this);                              // kill if still running, waitpid
    }
-   cli.getCgiProcess().state = CGI_ERROR;
-   cli.sendErrorResponse(status);                      // queue the response, enable EPOLLOUT on the client socket
+   cgi.state = CGI_ERROR;
+   this->sendErrorResponse(status);                      // queue the response, enable EPOLLOUT on the client socket
 }
 
-voidf Server::finishCgi(Client& cli){
-   cgiUnregisterFd(cli);
-   cgiSendResponse(cli);
+void Server::closeFd(int& fd)
+{
+    if (fd == -1)
+        return;
+    close(fd);
+    fd = -1;
 }
+
 
 void Server::cgiCheckTimeout(Client& cli){
-    CgiProcess& cgi = cli.getCgiProcess();
+    CgiProcess& cgi = cli.cgi;
 
     if (cgi.state != CGI_RUNNING)
         return;
 
-    if (now - cli.cgiStartTime() > CGI_TIMEOUT_SEC)
+    if (time(NULL) - cli.cgi.start_time >= CGI_TIMEOUT_SEC)
     {
-        cgiFail(cli, 504);
+        cli.cgiFail(504, _cgi_map); //Sets state to CGI_ERROR //504 for gateway timeout. The Server did not receive a timely response from the CGI process (Gateway) = 504 Gateway Timeout
         return;
     }
 
     cgi_check_child_exit(cli);
     
     if(cgi.child_exited && cgi.eof_reached){
-        this->cgiFinalize(cli); //Sets state to CGI_COMPLETE
+        this->cgiComplete(cli); //Sets state to CGI_COMPLETE
         return;
     }
     else if (cgi.child_exited && !cgi.eof_reached){
-        this->cgiFail(cli);
+        std::cout << "[DEBUG] CGI child process closed its write end of the pipe but is still running." << std::endl;
+        //if the parent process is stuck in EPOLLOUT trying to write the request body to cgi_stdin, The child died early without reading all input. in this case abort
+        if (cgi.cgi_stdin != -1) {
+            Server::closeFd(cgi.cgi_stdin);
+        }
+        return;
     }
     // waitpid return 0 (pid == 0)means child is still running
 }
