@@ -116,9 +116,8 @@ void Server::serve_Cgi(Client& cli)
         
         std::cout << "[DEBUG] Added CGI stdin to epoll" << std::endl;
     }
-    sleep(1); // Give the child process a moment to start and potentially write output before the parent continues. This is a simple way to avoid race conditions in this example. In production, consider using proper synchronization mechanisms.
+    //sleep(7); // for testing timeout
     std::cout << "[DEBUG] CGI process started with PID: " << cli.cgi.pid << std::endl;
-    //exit(0);
     return;        
 }
 

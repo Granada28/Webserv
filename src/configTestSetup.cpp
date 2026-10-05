@@ -13,15 +13,6 @@ const ConfigParser& ConfigParser::setup_test(){
     cgiLoc.cgiPath = "/usr/bin/python3";
     cgiLoc.client_max_body_size = 1048576; // 1MB
 
-    // LocationBlock new;
-    // cgiLoc.path = "/cgi-bin";
-    // cgiLoc.root = "./cgi-bin";
-    // cgiLoc.allowed_methods.push_back("GET");
-    // cgiLoc.allowed_methods.push_back("POST");
-    // cgiLoc.index = "";
-    // cgiLoc.autoindex = false;
-    // cgiLoc.cgiPath = "/usr/bin/python3";
-    // cgiLoc.client_max_body_size = 1048576; // 1MB
 
     // 2. Manually configure ServerBlock
     ServerBlock srv;
