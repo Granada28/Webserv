@@ -73,7 +73,7 @@ public:
 
     void sendErrorResponse(int statusCode);
     //void Client::sendResponse(int statusCode);
-    void create_cgi_response();
+    voidcgiSendResponse();
     
     // -------------------------
     // Request / routing
@@ -116,7 +116,7 @@ public:
     int                 getStatusCode() const {return _statusCode;}
     const int&          getClientFd() const {return _client_fd;}
 
-    CgiEnum getCgiState() const {return _cgi.state;}
+    CgiState getCgiState() const {return _cgi.state;}
 private:
     int             _client_fd;
     int             _server_port;

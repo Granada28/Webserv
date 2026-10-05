@@ -26,7 +26,7 @@ class Client;
 struct HttpRequest;
 
 //int test_waitpid(Client& cli); //for testing
-enum CgiEnum
+enum CgiState
 {
     CGI_RUNNING,
     CGI_COMPLETE,
@@ -45,16 +45,19 @@ struct CgiResponse
 
 struct CgiProcess
 {
-    CgiEnum     state;
     pid_t       pid;
     int         cgi_stdin;
     int         cgi_stdout;
+    CgiState    state;
+    bool        eof_reached;   // Set to true when read() == 0
+    bool        child_exited;  // Set to true when waitpid() > 0
+    int         exit_status;   // Stores status from waitpid
+};
 
 
     size_t      total_bytes_written; //to childs  stdin
     size_t      total_bytes_read; //from child stdout
     time_t      start_time;
-    bool        error;
     bool        pipe_closed;
 
 

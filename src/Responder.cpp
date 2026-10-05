@@ -252,7 +252,7 @@ std::string Response::getHttpStatusMessage(int statusCode) {
 
 
 
-void Client::create_cgi_response(){
+void Server::sendCgiResponse(){
 
     if(CgiHandler::isValidCgiOutput(_cgi.raw_output, _cgi.cgi_response, *this))
     {
@@ -297,6 +297,7 @@ void Client::create_cgi_response(){
     {
         std::cout << "[ERROR] CGI OUTPUT: " << _cgi.raw_output << std::endl;
         std::cout << "[ERROR]  Failed to parse CGI output." << std::endl;
+        Cgi::cgiFail()
         sendErrorResponse(_cgi.cgi_response.cgi_statusCode); // 502 for gateway/process communication failures. The Server could not communicate with the CGI process (Gateway) properly. = 502 Bad Gateway
     }
 }

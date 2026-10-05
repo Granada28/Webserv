@@ -68,7 +68,7 @@ public:
 
     void sendErrorResponse(int statusCode);
     //void Client::sendResponse(int statusCode);
-    void create_cgi_response();
+    voidcgiSendResponse();
 
 	// -------------------------
     // Request / routing

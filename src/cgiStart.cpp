@@ -21,7 +21,7 @@ bool CgiHandler::execCgi(CgiProcess& _cgi, Client& cli)
         return false;
     }
 
-    int pid = fork();
+    pid_t pid = fork();
     if (pid < 0) {
         close(parent_to_child[0]); close(parent_to_child[1]);
         close(child_to_parent[0]); close(child_to_parent[1]);
@@ -88,19 +88,19 @@ void Server::runCgi(Client& cli)
         return;
     }
 
-    CgiState& cgi = cli.getCgiProcess();
+    CgiProcess& cgi = cli.getCgiProcess();
 
     cgi.state = CGI_RUNNING;
     cgi.start_time = time(NULL);
     
     //Always set nonblocking
     if(!set_nonblocking(cgi.cgi_stdin || set_nonblocking(cgi.cgi_stdout){
-        failCgi(cli);
+        cgiFail(cli);
         return;
     }
     
     if(!addPipe_to_epoll(this->epoll_fd, cgi.cgi_stdout, EPOLLIN)){    //Setup epoll for READING output
-        failCgi(cli);
+        cgiFail(cli);
         return;
     }
     std::cout << "[DEBUG] Added CGI stdout to epoll" << std::endl;
@@ -118,7 +118,7 @@ void Server::runCgi(Client& cli)
         cgi.bytes_left = body.size();
         cgi.total_bytes_written = 0;
         if(!addPipe_to_epoll(cli, cgi.cgi_stdin, EPOLLOUT)){    //Setup epoll for READING output
-            failCgi(cli);
+            cgiFail(cli);
             return;
         }
         std::cout << "[DEBUG] Added CGI stdin to epoll" << std::endl;

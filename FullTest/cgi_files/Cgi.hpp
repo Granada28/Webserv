@@ -26,7 +26,7 @@ class Client;
 struct HttpRequest;
 
 //int test_waitpid(Client& cli); //for testing
-enum CgiEnum
+enum CgiState
 {
     CGI_RUNNING,
     CGI_COMPLETE,
@@ -45,7 +45,7 @@ struct CgiResponse
 
 struct CgiProcess
 {
-    CgiEnum     state;
+    CgiState     state;
     pid_t       pid;
     int         cgi_stdin;
     int         cgi_stdout;

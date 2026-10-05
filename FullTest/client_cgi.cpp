@@ -17,7 +17,7 @@ void Client::readCgi_child_finished(int status) {
             // Child returned 0
             // Success! The script finished normally and returned 0.
             std::cout << "[DEBUG] CGI exited successfully." << std::endl;
-            Client::create_cgi_response(); //result > 0 and exit_code == 0: Success! Parse the _cgi.raw_output and send the 200 OK response.
+            Client::sendCgiResponse(); //result > 0 and exit_code == 0: Success! Parse the _cgi.raw_output and send the 200 OK response.
             return;
         } 
         else

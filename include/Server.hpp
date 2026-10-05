@@ -65,7 +65,7 @@ class Server
 		void 	serve_static_file(Client& cli, const std::string& targetPath);
 
 				//cgi
-		void 	failCgi(Client& cli, int status);
+		void 	cgiFail(Client& cli, int status);
 		void	finishCgi(cli);
 		void	unregisterCgiFd(int& fd);
 };

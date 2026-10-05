@@ -115,7 +115,7 @@ std::string Response::getHttpStatusMessage(int statusCode) {
 
 
 
-void Client::create_cgi_response(){
+void Client::sendCgiResponse(){
 
     if(CgiHandler::isValidCgiOutput(_cgi.raw_output, _cgi.cgi_response, *this))
     {
