@@ -51,7 +51,7 @@ void Server::cgiCheckTimeout(Client& cli){
     if (cgi.state != CGI_RUNNING)
         return;
 
-    if (time(NULL) - cli.cgi.start_time >= CGI_TIMEOUT_SEC)
+    if (time(NULL) - cli.cgi.start_time >= CGI_CLIENT_TIMEOUT_SEC)
     {
         cli.cgiFail(504, _cgi_map); //Sets state to CGI_ERROR //504 for gateway timeout. The Server did not receive a timely response from the CGI process (Gateway) = 504 Gateway Timeout
         return;

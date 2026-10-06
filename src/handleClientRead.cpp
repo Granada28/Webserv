@@ -358,6 +358,7 @@ void Server::handleClientRead(Client& cli)
 
 	//3. RECV SUCCESFULL, now feed parser, possibly multiple requests or partial requests in buffer
 	cli.parser.feed(buf, static_cast<size_t>(rval));
+	cli._last_activity.tv_sec = timestamp().tv_sec;
 
 	while (true)
     {

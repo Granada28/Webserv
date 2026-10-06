@@ -20,7 +20,7 @@
 #include <ctime>
 
 #define MAX_CGI_OUTPUT 1048576 // 1 MB
-#define CGI_TIMEOUT_SEC 5 // 5 seconds
+#define CGI_CLIENT_TIMEOUT_SEC 5 // 5 seconds
 
 
 //int test_waitpid(Client& cli); //for testing

@@ -10,21 +10,23 @@
 */
 void Server::writeCgi(Client& cli) {
 
-    const std::string& body = cli.parser.request.body;
-
+	const std::string& body = cli.parser.request.body;
+	
     if (cli.cgi.cgi_stdin == -1)
-        return;
-
+	return;
+	
     size_t left = body.size() - cli.cgi.total_bytes_written;
     size_t chunk = (left < 65536) ? left : 65536;       // cap per event to not overload write call
-
+	
     ssize_t n = write(
-                cli.cgi.cgi_stdin,
-                body.c_str() + cli.cgi.total_bytes_written,
-                chunk
-            );
-    if (n > 0)
-        cli.cgi.total_bytes_written += static_cast<size_t>(n);  
+		cli.cgi.cgi_stdin,
+		body.c_str() + cli.cgi.total_bytes_written,
+		chunk
+	);
+    if (n > 0){
+		cli._last_activity.tv_sec = timestamp().tv_sec;
+		cli.cgi.total_bytes_written += static_cast<size_t>(n);  
+	}
 
     if (cli.cgi.total_bytes_written >= body.size())
         cli.cgiUnregisterFd(cli.cgi.cgi_stdin, _cgi_map);                    // closing gives the script EOF

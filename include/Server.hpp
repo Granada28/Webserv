@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   Server.hpp                                         :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
+/*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:01:16 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/29 16:40:53 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/10/06 16:10:50 by jpaselt          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -65,12 +65,14 @@ class Server
 		int						_epoll_fd;
 		sockaddr_in				_server_address;
 
-		std::map<int, Client>	_client_map;
+		std::map<int, Client*>	_client_map;
 		std::map<int, int>		_cgi_map;
 		std::map<int, FdInfo>   _fd_map;       // every fd epoll knows about
 
 		epoll_event				_events[MAX_CLIENT_AMOUNT];
 		timespec				_last_sweep;
+
+		void timeoutMonitor(time_t now);
 
 		//From inside handleClientRead
 		void	handle_request(Client& cli);

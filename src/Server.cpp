@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   Server.cpp                                         :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
+/*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:39:09 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/29 20:24:43 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/10/06 16:15:17 by jpaselt          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -30,33 +30,19 @@ timespec timestamp()
 }
 
 /**
- * @brief in Progress, plan is for it to be an easy insertion function for a new client
- */
-// , Client& client
-void Server::new_client(int fd)
-{
-	if (fd == -1)
-        return;
-	// Convert the server's port from network byte order back to host int
-    int port = ntohs(this->_server_address.sin_port);
-
-	_client_map.insert(std::make_pair(fd, Client(fd, this->_epoll_fd, port, this->config)));
-}
-
-/**
  * @brief in Progress, plan is for it to be an easy deletion function for a client
  */
 void Server::remove_client(int fd)
 {
-	std::map<int, Client>::iterator it = _client_map.find(fd);
+	std::map<int, Client*>::iterator it = _client_map.find(fd);
 	if (it == _client_map.end())
-		return ;
+		return;
 	if (fd != -1)
 	{
 		std::cout << "Removing client fd:" << fd << std::endl;
 		epoll_ctl(_epoll_fd, EPOLL_CTL_DEL, fd, NULL);
-		close (fd);
-		_client_map.erase(it);
+		delete it->second;      // 1. Free the allocated heap memory
+    	_client_map.erase(it);  // 2. Remove the entry from the map
 	}
 }
 
@@ -64,7 +50,7 @@ void Server::remove_all_clients()
 {
 	while(!_client_map.empty())
 	{
-		std::map<int, Client>::iterator it = _client_map.begin();
+		std::map<int, Client*>::iterator it = _client_map.begin();
 		int fd = it->first;
 		remove_client(fd);
 	}
@@ -72,13 +58,13 @@ void Server::remove_all_clients()
 
 void Server::check_and_rm_stale()
 {
-	std::map<int, Client>::iterator it = _client_map.begin();
+	std::map<int, Client*>::iterator it = _client_map.begin();
 	while(it != _client_map.end())
 	{
 		int fd = it->first;
-		timespec last = it->second._last_activity;
+		timespec last = (*it->second)._last_activity;
 		++it;
-		if (timestamp().tv_sec - last.tv_sec > TIMEOUT_SEC)
+		if (timestamp().tv_sec - last.tv_sec > CLIENT_TIMEOUT_SEC)
 			remove_client(fd);
 	}
 	//_last_sweep = timestamp();
@@ -148,6 +134,24 @@ bool Server::epollSetup()
 	if (epoll_ctl(_epoll_fd, EPOLL_CTL_ADD, _server_fd, &server_event) == -1 || this->_epoll_fd == -1)
 		return (false);
 	return (true);
+}
+
+/**
+ * @brief in Progress, plan is for it to be an easy insertion function for a new client
+ */
+// , Client& client
+void Server::new_client(int fd)
+{
+	if (fd == -1)
+        return;
+	// Convert the server's port from network byte order back to host int
+    int port = ntohs(this->_server_address.sin_port);
+
+	// std::map<int,Client>
+	//_client_map.insert(std::make_pair(fd, Client(fd, this->_epoll_fd, port, this->config))); // A temporary Client is constructed on the stack, copied into the map and deleted afterwards
+		
+	// std::map<int,Client*> Better use Pointer:
+	_client_map[fd] = new Client(fd, this->_epoll_fd, port, this->config);
 }
 
 int Server::acceptClient()
@@ -231,18 +235,18 @@ Client* Server::findOwner(int fd)
     std::map<int,int>::iterator cgiFd = _cgi_map.find(fd);
     int owner = -1;
 	if(cgiFd != _cgi_map.end()){
-		owner = cgiFd->second; // 
+		owner = cgiFd->second; //pipe fd belongs to this client
 	}
 	else{
-		owner = fd;   // not a cgifd
+		owner = fd;   // fd is this client socket fd
 	}
 
-    std::map<int,Client>::iterator c = _client_map.find(owner);
+    std::map<int,Client*>::iterator c = _client_map.find(owner);
 	if(c == _client_map.end()){
 		return NULL; //owner not found, maybe disconnected
 	}
 	else{
-		return &c->second; //return pointer to client
+		return c->second; //return pointer to client
 	}
 }
 
@@ -316,43 +320,57 @@ bool Server::epollLoop()
 		}
 		time_t now = timestamp().tv_sec;
 		//make function that sweeps every now and then even if there wasnt a timeout, but like in time like 10x or 100x the timeout amount, so it doesnt impact performance too much
-		if (now - _last_sweep.tv_sec > TIMEOUT_SEC)
+		if (now - _last_sweep.tv_sec > SWEEP_INTERVAL_SEC)
 		{
-			std::cout << "checking connections" << std::endl;
-			
-			_last_sweep.tv_sec = now;
-			// Safe iteration over client map
-            std::map<int, Client>::iterator it = _client_map.begin();
-            while (it != _client_map.end())
-            {
-                Client& cli = it->second;
-                
-                // Only inspect primary client sockets (avoids duplicate sweeps on alias FDs)
-                if (it->first == cli._client_fd)
-                {
-                    // 1. Check CGI script health/timeouts
-                    if (cli.cgi.state == CGI_RUNNING) {
-                        cgiCheckTimeout(cli);
-                    }
-                }
-                ++it;
-            }
-			check_and_rm_stale();
+			timeoutMonitor(now);
 		}
 
 	}
 	return true;
 }
 
+void Server::timeoutMonitor(time_t now){
 
 
+	std::cout << "checking connections" << std::endl;
+	
+	_last_sweep.tv_sec = now;
+	
+	std::map<int, Client*>::iterator it = _client_map.begin();
+	//Iterate Client map
+    while (it != _client_map.end())
+    {
+		std::map<int, Client*>::iterator current = it++; //returns copy of current iterator, then advances iterator (post increment)
+	
+		int fd = current->first;
+		Client& cli = *current->second;
+		
+		//Check cgi if client has active cgi
+		if (cli.cgi.state == CGI_RUNNING) {
+			cgiCheckTimeout(cli);
+			continue; // Skip the regular idle socket check while CGI executes
+		}
+		else if(now - cli._last_activity.tv_sec > CLIENT_TIMEOUT_SEC)
+        {
+            std::cout << "[TIMEOUT] Client fd:" << fd << " timed out after "
+                      << (now - cli._last_activity.tv_sec) << "s of inactivity" << std::endl;
 
-				// it = this->_client_map.find(epoll_notified_fd);
-				// if (epoll_notified_fd == cli->_client_fd && (ev_mask & EPOLLIN))
+            // Optional: send standard "408 Request Timeout" response before closing if desired
+            remove_client(fd);
+        }
+	}
+	check_and_rm_stale();
 
-				// if (it != _client_map.end())
-				// {
-				// 	std::cout << "[DEBUG] EPOLLIN on client fd: " << epoll_notified_fd << std::endl;
-				// 	this->handleClient(it->second);
-				// }
-				// //add more error handling and throw more often in case of errors
+	
+}
+
+
+// it = this->_client_map.find(epoll_notified_fd);
+// if (epoll_notified_fd == cli->_client_fd && (ev_mask & EPOLLIN))
+
+// if (it != _client_map.end())
+// {
+// 	std::cout << "[DEBUG] EPOLLIN on client fd: " << epoll_notified_fd << std::endl;
+// 	this->handleClient(it->second);
+// }
+// //add more error handling and throw more often in case of errors

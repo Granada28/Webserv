@@ -5,7 +5,7 @@ const ConfigParser& ConfigParser::setup_test(){
 
     LocationBlock cgiLoc;
     cgiLoc.path = "/cgi-bin";
-    cgiLoc.root = "./cgi-bin";
+    cgiLoc.root = "./www/cgi-bin";
     cgiLoc.allowed_methods.push_back("GET");
     cgiLoc.allowed_methods.push_back("POST");
     cgiLoc.index = "";
@@ -19,7 +19,7 @@ const ConfigParser& ConfigParser::setup_test(){
     srv.port = TEST_PORT;
     srv.host = TEST_ADDR;
     srv.server_names.push_back("example.com");
-    srv.root = "./config/test_htmls";
+    srv.root = "./www";
     srv.client_max_body_size = 10485760; // 10MB
     srv.locations.push_back(cgiLoc);
 

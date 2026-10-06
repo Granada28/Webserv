@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   Responder.hpp                                      :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
+/*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/21 18:24:02 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/29 20:23:45 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/10/06 15:11:44 by jpaselt          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -53,7 +53,7 @@ class Responder
 	private:
 		// Client		&owner;
 	
-		int			_http_status;
+		//int			_http_status;
 		std::string _http_time;
 		std::string _content_length;
 		std::vector<char> _body_buffer;

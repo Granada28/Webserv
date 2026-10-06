@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   Client.hpp                                         :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
+/*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/23 11:47:39 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/29 20:25:56 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/10/06 16:19:42 by jpaselt          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -45,7 +45,15 @@ class Client
 {
 public:
 	Client(int fd, const int& epoll_fd, int port, const ConfigParser& config);
+	// 1. Copy Constructor
+    // Client(const Client& other);
 
+    // // 2. Copy Assignment Operator
+    // Client& operator=(const Client& other);
+
+    // // 3. Destructor
+    // ~Client();
+	
 	HttpParser			parser;
 	Responder			respond;
 

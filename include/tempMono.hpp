@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   tempMono.hpp                                       :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
+/*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/07/22 12:07:48 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/17 09:21:18 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/10/06 16:14:48 by jpaselt          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -37,9 +37,10 @@ extern volatile __sig_atomic_t man_interrupt;
 
 # define MAX_CLIENT_AMOUNT 100
 
-# define TIMEOUT_SEC 10
-# define TIMEOUT_M_SEC (TIMEOUT_SEC*1000)
-# define TIMEOUT_N_SEC (TIMEOUT_SEC*1000000000L)
+# define CLIENT_TIMEOUT_SEC 10
+# define SWEEP_INTERVAL_SEC 1
+# define TIMEOUT_M_SEC (CLIENT_TIMEOUT_SEC*1000)
+# define TIMEOUT_N_SEC (CLIENT_TIMEOUT_SEC*1000000000L)
 
 // # include "../src/server.cpp"
 

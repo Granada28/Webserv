@@ -81,6 +81,8 @@ void Server::readCgi(Client& cli)
     bytes_read = read(cli.cgi.cgi_stdout, buffer, sizeof(buffer));
 
     if (bytes_read > 0){                            // read() sucessfull
+		
+		cli._last_activity.tv_sec = timestamp().tv_sec;
         size_t n = static_cast<size_t>(bytes_read);
 
         cli.cgi.raw_output.append(buffer, n);          // Appends raw bytes safely, preserving null bytes (\0) for binary output (e.g. images)
