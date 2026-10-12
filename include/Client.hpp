@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   Client.hpp                                         :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
+/*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/23 11:47:39 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/29 20:25:56 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/10/06 16:19:42 by jpaselt          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -27,11 +27,12 @@
 #include "HttpParser.hpp"
 #include "ConfigParser.hpp"
 #include "Responder.hpp"
+#include "Cgi.hpp"
 
 # define CLIENT_BUFFER_SIZE 4096
 
-struct Response;
-class Responder;
+// struct Response;
+// class Responder;
 
 enum ClientState
 {
@@ -40,16 +41,26 @@ enum ClientState
 	CONNECTION_CLOSED
 };
 
-struct Client
+class Client
 {
-	Client(int fd, int port, const ConfigParser& config);
+public:
+	Client(int fd, const int& epoll_fd, int port, const ConfigParser& config);
+	// 1. Copy Constructor
+    // Client(const Client& other);
 
+    // // 2. Copy Assignment Operator
+    // Client& operator=(const Client& other);
+
+    // // 3. Destructor
+    // ~Client();
+	
 	HttpParser			parser;
 	Responder			respond;
 
 	int					_client_fd;
-	bool				keep_alive;
-	// std::ifstream		_client_stream;
+    const int&          epoll_fd; // reference to the epoll fd in Server, needed for epoll_ctl in cgiAddToEpoll
+	bool                keep_alive;
+	// need IP address for builing envMap for CGI
 	
 	char				out_buffer[CLIENT_BUFFER_SIZE];
 	std::string			_input_buffer;
@@ -58,6 +69,16 @@ struct Client
 	ClientState			_state;
 	timespec			_last_activity;
     Response            response;
+    CgiProcess          cgi;
+
+    // -------------------------
+    // Responding
+    // -------------------------
+
+    void sendErrorResponse(int statusCode);
+    bool cgiCreateResponse();
+    bool register_epollout();
+    bool register_epollin();
 
 	// -------------------------
     // Request / routing
@@ -65,53 +86,39 @@ struct Client
     
     bool virtual_hosting();
     bool get_target_path(const LocationBlock* loc);
-	bool is_method_allowed(const LocationBlock* loc);
+	bool is_method_allowed(const LocationBlock* loc, const std::string& method);
 	void inspect_target(const LocationBlock* loc, const std::string& target_path);
-	int	checkCgiRequest(const LocationBlock* loc);
-
-	 // -------------------------
-    // Responding
-    // -------------------------
-
-    void sendErrorResponse(int statusCode);
-    //void Client::sendResponse(int statusCode);
-    void handle_cgi_response();
-
-	// -------------------------
-    // CGI
-    // -------------------------
-
-    // void    runCgi();
-    // void    writeCgi();
-    // void    readCgi();
-    // void    cgi_completion(int status);
-    // void    closeCgiWritePipe();
+	void static_or_cgi(const LocationBlock* loc);
 	
+    //Cgi 
+    void buildEnvMap();
+    void cgiFail(int status, std::map<int, int>& cgi_client_map);
+    void cgiUnregisterFd(int& fd, std::map<int, int>& cgi_client_map);
+
 	// -------------------------
     // Accessors
     // -------------------------
 
-    ResourceType getResourceType() const { return _type; }
-    std::string targetPath() const { return _targetPath; }
-    int statusCode() const { return _statusCode; }
+    ResourceType            getResourceType() const { return _type; }
+    std::string             targetPath() const { return _targetPath; }
+    int                     statusCode() const { return _statusCode; }
+    int&                    statusCode(){ return _statusCode; }
 
-    const ServerBlock& getServerBlock() const {return *_serverBlock;}
-    HttpParser& getParser() {return parser;}
-    const HttpParser& getParser() const {return parser;}
-    //CgiProcess& getCgiProcess() {return _cgi;}
-    //const CgiProcess&getCgiProcess() const {return _cgi;}
-    int getServerPort() const {return _server_port;}
+    const ServerBlock&      getServerBlock() const {return *_serverBlock;}
+    HttpParser&             getParser() {return parser;}
+    const                   HttpParser& getParser() const {return parser;}
+    int                     getServerPort() const {return _server_port;}
+    //const int&              getClientFd() const {return _client_fd;} //need this if client fd is private
 
 private:
-    //int             _client_fd;
+    //int           _client_fd;
     int             _server_port;
 
     std::string     _targetPath;
     int             _statusCode;
     ResourceType    _type;
 
-    //CgiProcess         _cgi;
-    const ServerBlock* _serverBlock;
-    const ConfigParser&      _config;
+    const ServerBlock*  _serverBlock;
+    const ConfigParser& _config;
 };
 #endif

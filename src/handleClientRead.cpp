@@ -56,7 +56,7 @@ static std::string intoToString(long num) {
 //  * If no index file exists and autoindex is enabled, generate and serve a directory listing
 //  * If no index file exists and autoindex is disabled, the server denies access (403 Forbidden).
 // ────────────────────────────────────────────────────────────────────────
-void Server::handle_directory(Client& cli, const std::string& targetPath, const LocationBlock* loc)
+void Server::serve_directory(Client& cli, const std::string& targetPath, const LocationBlock* loc)
 {
    // hardcoded for now, cause this is complex, including autoindex
     (void)targetPath;
@@ -71,7 +71,7 @@ void Server::handle_directory(Client& cli, const std::string& targetPath, const 
         "  <link rel=\"icon\" href=\"data:,\">\n"
         "</head>\n" 
         "<body>\n"
-        "  <h1>Hello from webserv handle_directory!</h1>\n"
+        "  <h1>Hello from webserv serve_directory!</h1>\n"
         "  <p>Path requested: " + cli.parser.request.path + "</p>\n"
         "  <p>Target path on disk: " + cli.targetPath() + "</p>\n"
         "</body>\n"
@@ -184,12 +184,12 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
 
     case RES_CGI_SCRIPT:
       std::cout << "Executing CGI script: " << cli.targetPath() << std::endl;
-      //cli.runCgi();
+      this->serve_Cgi(cli); //serve_Cgi() will handle the CGI execution and response generation
       break;
 
     case RES_DIRECTORY:
       std::cout << "Handling directory: " << cli.targetPath() << std::endl;
-      this->handle_directory(cli, cli.targetPath(), loc);
+      this->serve_directory(cli, cli.targetPath(), loc);
       break;
     case RES_UPLOAD:
       std::cout << "Handling file upload: " << cli.targetPath() << std::endl;
@@ -197,8 +197,9 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
       break;
 
     case RES_ERROR:
-      std::cout << "[ERROR] Requested Path was not valid in resolveTarget(). Status: " 
+      std::cout << "[ERROR] Requested Path was not valid in inspecr_target(). Status: " 
                 << cli.statusCode() << " " << std::endl;
+      cli.sendErrorResponse(cli.statusCode());
       break; // inspect_targetalready set error response (e.g., 404, 405) or redirect
   }
 }
@@ -209,7 +210,7 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
 // ────────────────────────────────────────────────────────────────────────
 void Client::inspect_target(const LocationBlock* loc, const std::string& target_path)
 {
-   // decide what fiile type target is
+    // decide what fiile type target is
    // check if rules in loc block are sufficient to allow the request to be processed
    // if not, set Resourcetype to Err and send response 
 
@@ -217,16 +218,14 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
 
     // Default state
     _type = RES_ERROR;
-    _statusCode = 403;
 
     // --------------------------------------------------
     // 1. Check that the target exists / is accessible
     // --------------------------------------------------
     if (stat(target_path.c_str(), &st) != 0)
     {
-        std::cout << "[DEBUG] Target path does not exist or is not accessible, might be upload target: " << target_path << std::endl;
-        if (errno == ENOENT)// File or directory does not exist
-        {           
+        std::cout << "[DEBUG] stat() failed for target path: " << target_path << " with errno: " << errno << std::endl;
+        if (errno == ENOENT){           // File or directory does not exist
             // === UPLOAD HANDLING ===
             // If the target doesn't exist, but it's a POST/PUT and upload is permitted
             // (e.g. loc->upload_enable or non-empty loc->upload_store)
@@ -234,19 +233,17 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
                 && loc != NULL && !loc->upload_store.empty()) // adjust to your LocationBlock member
             {
                 _statusCode = 200;
-                _type = RES_UPLOAD;
                 _targetPath = target_path;
+                _type = RES_UPLOAD;
                 return;
             }
-            std::cout << "[ERROR] Target path does not exist: " << target_path << std::endl;
-             _statusCode = 404;
+            else
+              _statusCode = 404;
         }
         else if (errno == EACCES){      // Permission denied
-            std::cout << "[ERROR] Target path is not accessible (permission): " << target_path << std::endl;
             _statusCode = 403;
         }
         else{ // Unexpected filesystem error
-            std::cout << "[ERROR] Target path is not accessible (unexpected error): " << target_path << std::endl;
             _statusCode = 500;
         }
         return; //with PS ERROR Code
@@ -257,6 +254,7 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
     if (S_ISDIR(st.st_mode))
     {
         _statusCode = 200;
+        std::cout << "[DEBUG] Resolved target is a directory: " << target_path << std::endl;
         //need to add logic here to check if index file exists in directory, if not, check autoindex, if not, send 403 forbidden
         // === TRAILING SLASH REDIRECT ===
         // ===  DIRECTORY INDEX CHECK ===
@@ -271,26 +269,23 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
     // --------------------------------------------------
     if (S_ISREG(st.st_mode))
     {
-        // if GET, file must be readable, but I can check this inidvidually
         
-        //_statusCode = Client::checkCgiRequest(loc); //check uri extension for .py
-        // std::cout << "[DEBUG] checkCgiRequest returned status code: " << _statusCode << std::endl;
-	    // if(_statusCode == 200){//is valid cgi request
-        //   _type = RES_CGI_SCRIPT;
-        // }
-        // `
+        this->static_or_cgi(loc); //check uri extension for .py
+        std::cout << "[DEBUG] File is  of type [0 static, 1 cgi] :" << _type << std::endl;    
+	      if(_type != RES_CGI_SCRIPT){
+          // need to add logic here to check if file is readable, if not, send 403 forbidden
           _type = RES_STATIC_FILE;
-          //need to add logic here to check if file is readable, if not, send 403 forbidden
-          // std::cout << "[DEBUG] Resolved target is a regular file: " << target_path << std::endl;
-        //}
-        return; //error status code set
+        }
+        return; //with PS ERROR Code
     }
 
     // --------------------------------------------------
     // 4. Anything else
     // --------------------------------------------------
     // Socket, FIFO, device, etc.
-    // send_response(*this, parser._req.statusCode); //403 forbidden
+    // send_response(*this, parser.request.statusCode); //403 forbidden
+    _statusCode = 403;
+    return; //with PS ERROR Code
 }
 
 
@@ -299,25 +294,39 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
 // ────────────────────────────────────────────────────────────────────────
 void Server::handle_request(Client& cli)
 {
-  const LocationBlock* loc = ConfigParser::findLocation(cli.getServerBlock(), cli.getParser().request.path); // returns default one if no match was found
+    const LocationBlock* loc = ConfigParser::findLocation(cli.getServerBlock(), cli.getParser().request.path); // returns default one if no match was found
+    // if (!loc) {
+    //     std::cout << "[ERROR] No matching location block found for request path: " << cli.getParser().request.path << std::endl;
+    //     cli.sendErrorResponse(404); // Not Found
+    //     return;
+    // }
 
-  if (!cli.is_method_allowed(loc)){
-    cli.sendErrorResponse(405); // Method Not Allowed //need to add logic to remnove client 
-    return;
-  }
-  // 1. Routing. Check Uri path against servers{} location blocks in config file
-  if (!cli.get_target_path(loc)){
-      cli.sendErrorResponse(500); // Internal Server Error   //need to add logic to remnove client 
-      return; 
-  }
+    const std::string& method = cli.getParser().request.method;
 
-  // 2. Resolve filesystem object
-  cli.inspect_target(loc, cli.targetPath()); 
+    if (!cli.is_method_allowed(loc, method)) {
+        std::cout << "[ERROR] Method " << method << " not allowed for location: " << (loc ? loc->path : "NULL") << std::endl;
+        cli.sendErrorResponse(405); // Method Not Allowed
+        return;
+    }
+    std::cout << "[DEBUG] Method " << method << " is allowed for location: " << (loc ? loc->path : "NULL") << std::endl;
+    
+    // 1. Routing. Check Uri path against servers{} location blocks in config file
+    if (!cli.get_target_path(loc)){
+        cli.sendErrorResponse(500); // Internal Server Error
+        return; 
+    }
+    std::cout << "[DEBUG] Resolved target path: " << cli.targetPath() << std::endl;
 
-  ResourceType type = cli.getResourceType();
-  // std::cout << "[DEBUG] Resolved target type: " << type << ". INFO:  0 Static,1 CGI, 2 Directory,3 Handeled or error" << std::endl;
-  
-  this->serve_target(cli, type, loc);
+    if (method == "DELETE"){
+        std::cout << "[DEBUG] DELETE request received" << std::endl;
+        //return handleDelete(cli);  
+    }
+
+    // 2. Resolve filesystem object
+    cli.inspect_target(loc, cli.targetPath()); 
+    std::cout << "[DEBUG] Resolved target type: " << cli.getResourceType() << ". INFO:  0 Static,1 CGI, 2 Directory,3 Handeled or error" << std::endl;
+    
+    this->serve_target(cli, cli.getResourceType(), loc);
 }
 
 // ────────────────────────────────────────────────────────────────────────
@@ -349,6 +358,7 @@ void Server::handleClientRead(Client& cli)
 
 	//3. RECV SUCCESFULL, now feed parser, possibly multiple requests or partial requests in buffer
 	cli.parser.feed(buf, static_cast<size_t>(rval));
+	cli._last_activity.tv_sec = timestamp().tv_sec;
 
 	while (true)
     {

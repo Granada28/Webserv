@@ -74,7 +74,7 @@ std::map<std::string, std::string> CgiHandler::buildEnv(const Client& cli)
 {
     std::map<std::string, std::string> env;
 
-    const HttpRequest& req = cli.getParser()._req;
+    const HttpRequest& req = cli.parser.request;
 
     env["GATEWAY_INTERFACE"] = "CGI/1.1";
     env["SERVER_PROTOCOL"]   = "HTTP/1.1";
@@ -82,7 +82,7 @@ std::map<std::string, std::string> CgiHandler::buildEnv(const Client& cli)
     env["REDIRECT_STATUS"]   = "200"; // Required by php-cgi
 
     // --- Server & Connection details ---
-    env["SERVER_NAME"]       = cli.getParser()._req.headers.at("host"); // Http request definetely has a Host header, otherwise the request would have been rejected earlier in the process.
+    env["SERVER_NAME"]       = cli.parser.request.headers.at("host"); // Http request definetely has a Host header, otherwise the request would have been rejected earlier in the process.
     env["SERVER_PORT"]       = toString(cli.getServerPort());
     env["REMOTE_ADDR"]       = "127.0.0.1"; // 🚨 Placeholder for the client's IP address. In a real implementation, this should be set to the actual client IP.
 
@@ -196,7 +196,6 @@ bool CgiHandler::execCgi(CgiProcess& _cgi, Client& cli)
 
     _cgi.pid = pid;
     _cgi.start_time = time(NULL);
-    _cgi.is_active = true;
     
     return true; //all good in parent process
 }

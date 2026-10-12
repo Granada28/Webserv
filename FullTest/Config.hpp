@@ -81,7 +81,7 @@ public:
     // findLocation():
     //   Longest-prefix match of `uri_path` against all location paths in `srv`.
     //   Returns NULL if no location matches.
-    const LocationBlock* findLocation(const ServerBlock& srv,const std::string& uri_path) const;
+    static const LocationBlock* findLocation(const ServerBlock& srv,const std::string& uri_path);
 
     //implemented (J)
     static const Config& setup_test(); //Inside config.cpp JUST for testing, hardcoding a configfile, not for real webserv

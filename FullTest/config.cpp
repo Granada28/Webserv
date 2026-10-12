@@ -60,8 +60,7 @@ ServerBlock* Config::find_server(int port, const std::string& hostname) const
     return defaultServer;
 }
 
-const LocationBlock* Config::findLocation(const ServerBlock& srv,
-                                                 const std::string& uri_path) const
+const LocationBlock* Config::findLocation(const ServerBlock& srv, const std::string& uri_path)
 {
     const LocationBlock* best    = NULL;
     size_t               bestLen = 0;

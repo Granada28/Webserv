@@ -8,12 +8,12 @@ INCLUDES    = -I. -Icgi_files
 SRCS        = config.cpp \
               httpParser.cpp \
               client.cpp \
+			  client_cgi.cpp \
 			  response.cpp \
               main.cpp \
               important.cpp \
               cgi_files/cgi_output_parsing.cpp \
               cgi_files/cgi_execCGI.cpp \
-              cgi_files/resetCGI.cpp \
 
 # Object files placed inside an obj/ directory
 OBJ_DIR     = obj

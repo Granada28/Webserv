@@ -59,6 +59,7 @@ struct HttpRequest
     std::string body;
     size_t      content_length;
     std::string content_type;
+    bool        request_keep_alive;
 
 
     void clear() {      // Definition needs to be moved. Used when parsing Http Request
@@ -101,7 +102,7 @@ public:
     //HttpRequest& request();
     //const HttpRequest& request() const;
 
-    HttpRequest _req;
+    HttpRequest request;
     size_t maxBodySize;
 
 private:
@@ -119,7 +120,7 @@ private:
     bool parse_request_line();
     bool parse_uri(std::string& raw_uri);
     static bool percent_decode(const std::string &src, std::string &dest);
-    static void normalize_path(const std::string& src, std::string& dest);
+    static bool normalize_path(const std::string& src, std::string& dest);
 
       //parse headers
     bool parse_headers();
