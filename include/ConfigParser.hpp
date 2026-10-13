@@ -51,8 +51,7 @@ struct LocationBlock
     bool                     autoindex;             
     std::string              upload_store;          
     std::string              cgi_pass;              
-    std::string              cgi_ext;
-    std::string              cgiPath;// (J) just for my test now       
+    std::string              cgi_ext; 
     std::string              redirect_url;         
     int                      redirect_code;         
     size_t                   client_max_body_size;  

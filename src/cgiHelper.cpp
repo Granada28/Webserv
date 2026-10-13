@@ -60,12 +60,14 @@ void Client::static_or_cgi(const LocationBlock* loc){
     
     if (checkextension(cgi.script_path, ".py")){
         
-        if(loc->cgiPath.empty()){                               // Interpreter Path MUST be specified in locBLock for .py scripts
+        std::cout << "[DEBUG] Http Request identified as CGI file" << std::endl;
+        if(loc->cgi_pass.empty()){                               // Interpreter Path MUST be specified in locBLock for .py scripts
             std::cout << "[ERROR] No interpreter path specified in location block for .py script: " << cgi.script_path << std::endl;
-            _statusCode = 500;                                  //send 500 Internal Server Error to client because the CGI process could not be started
+            std::cout << " [DEBUG] Fall back to treat .py as static file" << std::endl;
+            _type = RES_STATIC_FILE;                                //send 500 Internal Server Error to client because the CGI process could not be started
         }
-        else if (access(loc->cgiPath.c_str(), X_OK) != 0){           // Interpreter File MUST exist and be executable                            
-            std::cout << "[ERROR] Interpreter path specified in location block is not executable: " << loc->cgiPath << std::endl;
+        else if (access(loc->cgi_pass.c_str(), X_OK) != 0){           // Interpreter File MUST exist and be executable                            
+            std::cout << "[ERROR] Interpreter path specified in location block is not executable: " << loc->cgi_pass << std::endl;
             _statusCode = 500;                                  // host fault (Misconfiguration)
         }
         else if (access(cgi.script_path.c_str(), R_OK) != 0){       // The script File only needs read (-r) permissions because the interpreter reads it                  
@@ -74,7 +76,7 @@ void Client::static_or_cgi(const LocationBlock* loc){
         }
         else{
             _type = RES_CGI_SCRIPT; //set resource type to CGI
-            cgi.interpreter_path = loc->cgiPath;                   // overwrites save for exec, otherwise empty string
+            cgi.interpreter_path = loc->cgi_pass;                   // overwrites save for exec, otherwise empty string
         }                              
     }
     else if (checkextension(cgi.script_path, ".cgi")){

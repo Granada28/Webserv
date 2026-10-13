@@ -25,6 +25,26 @@ void Client::cgiUnregisterFd(int& fd, std::map<int, int>& cgi_client_map)
     fd = -1;
 }
 
+void Client::resetCgi(CgiProcess& cgi)
+{
+    cgi.pid = -1;
+    cgi.cgi_stdin = -1;
+    cgi.cgi_stdout = -1;
+    cgi.state = CGI_NOT_STARTED;
+    cgi.eof_reached = false;
+    cgi.child_exited = false;
+    cgi.exit_status = 0;
+    cgi.total_bytes_written = 0;
+    cgi.total_bytes_read = 0;
+    cgi.start_time = 0;
+    cgi.pipe_closed = false;
+    cgi.script_path.clear();
+    cgi.interpreter_path.clear();
+    cgi.env.clear();
+    cgi.raw_output.clear();
+    cgi.cgi_response = CgiResponse();
+}
+
 void Client::cgiFail(int status, std::map<int, int>& cgi_client_map)
 {
    if(cgi.state != CGI_COMPLETE){

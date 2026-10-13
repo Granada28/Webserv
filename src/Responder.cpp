@@ -171,38 +171,35 @@ static std::string intoToString(long num) {
     return dest;
 }
 
-bool Client::register_epollout()
-{
+bool Client::unregister_epollin(){
     struct epoll_event ev;
     std::memset(&ev, 0, sizeof(ev));
 
-    // Enable EPOLLOUT so the loop notifies you when socket is writable.
-    // Adding EPOLLRDHUP/EPOLLHUP/EPOLLERR catches premature disconnects while waiting to send.
-    ev.events = EPOLLOUT | EPOLLRDHUP | EPOLLERR | EPOLLHUP;
+    // Zero active events — only listen for unexpected disconnects/errors
+    ev.events = EPOLLRDHUP | EPOLLERR | EPOLLHUP;
     ev.data.fd = this->_client_fd;
 
     if (epoll_ctl(this->epoll_fd, EPOLL_CTL_MOD, this->_client_fd, &ev) == -1)
     {
-        std::cerr << "[ERROR] epoll_ctl EPOLL_CTL_MOD to EPOLLOUT failed on fd: " 
-                  << this->_client_fd << ": " << strerror(errno) << std::endl;
+        std::cerr << "[ERROR] epoll_ctl mute failed on fd: " 
+                  << this->_client_fd << ": " << std::strerror(errno) << std::endl;
         return false;
     }
     return true;
 }
 
-bool Client::register_epollin()
+bool Client::register_epoll(uint32_t new_event)
 {
     struct epoll_event ev;
     std::memset(&ev, 0, sizeof(ev));
 
-    // Enable EPOLLIN so the loop notifies you when socket is readable.
-    ev.events = EPOLLIN | EPOLLRDHUP | EPOLLERR | EPOLLHUP;
+    // Base flags: always catch disconnects and error states
+    ev.events = new_event| EPOLLRDHUP | EPOLLERR | EPOLLHUP;
     ev.data.fd = this->_client_fd;
 
     if (epoll_ctl(this->epoll_fd, EPOLL_CTL_MOD, this->_client_fd, &ev) == -1)
     {
-        std::cerr << "[ERROR] epoll_ctl EPOLL_CTL_MOD to EPOLLIN failed on fd: " 
-                  << this->_client_fd << ": " << strerror(errno) << std::endl;
+        std::cerr << "[ERROR] epoll_ctl register_epoll()" << std::strerror(errno) << std::endl;
         return false;
     }
     return true;
@@ -248,11 +245,11 @@ void Client::sendErrorResponse(int statusCode) {
     else
         response.headers["Connection"] = "keep-alive";
 
-    // 5. Serialize and transmit
+    // 5. Serialize and register for epollout
     response.serialize(); //add status line and convert response to std::string to raw_response
     std::cout << "[DEBUG] Ready to send error response:\n" << response.raw_response << std::endl;
-    // send(_client_fd, response.raw_response.c_str(), response.raw_response.size(), 0);
-    //sendResponse();
+    this->register_epoll(EPOLLOUT);
+
 }
 
 // Build status line + headers + body into one std::string raw_response
@@ -340,7 +337,7 @@ bool Client::cgiCreateResponse(){
     // 6. Serialize and transmit
     response.serialize(); //add status line and convert response to std::string to raw_response
     std::cout << "[DEBUG] Ready to send valid http response from cgi output:\n" << response.raw_response << std::endl;
-    this->register_epollout();
+    this->register_epoll(EPOLLOUT);
     std::cout << "[DEBUG] Registered epollout for client: " << this->_client_fd << std::endl;
     return true;
 }

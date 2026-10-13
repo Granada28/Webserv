@@ -52,7 +52,6 @@ bool Client::get_target_path(const LocationBlock* loc)
         std::cout << "[ERROR] Error get_target_path: No root given for server nor location block" << std::endl;
         return false;
     }
-    std::cout << "[DEBUG] Resolved target path: " << _targetPath << std::endl;
     return true;
 }
 

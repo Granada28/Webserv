@@ -297,6 +297,7 @@ bool HttpParser::parse_headers()
 
     // Empty line = end of headers.
     if (line.empty()) {
+      //_raw.erase(0, 4); //get rid of empty line in _raw
       _raw.erase(0, crlf + 2); // erase the \r\n of the blank line
       _state = PS_HEADERS_COMPLETE;
       return true;
@@ -663,13 +664,6 @@ HttpParser::HttpParser() :
 {}       
 
 
-HttpParser::HttpParser(int n)
-  : _state(PS_REQUEST_LINE),
-    _error(ERR_NONE),
-    _bytes_remaining(0),
-    _n(n)
-{
-}
 
 
 HttpParser::HttpParser(const HttpParser &src)
@@ -678,17 +672,16 @@ HttpParser::HttpParser(const HttpParser &src)
     _state(src._state),
     _error(src._error),
     _raw(src._raw),
-    _bytes_remaining(src._bytes_remaining),
-    _n(src._n) // don't forget to copy _n if it's a member!
+    _bytes_remaining(src._bytes_remaining)
 {
 }
 
 HttpParser &HttpParser::operator=(const HttpParser &src) {
   if (this != &src) {
-    _state = src._state;
-    _error = src._error;
+    _state  = src._state;
+    _error  = src._error;
     request = src.request;
-    _raw = src._raw;
+    _raw    = src._raw;
     _bytes_remaining = src._bytes_remaining;
   }
   return *this;
@@ -701,10 +694,12 @@ HttpParser::~HttpParser() {
 void HttpParser::reset() {
   _state = PS_REQUEST_LINE;
   _error = ERR_NONE;
+  _bytes_remaining = 0;
+  maxBodySize = 1048576;
   request.clear();
   //do not reset _raw!
-  _bytes_remaining = 0;
 }
+
 bool HttpParser::set_error(ParseError err)
 {
   _error = err;
@@ -734,3 +729,18 @@ int HttpParser::error_code() const
   return static_cast<int>(_error); 
 }
 
+
+HttpRequest::HttpRequest() {     // Definition now inside httpParser.cpp
+    clear();
+}
+
+void HttpRequest::clear() {      // Definition needs to be moved. Used when parsing Http Request
+  method.clear();
+  path.clear();
+  query.clear();
+  version.clear();
+  headers.clear();
+  body.clear();
+  content_type.clear();
+  content_length = 0;
+}

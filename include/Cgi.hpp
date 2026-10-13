@@ -67,8 +67,7 @@ struct CgiProcess
     CgiResponse cgi_response;
 
  
-    CgiProcess(); 
-    //void reset(); //see if needed
+    CgiProcess();
 
 };
 

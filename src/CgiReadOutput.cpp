@@ -16,6 +16,7 @@ void Server::cgiComplete(Client& cli ){
                 std::cout << "[ERROR] Failed to create HTTP response from CGI output." << std::endl;
                 cli.cgiFail(502, _cgi_map);
             }
+            return;
         } 
         else{   
             std::cout << "[ERROR] CGI script exited with error code: " << exit_code << std::endl;
@@ -56,7 +57,7 @@ void Server::cgi_check_child_exit(Client& cli) {
     }
     else if (r == 0)
     { 
-        std::cout << "[DEBUG] CGI child process closed its write end of the pipe but is still running." << std::endl;
+        std::cout << "[DEBUG] CGI child process is still running." << std::endl;
         cgi.child_exited = false;
     }
 }
@@ -92,7 +93,7 @@ void Server::readCgi(Client& cli)
             std::cerr << "[ERROR] CGI output exceeded maximum allowed size of " << MAX_CGI_OUTPUT << " bytes." << std::endl;
             cli.cgiFail(500, _cgi_map);
         }
-
+        
     }
     else if (bytes_read == 0){
         std::cout << "[DEBUG] CGI EOF reached. Unregister cgi.stdout" << std::endl;   
@@ -105,7 +106,7 @@ void Server::readCgi(Client& cli)
             return;
         }
     }
-    std::cout << "[DEBUG] CGI total bytes read: " << cli.cgi.total_bytes_read << std::endl;
+    std::cout << "[DEBUG] CGI bytes read: " << bytes_read << std::endl;
 }   
 /*
 What if read returns -1 is in case of a real error?

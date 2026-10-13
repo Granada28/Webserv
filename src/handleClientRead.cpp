@@ -21,6 +21,7 @@ static std::string get_mime_type(const std::string& path)
     if (ext == ".ico")                   return "image/x-icon";
     if (ext == ".pdf")                   return "application/pdf";
     if (ext == ".txt")                   return "text/plain";
+    if (ext == ".py")                    return "text/plain";
 
     return "application/octet-stream";
 }
@@ -71,7 +72,8 @@ void Server::serve_directory(Client& cli, const std::string& targetPath, const L
         "  <link rel=\"icon\" href=\"data:,\">\n"
         "</head>\n" 
         "<body>\n"
-        "  <h1>Hello from webserv serve_directory!</h1>\n"
+        "  <h1>Hello from webserv serve_directory()!</h1>\n"
+        "  <p> This is just a test page. Real Implementation will follow.</p>\n"
         "  <p>Path requested: " + cli.parser.request.path + "</p>\n"
         "  <p>Target path on disk: " + cli.targetPath() + "</p>\n"
         "</body>\n"
@@ -88,18 +90,10 @@ void Server::serve_directory(Client& cli, const std::string& targetPath, const L
 
     std::string res_str = response.str();
 
-    //register client fd for epollout
-    //epoll_ctl(this->_epoll_fd, EPOLL_CTL_ADD, cli._client_fd, &_events[0]);
+    cli.response.raw_response = res_str;
 
-    // 3. Send raw response to the client socket (using cli.fd or whatever your socket member is named)
-    send(cli._client_fd, res_str.c_str(), res_str.size(), 0);
-    std::cout << "[DEBUG] Sent directory response to client fd: " << cli._client_fd << std::endl;
-    
-    // 4. Clean up connection for testing
-    // Remove from epoll and close socket so the browser stops its loading spinner
-    //epoll_ctl(this->_epoll_fd, EPOLL_CTL_DEL, cli._client_fd, NULL);
-    // close(cli._client_fd);
-    // this->_client_map.erase(cli._client_fd);
+    std::cout << "[DEBUG] Sending Response for Directory request from client fd: " << cli._client_fd << std::endl;
+    cli.register_epoll(EPOLLOUT);
 }
 
 // ────────────────────────────────────────────────────────────────────────
@@ -155,18 +149,9 @@ void Server::serve_static_file(Client& cli, const std::string& targetPath)
     std::cout << "[DEBUG] Prepared static file response for client fd: " << cli._client_fd << std::endl;
     std::cout << "[DEBUG] Response size: " << cli.response.raw_response.size() << " bytes" << std::endl;
     std::cout << "[DEBUG] Raw response: " << cli.response.raw_response << std::endl;
-    //exit(0); // For testing, exit after sending the response. In production, you would return to the event loop.
-    
-    send(cli._client_fd, cli.response.raw_response.c_str(), cli.response.raw_response.size(), 0);
-    // // In an event-driven server (epoll/kqueue/select):
-    // // Append to client's send buffer rather than blocking on send() directly:
-    // epoll_event event;
-    // event.events = EPOLLOUT | EPOLLET; // Edge-triggered write
-    // event.data.fd = cli._client_fd;
-    // // Add the client to the epoll set
-    // epoll_ctl(this->_epoll_fd, EPOLL_CTL_ADD, cli._client_fd, &event);
-    // Turn on EPOLLOUT for this client so your main loop sends it when writable
-    
+     
+    cli.register_epoll(EPOLLOUT);
+
 }
 
 
@@ -188,7 +173,7 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
       break;
 
     case RES_DIRECTORY:
-      std::cout << "Handling directory: " << cli.targetPath() << std::endl;
+      std::cout << "[DEBUG] Serving directory: " << cli.targetPath() << std::endl;
       this->serve_directory(cli, cli.targetPath(), loc);
       break;
     case RES_UPLOAD:
@@ -324,7 +309,7 @@ void Server::handle_request(Client& cli)
 
     // 2. Resolve filesystem object
     cli.inspect_target(loc, cli.targetPath()); 
-    std::cout << "[DEBUG] Resolved target type: " << cli.getResourceType() << ". INFO:  0 Static,1 CGI, 2 Directory,3 Handeled or error" << std::endl;
+    std::cout << "[DEBUG] Resolved target type: " << cli.getResourceType() << ". (0 Static,1 CGI, 2 Directory,3 Handeled||Error" << std::endl;
     
     this->serve_target(cli, cli.getResourceType(), loc);
 }
@@ -338,8 +323,10 @@ void Server::handleClientRead(Client& cli)
 	char buf[4096] = {0};
 	ssize_t rval = recv(cli._client_fd, buf, sizeof(buf) - 1, 0);
 	// ssize_t rval = recv(fd, test_client._buffer, sizeof(test_client._buffer) - 1, 0);
-	std::cout << "[DEBUG] Raw HTTP Request from client fd: " << cli._client_fd << std::endl;
-	std::cout << buf << std::endl;
+    std::cout << "[DEBUG] Incoming Request from client fd: " << cli._client_fd << std::endl;
+	//std::cout << "[DEBUG] Raw HTTP Request: " << std::endl;
+	//std::cout << buf << std::endl;
+    //std::cout << "[DEBUG] END OF RAW REQUEST " << std::endl;
 	
 	// 1. Socket Error / Non-blocking checks
   	if (rval < 0) {
@@ -391,14 +378,18 @@ void Server::handleClientRead(Client& cli)
         }
         if (cli.parser.get_state() == PS_COMPLETE)
         {
-            // std::cout << "[DEBUG] Request complete. Serving target...\n" << std::endl;
-            cli.parser.print_result();
+            std::cout << "[DEBUG] RequestParsing complete. Serving target uri: " << cli.parser.request.path << std::endl;
+            //cli.parser.print_result();
             //exit(0);
-            cli.respond.send_response(cli.parser.request);
+            //Was this for testing? : cli.respond.send_response(cli.parser.request);
+            
             this->handle_request(cli);  //should belong to Server Class //function is now inside important.cpp
-			//reset parser for next request
-            cli.parser.reset();
-            continue; // Continue parsing any remaining data in the buffer.
+			
+            //break; //Call process() again after response was send fot this request
+
+            cli.parser.reset(); // Reset parser for next request
+            continue; // do not parse request #2 until request #1 has finished sending.
+
         }
         break; // No more data to process; exit the loop.
     }
