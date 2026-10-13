@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/22 20:54:22 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/10/12 14:42:40 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/10/12 16:11:17 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -147,28 +147,35 @@ bool Responder::send_response(HttpRequest& req)
 
 
 ////////////////////juuuu
-
+#include <sstream>
 static std::string intoToString(long num) {
-    if (num == 0)
-        return "0";
+    std::ostringstream  str1;
+    std::string         stringNum;
 
-    bool isNegative = false;
-    if (num < 0) {
-        isNegative = true;
-        num = -num; // Safe because parameter is promoted to 'long'
-    }
+    str1 << num;
+    stringNum = str1.str();
+    return (stringNum);
 
-    std::string dest;
-    while (num > 0) {
-        dest.push_back(static_cast<char>('0' + (num % 10)));
-        num /= 10;
-    }
-    if (isNegative) {
-        dest.push_back('-');
-    }
+    // if (num == 0)
+    //     return "0";
 
-    std::reverse(dest.begin(), dest.end());
-    return dest;
+    // bool isNegative = false;
+    // if (num < 0) {
+    //     isNegative = true;
+    //     num = -num; // Safe because parameter is promoted to 'long'
+    // }
+
+    // std::string dest;
+    // while (num > 0) {
+    //     dest.push_back(static_cast<char>('0' + (num % 10)));
+    //     num /= 10;
+    // }
+    // if (isNegative) {
+    //     dest.push_back('-');
+    // }
+
+    // std::reverse(dest.begin(), dest.end());
+    // return dest;
 }
 
 bool Client::register_epollout()
