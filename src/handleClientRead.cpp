@@ -394,6 +394,7 @@ void Server::handleClientRead(Client& cli)
             // std::cout << "[DEBUG] Request complete. Serving target...\n" << std::endl;
             cli.parser.print_result();
             //exit(0);
+            cli.respond.send_response(cli.parser.request);
             this->handle_request(cli);  //should belong to Server Class //function is now inside important.cpp
 			//reset parser for next request
             cli.parser.reset();

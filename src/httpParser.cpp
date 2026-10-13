@@ -297,7 +297,7 @@ bool HttpParser::parse_headers()
 
     // Empty line = end of headers.
     if (line.empty()) {
-      _raw.erase(0, 4); //get rid of empty line in _raw
+      _raw.erase(0, crlf + 2); // erase the \r\n of the blank line
       _state = PS_HEADERS_COMPLETE;
       return true;
     }
@@ -656,8 +656,9 @@ void HttpParser::print_result()
 
 
 HttpParser::HttpParser() :
+  maxBodySize(1048576),     // 1MB default; overridden by virtual_hosting() from server config
   _state(PS_REQUEST_LINE), 
-  _error(ERR_NONE),       
+  _error(ERR_NONE),
   _bytes_remaining(0)
 {}       
 

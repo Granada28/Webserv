@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   Responder.hpp                                      :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
+/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/21 18:24:02 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/10/06 15:11:44 by jpaselt          ###   ########.fr       */
+/*   Updated: 2026/10/12 14:43:06 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -45,23 +45,24 @@ struct Response {
 class Responder
 {
 	public:
-	// Responder();
+	Responder();
 	// Responder(const Responder &other);
 	// Responder &operator=(const Responder &other);
 	// ~Responder();
-		bool send_response(HttpParser& cli);
+		bool send_response(HttpRequest& req);
 	private:
 		// Client		&owner;
 	
-		//int			_http_status;
+		int			_http_status;
 		std::string _http_time;
 		std::string _content_length;
 		std::vector<char> _body_buffer;
 	
-		std::string make_http_time();
-		std::string reasoner(int status);
+		inline std::string make_http_time();
+		inline std::string reasoner(int status);
+		bool buffer_request_file(std::string path);
 
-		bool make_response();
+		inline bool make_response();
 };
 
 #endif

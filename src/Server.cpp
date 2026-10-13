@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   Server.cpp                                         :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
+/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:39:09 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/10/06 16:15:17 by jpaselt          ###   ########.fr       */
+/*   Updated: 2026/10/12 14:41:56 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -276,13 +276,19 @@ bool Server::epollLoop()
 				continue;
             }
 			//else //else should not be here, it can be both multipl in one wait wakeup
+			
+			// std::map<int, Client>::iterator it = this->_client_map.find(epoll_notified_fd);
+			// if (it == this->_client_map.end())
+        	// {
+            // 	// Socket event fired for an untracked FD (already closed/removed)
+            // 	continue;
+        	// }
 
-			// PIPE FD
+			// Client& cli = it->second;
 			Client* owner = findOwner(epoll_notified_fd);
 			if (!owner)
 				continue;                       // untracked/stale fd
 			Client& cli = *owner;
-
 			try
 			{
 				// CGI STDIN PIPE: write request body to script
