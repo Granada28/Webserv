@@ -52,7 +52,6 @@ void Server::cgi_check_child_exit(Client& cli) {
     else if (r < 0){
         std::cerr << "[ERROR] waitpid() failed with error. " << std::endl;
         cli.cgiFail(502, _cgi_map); //Sets state to CGI_ERROR //502 for gateway/process communication failures. The Server could not communicate with the CGI process (Gateway) properly. = 502 Bad Gateway
-        std::cerr << "[ERROR] waitpid() failed with error: " << std::strerror(errno) << std::endl;
         cgi.child_exited = false;
     }
     else if (r == 0)
@@ -93,7 +92,6 @@ void Server::readCgi(Client& cli)
             std::cerr << "[ERROR] CGI output exceeded maximum allowed size of " << MAX_CGI_OUTPUT << " bytes." << std::endl;
             cli.cgiFail(500, _cgi_map);
         }
-        
     }
     else if (bytes_read == 0){
         std::cout << "[DEBUG] CGI EOF reached. Unregister cgi.stdout" << std::endl;   
@@ -107,40 +105,4 @@ void Server::readCgi(Client& cli)
         }
     }
     std::cout << "[DEBUG] CGI bytes read: " << bytes_read << std::endl;
-}   
-/*
-What if read returns -1 is in case of a real error?
-
-Subject forbids to check errno after read or write operation!
-// if( bytes_read < 0){
-// if (errno == EAGAIN || errno == EWOULDBLOCK){        // No more data to read at the moment, return and wait for the next epoll event
-//     return;
-// else 
-//  cgiFail(cli, 500); //!! REAL ERROR
-
-A read returning -1 on a pipe that epoll just reported readable is very rare. 
-The realistic causes are EINTR (only if you install signal handlers) or a spurious wakeup.
-Both are transient, so ignoring them is correct.
-
-One could check via:
-else if (n < 0)
-{
-    if (++cgi.read_failures >= 3)   // reset to 0 on every successful read
-        cgiFail(cli, 502);
-    // otherwise: return and wait for the next epoll event
 }
-
-*/
-
-/*
-
-
-read() == 0 tells you: "There is no more data left in the pipe."
-waitpid() > 0 tells you: "The process has exited and its exit code is ready."
-
-
-You need both conditions to be satisfied before you can safely build and send the CGI response to the client.
-
-A fast CGI script can write 20 KB of data and call exit(0) -> Child exits first, data still in pipe:
-If your timeout loop checks waitpid() and triggers readCgi_child_finished, you will stop reading before you have emptied the OS pipe buffer! The client receives an incomplete or empty response.
-*/

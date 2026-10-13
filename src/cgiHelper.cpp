@@ -1,5 +1,107 @@
 #include "Server.hpp"
 
+static void cgiKillProcess(Client& cli){
+    CgiProcess& cgi = cli.cgi;
+    if (cgi.pid <= 0)
+        return;                                       // no child, or already reaped
+
+    int status = 0;
+    pid_t r = waitpid(cgi.pid, &status, WNOHANG);   //dont kill blindly, if already dead,  the pid_t could have been reused meanwhile
+    if (r == 0)                                       // still running
+    {
+        kill(cgi.pid, SIGKILL);             // sends the termination signal, but it leaves behind an entry in the process table
+        waitpid(cgi.pid, &status, 0);       // returns almost instantly after SIGKILL, Unlinks the child from the kernel's process table
+    }
+    cgi.pid = -1;                                     // r > 0 or r < 0: nothing left to reap
+}
+
+void Client::cgiUnregisterFd(int& fd, std::map<int, int>& cgi_client_map)
+{
+    if (fd == -1)
+        return;
+    epoll_ctl(epoll_fd, EPOLL_CTL_DEL, fd, NULL);
+    close(fd);
+    cgi_client_map.erase(fd);
+    fd = -1;
+}
+
+void Client::resetCgi(CgiProcess& cgi)
+{
+    cgi.pid = -1;
+    cgi.cgi_stdin = -1;
+    cgi.cgi_stdout = -1;
+    cgi.state = CGI_NOT_STARTED;
+    cgi.eof_reached = false;
+    cgi.child_exited = false;
+    cgi.exit_status = 0;
+    cgi.total_bytes_written = 0;
+    cgi.total_bytes_read = 0;
+    cgi.start_time = 0;
+    cgi.script_path.clear();
+    cgi.interpreter_path.clear();
+    cgi.env.clear();
+    cgi.raw_output.clear();
+    cgi.cgi_response.clear();
+}
+
+void CgiResponse::clear()
+{
+    cgi_keep_alive = true;
+    cgi_statusCode = 0;
+    raw_headers.clear();
+    cgi_statusMessage.clear();
+    cgi_body.clear();
+    cgi_headers.clear();
+}
+
+void Client::cgiFail(int status, std::map<int, int>& cgi_client_map)
+{
+   if(cgi.state != CGI_COMPLETE){
+    cgiUnregisterFd(cgi.cgi_stdin, cgi_client_map);     // epoll DEL, close, erase alias, set fd to -1 (safe to call twice)
+    cgiUnregisterFd(cgi.cgi_stdout, cgi_client_map);    //
+    cgiKillProcess(*this);                              // kill if still running, waitpid
+   }
+   cgi.state = CGI_ERROR;
+   this->sendErrorResponse(status);                      // queue the response, enable EPOLLOUT on the client socket
+}
+
+void Server::closeFd(int& fd)
+{
+    if (fd == -1)
+        return;
+    close(fd);
+    fd = -1;
+}
+
+void Server::cgiCheckTimeout(Client& cli){
+    CgiProcess& cgi = cli.cgi;
+
+    if (cgi.state != CGI_RUNNING)
+        return;
+
+    if (time(NULL) - cli.cgi.start_time >= CGI_CLIENT_TIMEOUT_SEC)
+    {
+        cli.cgiFail(504, _cgi_map); //Sets state to CGI_ERROR //504 for gateway timeout. The Server did not receive a timely response from the CGI process (Gateway) = 504 Gateway Timeout
+        return;
+    }
+
+    cgi_check_child_exit(cli);
+    
+    if(cgi.child_exited && cgi.eof_reached){
+        this->cgiComplete(cli); //Sets state to CGI_COMPLETE
+        return;
+    }
+    else if (cgi.child_exited && !cgi.eof_reached){
+        std::cout << "[DEBUG] CGI child process closed its write end of the pipe but is still running." << std::endl;
+        //if the parent process is stuck in EPOLLOUT trying to write the request body to cgi_stdin, The child died early without reading all input. in this case abort
+        if (cgi.cgi_stdin != -1) {
+            Server::closeFd(cgi.cgi_stdin);
+        }
+        return;
+    }
+    // waitpid return 0 (pid == 0)means child is still running
+}
+
 
 bool Server::cgiAddToEpoll(const int& client_fd, const int& pipe_fd, uint32_t events)
 {
@@ -25,76 +127,17 @@ bool set_nonblocking(const int& fd) {
 
     int flags = fcntl(fd, F_GETFL, 0);
     if (flags == -1) {
-        std::cerr << "[ERROR] fcntl(F_GETFL) failed on fd " << fd 
-                  << ": " << std::strerror(errno) << std::endl;
+        std::cerr << "[ERROR] fcntl(F_GETFL) failed on fd " << fd << std::endl;
         return false;
     }
 
     if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) == -1) {
-        std::cerr << "[ERROR] fcntl(F_SETFL, O_NONBLOCK) failed on fd " << fd 
-                  << ": " << std::strerror(errno) << std::endl;
+        std::cerr << "[ERROR] fcntl(F_SETFL, O_NONBLOCK) failed on fd " << fd << std::endl;
         return false;
     }
 
     return true;
 }
-
-/// no class assigned yet
-static bool checkextension(const std::string& path, const std::string& ext){
-
-    if (path.length() >= ext.length())
-    {
-        if(path.compare(path.length() - ext.length(), ext.length(), ext) == 0)
-            return true;
-    }
-    return false;       
-}
-
-// Checks if Interpreter is needed, Interpreter exists with -xpermission, if Script has -r(or -x) persmissions
-// Populates cli.CgiProcess.script_path and cli.CgiProcess.interpreter_path.
-// return 200 on success, or an HTTP error status code (403, 404, 500)
-// called from respond() to check extensions
-void Client::static_or_cgi(const LocationBlock* loc){
-    
-    cgi.script_path = _targetPath; //resolved by get_target_path() and resolve_target() before this function is called
-    
-    if (checkextension(cgi.script_path, ".py")){
-        
-        std::cout << "[DEBUG] Http Request identified as CGI file" << std::endl;
-        if(loc->cgi_pass.empty()){                               // Interpreter Path MUST be specified in locBLock for .py scripts
-            std::cout << "[ERROR] No interpreter path specified in location block for .py script: " << cgi.script_path << std::endl;
-            std::cout << " [DEBUG] Fall back to treat .py as static file" << std::endl;
-            _type = RES_STATIC_FILE;                                //send 500 Internal Server Error to client because the CGI process could not be started
-        }
-        else if (access(loc->cgi_pass.c_str(), X_OK) != 0){           // Interpreter File MUST exist and be executable                            
-            std::cout << "[ERROR] Interpreter path specified in location block is not executable: " << loc->cgi_pass << std::endl;
-            _statusCode = 500;                                  // host fault (Misconfiguration)
-        }
-        else if (access(cgi.script_path.c_str(), R_OK) != 0){       // The script File only needs read (-r) permissions because the interpreter reads it                  
-            std::cout << "[ERROR] CGI script is not readable: " << cgi.script_path << std::endl;
-            _statusCode = 403;// Forbidden: script cannot be read
-        }
-        else{
-            _type = RES_CGI_SCRIPT; //set resource type to CGI
-            cgi.interpreter_path = loc->cgi_pass;                   // overwrites save for exec, otherwise empty string
-        }                              
-    }
-    else if (checkextension(cgi.script_path, ".cgi")){
-        if (access(cgi.script_path.c_str(),R_OK | X_OK) != 0){ // Binary script must have read and execute permissions
-            std::cout << "[ERROR] CGI script .cgi is not readable or executable: " << cgi.script_path << std::endl;
-            _statusCode = 403;                                  // Forbidden, server understands, but refuses request
-        }
-        else{
-            _type = RES_CGI_SCRIPT;
-            cgi.interpreter_path = "";                             //no interpreter needed                                 //success, script is valid and can be executed
-        }
-    }
-    else
-        _type = RES_STATIC_FILE;
-    return;
-
-}
-
 
 
 /////////////For cgiStart.cpp
@@ -106,7 +149,6 @@ static std::string toString(T val)
     ss << val;
     return ss.str();
 }
-
 
 //called from CgiHandler::execCgi in ChildProcess to populate argv
 char** CgiHandler::buildArgv(const CgiProcess& cgi){
@@ -125,27 +167,12 @@ char** CgiHandler::buildArgv(const CgiProcess& cgi){
     }
 
     return argv;
-    //no worry about freeing cause this is child process
-
-    /* Example execution with Interpreter: /usr/bin/python3 /var/www/cgi-bin/hello.py
-    binaryToExec = "/usr/bin/python3";
-    argv[0]      = "/usr/bin/python3";
-    argv[1]      = "/var/www/cgi-bin/hello.py";
-    argv[2]      = NULL;
-
-    Example execution of Script directly: /var/www/cgi-bin/cbinary.cgi (.cgi must be defined as cgi rule and checked for in isCGI)
-    binaryToExec = "/var/www/cgi-bin/cbinary.cgi";
-    argv[0]      = "/var/www/cgi-bin/cbinary.cgi";
-    argv[1]      = NULL;
-    */
-
 }
-
 
 //called from CgiHandler::execCgi in ChildProcess to populate argv
 char** CgiHandler::envMapToChar(const std::map<std::string, std::string>& envMap){
-    // Allocate space for N pointers + 1 terminating NULL pointer
-    char** envp = new char*[envMap.size() + 1];
+    
+    char** envp = new char*[envMap.size() + 1]; // Allocate space for N pointers + 1 terminating NULL pointer
 
     size_t i = 0;
     for (std::map<std::string, std::string>::const_iterator it = envMap.begin();
@@ -210,3 +237,21 @@ void Client::buildEnvMap()
     }
 
 }
+
+CgiResponse::CgiResponse() 
+    :   cgi_keep_alive(true),
+        cgi_statusCode(0)
+    {}
+
+CgiProcess::CgiProcess() 
+    :   state(CGI_NOT_STARTED),
+        pid(-1),
+        start_time(0),
+        exit_status(0),
+        cgi_stdin(-1),
+        cgi_stdout(-1),
+        total_bytes_written(0),
+        total_bytes_read(0), 
+        eof_reached(false),
+        child_exited(false)
+        {}

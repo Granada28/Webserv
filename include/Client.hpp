@@ -13,14 +13,11 @@
 #ifndef CLIENT_HPP
 # define CLIENT_HPP
 
-
-
 #include <string>
 #include <ctime>
 #include <sys/wait.h>
 #include <sys/types.h>
 #include <sys/stat.h>
-#include <cerrno>
 #include <errno.h>
 
 #include "tempMono.hpp"
@@ -30,9 +27,6 @@
 #include "Cgi.hpp"
 
 # define CLIENT_BUFFER_SIZE 4096
-
-// struct Response;
-// class Responder;
 
 enum ClientState
 {
@@ -54,22 +48,19 @@ public:
     // // 3. Destructor
     // ~Client();
 	
+	ClientState			_state;
 	HttpParser			parser;
 	Responder			respond;
+    Response            response;
+    CgiProcess          cgi;
 
 	int					_client_fd;
     const int&          epoll_fd; // reference to the epoll fd in Server, needed for epoll_ctl in cgiAddToEpoll
 	bool                keep_alive;
 	// need IP address for builing envMap for CGI
 	
-	char				out_buffer[CLIENT_BUFFER_SIZE];
-	std::string			_input_buffer;
 	std::string			_output_buffer;
-	
-	ClientState			_state;
 	timespec			_last_activity;
-    Response            response;
-    CgiProcess          cgi;
 
     // -------------------------
     // Responding
@@ -78,7 +69,7 @@ public:
     void sendErrorResponse(int statusCode);
     bool cgiCreateResponse();
     bool register_epoll(uint32_t event);
-    bool unregister_epollin();
+    bool mute_socket();
 
 	// -------------------------
     // Request / routing

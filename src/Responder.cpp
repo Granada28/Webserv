@@ -171,7 +171,7 @@ static std::string intoToString(long num) {
     return dest;
 }
 
-bool Client::unregister_epollin(){
+bool Client::mute_socket(){
     struct epoll_event ev;
     std::memset(&ev, 0, sizeof(ev));
 
@@ -182,9 +182,10 @@ bool Client::unregister_epollin(){
     if (epoll_ctl(this->epoll_fd, EPOLL_CTL_MOD, this->_client_fd, &ev) == -1)
     {
         std::cerr << "[ERROR] epoll_ctl mute failed on fd: " 
-                  << this->_client_fd << ": " << std::strerror(errno) << std::endl;
+                  << this->_client_fd << std::endl;
         return false;
     }
+    std::cout << "[DEBUG] Client fd " << this->_client_fd << " muted for EPOLLIN events." << std::endl;
     return true;
 }
 
@@ -199,7 +200,7 @@ bool Client::register_epoll(uint32_t new_event)
 
     if (epoll_ctl(this->epoll_fd, EPOLL_CTL_MOD, this->_client_fd, &ev) == -1)
     {
-        std::cerr << "[ERROR] epoll_ctl register_epoll()" << std::strerror(errno) << std::endl;
+        std::cerr << "[ERROR] epoll_ctl register_epoll()" << std::endl;
         return false;
     }
     return true;
@@ -242,8 +243,10 @@ void Client::sendErrorResponse(int statusCode) {
     if(statusCode == 400 || statusCode == 413 || statusCode == 414 || statusCode == 431
         || statusCode == 502 )
         response.headers["Connection"] = "close";
-    else
+    else if(this->keep_alive)
         response.headers["Connection"] = "keep-alive";
+    else
+        response.headers["Connection"] = "close";
 
     // 5. Serialize and register for epollout
     response.serialize(); //add status line and convert response to std::string to raw_response
@@ -284,8 +287,6 @@ void Response::reset() {
     body.clear();
     raw_response.clear();
     bytes_sent = 0;
-    is_ready = false;
-    is_complete = false;
 }
 
 std::string Response::getHttpStatusMessage(int statusCode) {
@@ -333,6 +334,7 @@ bool Client::cgiCreateResponse(){
     // 5. Set required headers
     response.headers["content-length"] = intoToString(response.body.size());
     response.headers["connection"] = (cgi.cgi_response.cgi_keep_alive) ? "keep-alive" : "close";
+    std::cout << "[DEBUG] CGI connection: " << (cgi.cgi_response.cgi_keep_alive ? "keep-alive" : "close") << std::endl;
 
     // 6. Serialize and transmit
     response.serialize(); //add status line and convert response to std::string to raw_response

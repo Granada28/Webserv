@@ -34,6 +34,63 @@ static const std::string cleanLocationRoot(const LocationBlock& loc, const std::
 }
 
 
+
+/// no class assigned yet
+static bool checkextension(const std::string& path, const std::string& ext){
+
+    if (path.length() >= ext.length())
+    {
+        if(path.compare(path.length() - ext.length(), ext.length(), ext) == 0)
+            return true;
+    }
+    return false;       
+}
+
+// Checks if Interpreter is needed, Interpreter exists with -xpermission, if Script has -r(or -x) persmissions
+// Populates cli.CgiProcess.script_path and cli.CgiProcess.interpreter_path.
+// return 200 on success, or an HTTP error status code (403, 404, 500)
+// called from respond() to check extensions
+void Client::static_or_cgi(const LocationBlock* loc){
+    
+    cgi.script_path = _targetPath; //resolved by get_target_path() and resolve_target() before this function is called
+    
+    if (checkextension(cgi.script_path, ".py")){
+        
+        std::cout << "[DEBUG] Http Request identified as CGI file" << std::endl;
+        if(loc->cgi_pass.empty()){                               // Interpreter Path MUST be specified in locBLock for .py scripts
+            std::cout << "[ERROR] No interpreter path specified in location block for .py script: " << cgi.script_path << std::endl;
+            std::cout << " [DEBUG] Fall back to treat .py as static file" << std::endl;
+            _type = RES_STATIC_FILE;                                //send 500 Internal Server Error to client because the CGI process could not be started
+        }
+        else if (access(loc->cgi_pass.c_str(), X_OK) != 0){           // Interpreter File MUST exist and be executable                            
+            std::cout << "[ERROR] Interpreter path specified in location block is not executable: " << loc->cgi_pass << std::endl;
+            _statusCode = 500;                                  // host fault (Misconfiguration)
+        }
+        else if (access(cgi.script_path.c_str(), R_OK) != 0){       // The script File only needs read (-r) permissions because the interpreter reads it                  
+            std::cout << "[ERROR] CGI script is not readable: " << cgi.script_path << std::endl;
+            _statusCode = 403;// Forbidden: script cannot be read
+        }
+        else{
+            _type = RES_CGI_SCRIPT; //set resource type to CGI
+            cgi.interpreter_path = loc->cgi_pass;                   // overwrites save for exec, otherwise empty string
+        }                              
+    }
+    else if (checkextension(cgi.script_path, ".cgi")){
+        if (access(cgi.script_path.c_str(),R_OK | X_OK) != 0){ // Binary script must have read and execute permissions
+            std::cout << "[ERROR] CGI script .cgi is not readable or executable: " << cgi.script_path << std::endl;
+            _statusCode = 403;                                  // Forbidden, server understands, but refuses request
+        }
+        else{
+            _type = RES_CGI_SCRIPT;
+            cgi.interpreter_path = "";                             //no interpreter needed                                 //success, script is valid and can be executed
+        }
+    }
+    else
+        _type = RES_STATIC_FILE;
+    return;
+
+}
+
 // ════════════════════════════════════════════════════════════════════════
 // This function resolves the full disk path of the requested resource based on the location block and server block configuration.
 // ════════════════════════════════════════════════════════════════════════
@@ -94,7 +151,7 @@ bool Client::is_method_allowed(const LocationBlock* loc, const std::string& meth
 // ════════════════════════════════════════════════════════════════════════
 bool Client::virtual_hosting(){
 
-    std::string hostname = parser.get_hostname();
+    std::string hostname = parser.validHostname();
     if(hostname.empty()){
         std::cout << "HOST HEADER ERROR" << std::endl;
         return false;
@@ -109,7 +166,7 @@ bool Client::virtual_hosting(){
     else
         std::cout << "[DEBUG] No matching server block for hostname: " << hostname << ". Using default server block for port: " << _server_port << std::endl;
   
-    parser.maxBodySize = _serverBlock->client_max_body_size;
+    parser.setMaxBodySize(_serverBlock->client_max_body_size); //overwrite default
     return true;
 }
 
@@ -129,21 +186,4 @@ Client::Client(int fd, const int& epoll_fd, int port, const ConfigParser& Config
         _server_port(port),
         _serverBlock(NULL),			//NGINX always assigns a default server block to every listening socket at configuration compile/start time.
         _config(ConfigFile)
-    {
-        out_buffer[0] = '\0';
-    }
-
-CgiProcess::CgiProcess() 
-    : pid(-1),
-      cgi_stdin(-1),
-      cgi_stdout(-1),
-      state(CGI_NOT_STARTED),
-      eof_reached(false),
-      child_exited(false), 
-      exit_status(0),
-      total_bytes_written(0),
-      total_bytes_read(0), 
-      start_time(0),
-      script_path(""),
-      interpreter_path("")
-      {}
+    {}

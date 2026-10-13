@@ -538,8 +538,8 @@ const ServerBlock* ConfigParser::matchServer(const std::string& host, int port) 
     return fallback;
 }
 
-// findLocation():
-// Longest-prefix match (no regex, 42-compliant).
+
+// If an incoming request matches no location block, use server level root and methods
 // must assume uri path is only parsed if starts with a '/' 
 const LocationBlock* ConfigParser::findLocation(const ServerBlock& srv, const std::string& uri_path)
 {

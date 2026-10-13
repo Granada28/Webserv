@@ -29,11 +29,9 @@ struct Response {
     // Wire transmission state
     std::string                 raw_response;  // Full serialized headers + body 
     size_t                      bytes_sent;   // Tracks partial send() progress
-    bool                        is_ready;     // Set to true when ready to watch EPOLLOUT
-    bool                        is_complete;  // Set to true when bytes_sent == raw_buffer.size()
 
     Response() 
-        : bytes_sent(0), is_ready(false), is_complete(false) {}
+        : bytes_sent(0) {}
 
     void serialize();
 

@@ -75,6 +75,7 @@ class Server
 		void timeoutMonitor(time_t now);
 
 		//From inside handleClientRead
+		void	process_input_buffer(Client& cli);
 		void	handle_request(Client& cli);
 		void	serve_target(Client& cli, ResourceType type, const LocationBlock* loc);
 		void	serve_directory(Client& cli, const std::string& targetPath, const LocationBlock* loc);

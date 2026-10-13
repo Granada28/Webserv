@@ -70,48 +70,49 @@ public:
     HttpParser& operator=(const HttpParser& src);
     ~HttpParser();
 
-    void        feed(const char* data, size_t len);
-    void        reset();
-    void        process();
+    void                feed(const char* data, size_t len);
+    void                process();
+    void                reset();
 
-    void        print_result();//testing
+    bool                chunked_or_length();
+    static void         parseKeepAlive(bool& keep_alive, const std::map<std::string, std::string>& headers);
+    std::string         validHostname();
+    
+    int                 errorCodeParser() const;
+    void                setMaxBodySize(size_t size);
+    const std::string&  InputBuffer() const;
+    const ParseState&   parseState() const;
+    //HttpRequest&        request();
+    
+    HttpRequest         request;
+    
+    void                print_result();//testing
+    
+    private:
+    ParseState          _state;
+    ParseError          _error;
+    std::string         _input_buffer;
+    size_t              _bytes_remaining;
+    size_t              _maxBodySize;
 
-    int         error_code() const;
-    bool        is_complete() const;
-    bool        has_error() const;
-    bool        chunked_or_length();
-    ParseState  get_state() const;
-
-    std::string get_hostname();
-    std::string get_raw() const;
-
-    HttpRequest request;
-    size_t      maxBodySize;
-
-private:
-    ParseState      _state;
-    ParseError      _error;
-    std::string     _raw;
-    size_t          _bytes_remaining;
-
-    bool        set_error(ParseError err);
+    bool                set_error(ParseError err);
 
     //requestline
-    bool        parse_request_line();
-    bool        parse_uri(std::string& raw_uri);
-    static bool percent_decode(const std::string &src, std::string &dest);
-    static bool normalize_path(const std::string& src, std::string& dest);
+    bool                parse_request_line();
+    bool                parse_uri(std::string& raw_uri);
+    static bool         percent_decode(const std::string &src, std::string &dest);
+    static bool         normalize_path(const std::string& src, std::string& dest);
 
     //parse headers
-    bool        parse_headers();
-    bool        headers_arrived();
-    bool        check_host();
-    static bool is_valid_key(const std::string& key);
-    static int  hex_val(char c);
+    bool                parse_headers();
+    bool                headers_arrived();
+    bool                check_host();
+    static bool         is_valid_key(const std::string& key);
+    static int          hex_val(char c);
 
     //body
-    bool        parse_body_content_length();
-    bool        parse_body_chunked();
+    bool                parse_body_content_length();
+    bool                parse_body_chunked();
 };
 
 #endif

@@ -1,6 +1,29 @@
 #include "Cgi.hpp"
 #include "Client.hpp"
 
+// ────────────────────────────────────────────────────────────────────────
+//  String-helper functions (file-local)
+// ────────────────────────────────────────────────────────────────────────
+
+// Converts a string to lowercase (for case-insensitive header keys)
+static std::string to_lower(std::string s) {
+    for (std::string::size_type i = 0; i < s.size(); ++i) {
+        if (s[i] >= 'A' && s[i] <= 'Z')
+            s[i] = static_cast<char>(s[i] + ('a' - 'A'));
+    }
+    return s;
+}
+
+// Removes leading and trailing whitespace characters
+static std::string trim(const std::string &s) 
+{
+  size_t start = s.find_first_not_of(" \t\r\n");
+  if (start == std::string::npos)
+    return "";
+  size_t end = s.find_last_not_of(" \t\r\n");
+  return s.substr(start, end - start + 1);
+}
+
 //called from cgi_HeaderBlock_parsing() IF the cgi response provided a Status: Header
 //Per RFC 3875 (Section 6.2.1), the Status: header from a CGI script is optional, not mandatory.
 //check if status is valid and save it in struct CgiResponse
@@ -132,49 +155,26 @@ bool CgiHandler::isValidContentType(const std::string& ct) {
     return true;
 }
 
-//The RFC HTTP Response specification requires CRLF (\r\n) as line delimiters.
 
-// ────────────────────────────────────────────────────────────────────────
-//  String-helper functions (file-local)
-// ────────────────────────────────────────────────────────────────────────
-
-// Converts a string to lowercase (for case-insensitive header keys)
-static std::string to_lower(std::string s) {
-    for (std::string::size_type i = 0; i < s.size(); ++i) {
-        if (s[i] >= 'A' && s[i] <= 'Z')
-            s[i] = static_cast<char>(s[i] + ('a' - 'A'));
-    }
-    return s;
-}
-
-// Removes leading and trailing whitespace characters
-static std::string trim(const std::string &s) 
-{
-  size_t start = s.find_first_not_of(" \t\r\n");
-  if (start == std::string::npos)
-    return "";
-  size_t end = s.find_last_not_of(" \t\r\n");
-  return s.substr(start, end - start + 1);
-}
-
-static void updateKeepAlive(bool& cgi_keep_alive, const std::map<std::string, std::string>& headers){
+void CgiHandler::parseKeepAlive(bool& keep_alive, const std::map<std::string, std::string>& headers){
     std::map<std::string, std::string>::const_iterator it = headers.find("connection");
     if (it != headers.end()) {
         if (it->second == "keep-alive") {
-            cgi_keep_alive = true;
+            keep_alive = true;
         } else if (it->second == "close") {
-            cgi_keep_alive = false;
+            keep_alive = false;
         }
     }
     else
-        cgi_keep_alive = true; // Default to keep-alive if not specified
-}
-
+        keep_alive = true; // Default to keep-alive if not specified
+    }
+    
 
 // called from  isValidcgi_output()
 // Empty Headers: Under both HTTP and CGI specifications, empty header values are syntactically valid in general, with 3 specific exceptions:  Content-Type + Location + Status Header
 // Each header line must contain a colon (:). Header names cannot contain spaces.
 // Status Header must begin with a 3-digit integer (Status: 400 Bad Request).
+//The RFC HTTP Response specification requires CRLF (\r\n) as line delimiters.
 // line delimiter:
 /*
     Problem: Some scripts emit \n instead of \r\n. 
@@ -229,18 +229,21 @@ bool CgiHandler::parseHeaders(CgiResponse& cgi_response, const std::string& Head
         cgi_response.cgi_headers[key] = val;
     }
     std::cout << "[DEBUG] map size=" << cgi_response.cgi_headers.size() << std::endl;
-    updateKeepAlive(cgi_response.cgi_keep_alive, cgi_response.cgi_headers);
+    CgiHandler::parseKeepAlive(cgi_response.cgi_keep_alive, cgi_response.cgi_headers);
     // RFC 3875 check: Must have at least Content-Type OR Location
     bool hasContentType = cgi_response.cgi_headers.find("content-type") != cgi_response.cgi_headers.end();
     bool hasLocation    = cgi_response.cgi_headers.find("location") != cgi_response.cgi_headers.end();
+    
     if (!hasContentType && !hasLocation) {
         std::cout << "[ERROR CGI Parsing] Neither Content-Type nor Location Header was provided" << std::endl;
         return false; // Missing mandatory CGI directive -> 502
     }
+    
     if (hasContentType && !CgiHandler::isValidContentType(cgi_response.cgi_headers["content-type"])) {
         std::cout << "[ERROR CGI Parsing] Content-Type Header was provided but is invalid" << std::endl;
         return false; // Missing mandatory CGI directive -> 502
     }
+    
     if (hasLocation && !CgiHandler::isValidLocation(cgi_response.cgi_headers["location"])) { //Script Output provides Location Header in case of redirect (loacl/external)
         //Need more Logic here, if redirection is local, i need to handle this on the server!
         std::cout << "[DEBUG CGI Parsing] Location Header was provided but is invalid" << std::endl;
