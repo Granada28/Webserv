@@ -87,13 +87,17 @@ void Server::serve_directory(Client& cli, const std::string& targetPath, const L
     response << body;
 
     std::string res_str = response.str();
+    cli.response.raw_response = res_str;
+    cli.response.is_ready = true; //this is just here as an example to test respond
+    this->respond(cli);
 
     //register client fd for epollout
     //epoll_ctl(this->_epoll_fd, EPOLL_CTL_ADD, cli._client_fd, &_events[0]);
 
     // 3. Send raw response to the client socket (using cli.fd or whatever your socket member is named)
     // this->respond(cli);
-    send(cli._client_fd, res_str.c_str(), res_str.size(), 0);
+
+    // send(cli._client_fd, res_str.c_str(), res_str.size(), 0);
     std::cout << "[DEBUG] Sent directory response to client fd: " << cli._client_fd << std::endl;
     
     // 4. Clean up connection for testing

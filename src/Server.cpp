@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:39:09 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/10/13 19:47:06 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/10/13 19:57:33 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -196,9 +196,9 @@ int Server::acceptClient()
 
 bool Server::respond(Client& cli)
 {
-	size_t sent = 0;
+	ssize_t sent = 0;
 
-	std::cout << "\033[32m[[[[ACTUALLY GOING HERE]]]]\033[0m" << std::endl;//here because we never go into the actuall epoll way to send
+	//std::cout << "\033[32m[[[[ACTUALLY GOING HERE]]]]\033[0m" << cli.response.is_ready << std::endl;//here because we never go into the actuall epoll way to send
 	cli._last_activity = timestamp();
 	if (cli.response.is_ready == true)
 	{
