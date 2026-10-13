@@ -143,7 +143,9 @@ void Server::serve_static_file(Client& cli, const std::string& targetPath)
     std::cout << "[DEBUG] Prepared static file response for client fd: " << cli._client_fd << std::endl;
     std::cout << "[DEBUG] Response size: " << cli.response.raw_response.size() << " bytes" << std::endl;
     std::cout << "[DEBUG] Raw response: " << cli.response.raw_response << std::endl;
-     
+    
+    // return to epoll event loop with client fd registered for EPOLLOUT to send the response
+    // at this point, we dont want to recv any more data from the client! only serve epollout events
     cli.register_epoll(EPOLLOUT);
 
 }
