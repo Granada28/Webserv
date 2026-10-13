@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:39:09 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/10/12 14:41:56 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/10/13 19:47:06 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -190,6 +190,61 @@ int Server::acceptClient()
 	return client_fd;
 }
 
+/**
+ * @brief This functio is supposed to send the response safely even when send cant send the full response
+ */
+
+bool Server::respond(Client& cli)
+{
+	size_t sent = 0;
+
+	std::cout << "\033[32m[[[[ACTUALLY GOING HERE]]]]\033[0m" << std::endl;//here because we never go into the actuall epoll way to send
+	cli._last_activity = timestamp();
+	if (cli.response.is_ready == true)
+	{
+		if (cli._bytes_sent == 0 && cli._bytes_to_send == 0)
+		{
+			cli._bytes_to_send = cli.response.raw_response.length();
+		}
+		sent = send(cli._client_fd, cli.response.raw_response.c_str() + cli._bytes_sent , cli._bytes_to_send - cli._bytes_sent, MSG_NOSIGNAL);
+		if (sent < 0)
+		{
+			// remove_client(cli._client_fd);//check whether to remove client or not, might be that one shouldnt remove it here even with the erro return
+			return (false);
+		}
+		else
+		{
+			cli._bytes_sent += sent;
+		}
+		if (cli._bytes_sent == cli._bytes_to_send)
+		{
+			cli._bytes_sent = 0;
+			cli._bytes_to_send = 0;
+			//reset response WATCH OUT FOR OTHER CALLS OF IT
+			cli.response.reset();
+			if (cli.keep_alive != true)
+			{
+				remove_client(cli._client_fd);
+				return (true);
+			}
+			else
+			{
+				cli._last_activity = timestamp();
+				cli.register_epollin();
+				return (true);
+			}
+		}
+		return (true);
+	}
+	else if (!cli.response.is_ready)
+	{
+		std::cout << "Response is not ready" << std::endl;
+		return (true);
+	}
+	return (false);
+}
+
+/*
 bool Server::respond(Client& cli, int fd)
 {
 	if (send(fd, TEST_RESPONSE, strlen(TEST_RESPONSE), 0) == -1)
@@ -225,8 +280,7 @@ bool Server::respond(Client& cli, int fd)
 		cli._last_activity = timestamp();
 	}
 	return (true);
-}
-
+}*/
 
 
 Client* Server::findOwner(int fd)
@@ -314,7 +368,10 @@ bool Server::epollLoop()
 					if (ev_mask & EPOLLIN)
 						handleClientRead(cli);
 					if (_client_map.count(epoll_notified_fd) && (ev_mask & EPOLLOUT))
-						handleClientWrite(cli);   // re-check: the read may have removed the client
+					{
+						// handleClientWrite(cli);   // re-check: the read may have removed the client
+						this->respond(cli);
+					}
 				}
 				// else: stale _cgi_map entry pointing at a client whose pipes were already reset -> ignore
 			}

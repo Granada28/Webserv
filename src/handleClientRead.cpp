@@ -92,6 +92,7 @@ void Server::serve_directory(Client& cli, const std::string& targetPath, const L
     //epoll_ctl(this->_epoll_fd, EPOLL_CTL_ADD, cli._client_fd, &_events[0]);
 
     // 3. Send raw response to the client socket (using cli.fd or whatever your socket member is named)
+    // this->respond(cli);
     send(cli._client_fd, res_str.c_str(), res_str.size(), 0);
     std::cout << "[DEBUG] Sent directory response to client fd: " << cli._client_fd << std::endl;
     
@@ -393,7 +394,12 @@ void Server::handleClientRead(Client& cli)
         {
             // std::cout << "[DEBUG] Request complete. Serving target...\n" << std::endl;
             cli.parser.print_result();
+            // this->respond(cli);
             //exit(0);
+            // if (cli._bytes_sent == 0 && cli._bytes_to_send == 0)
+            // {
+            //     cli._bytes_to_send = ;
+            // }
             cli.respond.send_response(cli.parser.request);
             this->handle_request(cli);  //should belong to Server Class //function is now inside important.cpp
 			//reset parser for next request

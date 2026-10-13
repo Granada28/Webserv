@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   Client.hpp                                         :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
+/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/23 11:47:39 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/10/06 16:19:42 by jpaselt          ###   ########.fr       */
+/*   Updated: 2026/10/13 15:48:52 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -56,6 +56,8 @@ public:
 	
 	HttpParser			parser;
 	Responder			respond;
+	size_t				_bytes_sent;
+	size_t				_bytes_to_send;
 
 	int					_client_fd;
     const int&          epoll_fd; // reference to the epoll fd in Server, needed for epoll_ctl in cgiAddToEpoll

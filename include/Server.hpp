@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   Server.hpp                                         :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
+/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:01:16 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/10/06 16:10:50 by jpaselt          ###   ########.fr       */
+/*   Updated: 2026/10/13 18:34:17 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -37,7 +37,7 @@ class Server
 		bool	createServer();
 		bool	epollLoop();
 		bool	epollSetup();
-		bool	respond(Client& cli, int fd);
+		bool	respond(Client& cli);
 		
 		//epoll loop
 		int		acceptClient();
