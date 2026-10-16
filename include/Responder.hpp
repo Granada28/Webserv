@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/21 18:24:02 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/29 20:23:45 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/10/12 14:43:06 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -29,11 +29,9 @@ struct Response {
     // Wire transmission state
     std::string                 raw_response;  // Full serialized headers + body 
     size_t                      bytes_sent;   // Tracks partial send() progress
-    bool                        is_ready;     // Set to true when ready to watch EPOLLOUT
-    bool                        is_complete;  // Set to true when bytes_sent == raw_buffer.size()
 
     Response() 
-        : bytes_sent(0), is_ready(false), is_complete(false) {}
+        : bytes_sent(0) {}
 
     void serialize();
 
@@ -45,11 +43,11 @@ struct Response {
 class Responder
 {
 	public:
-	// Responder();
+	Responder();
 	// Responder(const Responder &other);
 	// Responder &operator=(const Responder &other);
 	// ~Responder();
-		bool send_response(HttpParser& cli);
+		bool send_response(HttpRequest& req);
 	private:
 		// Client		&owner;
 	
@@ -58,10 +56,11 @@ class Responder
 		std::string _content_length;
 		std::vector<char> _body_buffer;
 	
-		std::string make_http_time();
-		std::string reasoner(int status);
+		inline std::string make_http_time();
+		inline std::string reasoner(int status);
+		bool buffer_request_file(std::string path);
 
-		bool make_response();
+		inline bool make_response();
 };
 
 #endif

@@ -21,6 +21,7 @@ static std::string get_mime_type(const std::string& path)
     if (ext == ".ico")                   return "image/x-icon";
     if (ext == ".pdf")                   return "application/pdf";
     if (ext == ".txt")                   return "text/plain";
+    if (ext == ".py")                    return "text/plain";
 
     return "application/octet-stream";
 }
@@ -56,7 +57,7 @@ static std::string intoToString(long num) {
 //  * If no index file exists and autoindex is enabled, generate and serve a directory listing
 //  * If no index file exists and autoindex is disabled, the server denies access (403 Forbidden).
 // ────────────────────────────────────────────────────────────────────────
-void Server::handle_directory(Client& cli, const std::string& targetPath, const LocationBlock* loc)
+void Server::serve_directory(Client& cli, const std::string& targetPath, const LocationBlock* loc)
 {
    // hardcoded for now, cause this is complex, including autoindex
     (void)targetPath;
@@ -71,7 +72,8 @@ void Server::handle_directory(Client& cli, const std::string& targetPath, const 
         "  <link rel=\"icon\" href=\"data:,\">\n"
         "</head>\n" 
         "<body>\n"
-        "  <h1>Hello from webserv handle_directory!</h1>\n"
+        "  <h1>Hello from webserv serve_directory()!</h1>\n"
+        "  <p> This is just a test page. Real Implementation will follow.</p>\n"
         "  <p>Path requested: " + cli.parser.request.path + "</p>\n"
         "  <p>Target path on disk: " + cli.targetPath() + "</p>\n"
         "</body>\n"
@@ -88,18 +90,10 @@ void Server::handle_directory(Client& cli, const std::string& targetPath, const 
 
     std::string res_str = response.str();
 
-    //register client fd for epollout
-    //epoll_ctl(this->_epoll_fd, EPOLL_CTL_ADD, cli._client_fd, &_events[0]);
+    cli.response.raw_response = res_str;
 
-    // 3. Send raw response to the client socket (using cli.fd or whatever your socket member is named)
-    send(cli._client_fd, res_str.c_str(), res_str.size(), 0);
-    std::cout << "[DEBUG] Sent directory response to client fd: " << cli._client_fd << std::endl;
-    
-    // 4. Clean up connection for testing
-    // Remove from epoll and close socket so the browser stops its loading spinner
-    //epoll_ctl(this->_epoll_fd, EPOLL_CTL_DEL, cli._client_fd, NULL);
-    // close(cli._client_fd);
-    // this->_client_map.erase(cli._client_fd);
+    std::cout << "[DEBUG] Sending Response for Directory request from client fd: " << cli._client_fd << std::endl;
+    cli.register_epoll(EPOLLOUT);
 }
 
 // ────────────────────────────────────────────────────────────────────────
@@ -109,25 +103,23 @@ void Server::serve_static_file(Client& cli, const std::string& targetPath)
 {
     // 1. Get file size directly via stat
     struct stat st;
-    if (stat(targetPath.c_str(), &st) != 0)
-    {
-        // Fail-safe if stat fails
-        // handle_error(cli, "500", "Internal Server Error");
+    if (stat(targetPath.c_str(), &st) != 0){
+        std::cerr << "[ERROR] Failed to stat file: " << targetPath << std::endl;
+        cli.sendErrorResponse(500); // Internal Server Error
         return;
     }
     size_t file_size = static_cast<size_t>(st.st_size);
 
     // 2. Open file in binary mode
     std::ifstream file(targetPath.c_str(), std::ios::in | std::ios::binary);
-    if (!file.is_open())
-    {
-        // handle_error(cli, "500", "Internal Server Error");
+    if (!file.is_open()){
+        std::cerr << "[ERROR] Failed to open file: " << targetPath << std::endl;
+        cli.sendErrorResponse(500); // Internal Server Error
         return;
     }
     // 3. Read directly into cli.response.body using the known size
     cli.response.body.resize(file_size);
-    if (file_size > 0)
-    {
+    if (file_size > 0){
         file.read(&cli.response.body[0], static_cast<std::streamsize>(file_size));
     }
     file.close();
@@ -141,32 +133,21 @@ void Server::serve_static_file(Client& cli, const std::string& targetPath)
     cli.response.headers["Content-Length"] = intoToString(cli.response.body.size());
     
     // Respect Keep-Alive or connection close policy
-    std::map<std::string, std::string>::const_iterator it = cli.parser.request.headers.find("Connection");
-    if (it != cli.parser.request.headers.end() && it->second == "close") {
-        cli.keep_alive = false;
-        cli.response.headers["Connection"] = "close";
-    }
-    else {
+    if(cli.keep_alive)
         cli.response.headers["Connection"] = "keep-alive";
-        cli.keep_alive = true; // Default to keep-alive if not specified
-    }
+    else
+        cli.response.headers["Connection"] = "close";
+
     cli.response.serialize(); // Build raw_response from status line, headers, and body
 
     std::cout << "[DEBUG] Prepared static file response for client fd: " << cli._client_fd << std::endl;
     std::cout << "[DEBUG] Response size: " << cli.response.raw_response.size() << " bytes" << std::endl;
     std::cout << "[DEBUG] Raw response: " << cli.response.raw_response << std::endl;
-    //exit(0); // For testing, exit after sending the response. In production, you would return to the event loop.
     
-    send(cli._client_fd, cli.response.raw_response.c_str(), cli.response.raw_response.size(), 0);
-    // // In an event-driven server (epoll/kqueue/select):
-    // // Append to client's send buffer rather than blocking on send() directly:
-    // epoll_event event;
-    // event.events = EPOLLOUT | EPOLLET; // Edge-triggered write
-    // event.data.fd = cli._client_fd;
-    // // Add the client to the epoll set
-    // epoll_ctl(this->_epoll_fd, EPOLL_CTL_ADD, cli._client_fd, &event);
-    // Turn on EPOLLOUT for this client so your main loop sends it when writable
-    
+    // return to epoll event loop with client fd registered for EPOLLOUT to send the response
+    // at this point, we dont want to recv any more data from the client! only serve epollout events
+    cli.register_epoll(EPOLLOUT);
+
 }
 
 
@@ -184,21 +165,23 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
 
     case RES_CGI_SCRIPT:
       std::cout << "Executing CGI script: " << cli.targetPath() << std::endl;
-      //cli.runCgi();
+      this->serve_Cgi(cli); //serve_Cgi() will handle the CGI execution and response generation
       break;
 
     case RES_DIRECTORY:
-      std::cout << "Handling directory: " << cli.targetPath() << std::endl;
-      this->handle_directory(cli, cli.targetPath(), loc);
+      std::cout << "[DEBUG] Serving directory: " << cli.targetPath() << std::endl;
+      this->serve_directory(cli, cli.targetPath(), loc);
       break;
     case RES_UPLOAD:
       std::cout << "Handling file upload: " << cli.targetPath() << std::endl;
+      exit(0);
       //handle_upload(cli, target_path, loc);
       break;
 
     case RES_ERROR:
-      std::cout << "[ERROR] Requested Path was not valid in resolveTarget(). Status: " 
+      std::cout << "[ERROR] Requested Path was not valid in inspecr_target(). Status: " 
                 << cli.statusCode() << " " << std::endl;
+      cli.sendErrorResponse(cli.statusCode());
       break; // inspect_targetalready set error response (e.g., 404, 405) or redirect
   }
 }
@@ -209,7 +192,7 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
 // ────────────────────────────────────────────────────────────────────────
 void Client::inspect_target(const LocationBlock* loc, const std::string& target_path)
 {
-   // decide what fiile type target is
+    // decide what fiile type target is
    // check if rules in loc block are sufficient to allow the request to be processed
    // if not, set Resourcetype to Err and send response 
 
@@ -217,16 +200,15 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
 
     // Default state
     _type = RES_ERROR;
-    _statusCode = 403;
 
     // --------------------------------------------------
     // 1. Check that the target exists / is accessible
     // --------------------------------------------------
     if (stat(target_path.c_str(), &st) != 0)
     {
-        std::cout << "[DEBUG] Target path does not exist or is not accessible, might be upload target: " << target_path << std::endl;
-        if (errno == ENOENT)// File or directory does not exist
-        {           
+        std::cout << "[DEBUG] stat() failed for target path: " << target_path << std::endl;
+        
+        if (errno == ENOENT){           // File or directory does not exist
             // === UPLOAD HANDLING ===
             // If the target doesn't exist, but it's a POST/PUT and upload is permitted
             // (e.g. loc->upload_enable or non-empty loc->upload_store)
@@ -234,19 +216,17 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
                 && loc != NULL && !loc->upload_store.empty()) // adjust to your LocationBlock member
             {
                 _statusCode = 200;
-                _type = RES_UPLOAD;
                 _targetPath = target_path;
+                _type = RES_UPLOAD;
                 return;
             }
-            std::cout << "[ERROR] Target path does not exist: " << target_path << std::endl;
-             _statusCode = 404;
+            else
+              _statusCode = 404;
         }
         else if (errno == EACCES){      // Permission denied
-            std::cout << "[ERROR] Target path is not accessible (permission): " << target_path << std::endl;
             _statusCode = 403;
         }
         else{ // Unexpected filesystem error
-            std::cout << "[ERROR] Target path is not accessible (unexpected error): " << target_path << std::endl;
             _statusCode = 500;
         }
         return; //with PS ERROR Code
@@ -257,6 +237,7 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
     if (S_ISDIR(st.st_mode))
     {
         _statusCode = 200;
+        std::cout << "[DEBUG] Resolved target is a directory: " << target_path << std::endl;
         //need to add logic here to check if index file exists in directory, if not, check autoindex, if not, send 403 forbidden
         // === TRAILING SLASH REDIRECT ===
         // ===  DIRECTORY INDEX CHECK ===
@@ -271,26 +252,23 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
     // --------------------------------------------------
     if (S_ISREG(st.st_mode))
     {
-        // if GET, file must be readable, but I can check this inidvidually
         
-        //_statusCode = Client::checkCgiRequest(loc); //check uri extension for .py
-        // std::cout << "[DEBUG] checkCgiRequest returned status code: " << _statusCode << std::endl;
-	    // if(_statusCode == 200){//is valid cgi request
-        //   _type = RES_CGI_SCRIPT;
-        // }
-        // `
+        this->static_or_cgi(loc); //check uri extension for .py
+        std::cout << "[DEBUG] File is  of type [0 static, 1 cgi] :" << _type << std::endl;    
+	      if(_type != RES_CGI_SCRIPT){
+          // need to add logic here to check if file is readable, if not, send 403 forbidden
           _type = RES_STATIC_FILE;
-          //need to add logic here to check if file is readable, if not, send 403 forbidden
-          // std::cout << "[DEBUG] Resolved target is a regular file: " << target_path << std::endl;
-        //}
-        return; //error status code set
+        }
+        return; //with PS ERROR Code
     }
 
     // --------------------------------------------------
     // 4. Anything else
     // --------------------------------------------------
     // Socket, FIFO, device, etc.
-    // send_response(*this, parser._req.statusCode); //403 forbidden
+    // send_response(*this, parser.request.statusCode); //403 forbidden
+    _statusCode = 403;
+    return; //with PS ERROR Code
 }
 
 
@@ -299,98 +277,107 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
 // ────────────────────────────────────────────────────────────────────────
 void Server::handle_request(Client& cli)
 {
-  const LocationBlock* loc = ConfigParser::findLocation(cli.getServerBlock(), cli.getParser().request.path); // returns default one if no match was found
+    HttpParser::parseKeepAlive(cli.keep_alive, cli.parser.request.headers); //no need to parse this earlier. 
 
-  if (!cli.is_method_allowed(loc)){
-    cli.sendErrorResponse(405); // Method Not Allowed //need to add logic to remnove client 
-    return;
-  }
-  // 1. Routing. Check Uri path against servers{} location blocks in config file
-  if (!cli.get_target_path(loc)){
-      cli.sendErrorResponse(500); // Internal Server Error   //need to add logic to remnove client 
-      return; 
-  }
+    const LocationBlock* loc = ConfigParser::findLocation(cli.getServerBlock(), cli.getParser().request.path); //If an incoming request matches no locatio`n block, return NULL and use server level root and methods
+    const std::string& method = cli.getParser().request.method;
 
-  // 2. Resolve filesystem object
-  cli.inspect_target(loc, cli.targetPath()); 
+    if (!cli.is_method_allowed(loc, method)) {
+        std::cout << "[ERROR] Method " << method << " not allowed for location: " << (loc ? loc->path : "NULL") << std::endl;
+        cli.sendErrorResponse(405); // Method Not Allowed
+        return;
+    }
+    std::cout << "[DEBUG] Method " << method << " is allowed for location: " << (loc ? loc->path : "NULL") << std::endl;
+    
+    // 1. Routing. Check Uri path against servers{} location blocks in config file
+    if (!cli.get_target_path(loc)){
+        cli.sendErrorResponse(500); // Internal Server Error
+        return; 
+    }
+    std::cout << "[DEBUG] Resolved target path: " << cli.targetPath() << std::endl;
 
-  ResourceType type = cli.getResourceType();
-  // std::cout << "[DEBUG] Resolved target type: " << type << ". INFO:  0 Static,1 CGI, 2 Directory,3 Handeled or error" << std::endl;
-  
-  this->serve_target(cli, type, loc);
+    if (method == "DELETE"){
+        std::cout << "[DEBUG] DELETE request received" << std::endl;
+        exit(0);
+        //return handleDelete(cli);  
+    }
+
+    // 2. Resolve filesystem object
+    cli.inspect_target(loc, cli.targetPath()); 
+    std::cout << "[DEBUG] Request type: " << cli.getResourceType() << ". (0 Static,1 CGI, 2 Directory,3 Handeled||Error" << std::endl;
+    
+    this->serve_target(cli, cli.getResourceType(), loc);
 }
+
 
 // ────────────────────────────────────────────────────────────────────────
 //  RECV AND PARSE CLIENT REQUEST
 // ────────────────────────────────────────────────────────────────────────
-void Server::handleClientRead(Client& cli)
-{
-	
-	char buf[4096] = {0};
-	ssize_t rval = recv(cli._client_fd, buf, sizeof(buf) - 1, 0);
-	// ssize_t rval = recv(fd, test_client._buffer, sizeof(test_client._buffer) - 1, 0);
-	std::cout << "[DEBUG] Raw HTTP Request from client fd: " << cli._client_fd << std::endl;
-	std::cout << buf << std::endl;
-	
-	// 1. Socket Error / Non-blocking checks
-  	if (rval < 0) {
-        if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR){
-            return; // Not ready or interrupted; wait for next epoll/kqueue notification
-            Server::remove_client(cli._client_fd);
-        }
-        return;
-	}
 
-	  // 2. Client Disconnected (EOF / FIN)
-  	if(rval == 0) {
-    	Server::remove_client(cli._client_fd);
-    	return;
-  	}
-
-	//3. RECV SUCCESFULL, now feed parser, possibly multiple requests or partial requests in buffer
-	cli.parser.feed(buf, static_cast<size_t>(rval));
+void Server::process_input_buffer(Client& cli){
 
 	while (true)
     {
         cli.parser.process();
-        // Fatal parse error
 
-        if (cli.parser.get_state() == PS_ERROR)
+        if (cli.parser.parseState() == PS_ERROR)
         {
-            std::cout << cli.parser.error_code() << '\n';
             std::cerr << "[ERROR] HTTP Request Parsing Failed at Request Line" << std::endl;
             std::cout << "[ERROR] Send error response\n";
+            cli.sendErrorResponse(cli.parser.errorCodeParser());
             return;
         }
-        if (cli.parser.get_state() == PS_HEADERS_COMPLETE)
+
+        if (cli.parser.parseState() == PS_HEADERS_COMPLETE)
         {
             if(!cli.virtual_hosting()){
-                std::cout << cli.parser.error_code() << '\n';
+                std::cout << cli.parser.errorCodeParser() << '\n';
                 std::cerr << "[ERROR] HTTP Request Parsing Failed at Virtual Hosting" << std::endl;
-                std::cout << "[ERROR] Send error response\n";
+                cli.sendErrorResponse(400); // Bad Request
                 return;
             }
             cli.parser.chunked_or_length();
-            if (cli.parser.get_state() == PS_ERROR){
-                std::cout << cli.parser.error_code() << '\n';
+            if (cli.parser.parseState() == PS_ERROR){
                 std::cerr << "[ERROR] HTTP Request Parsing Failed at Chunked or Length" << std::endl;
-                std::cout << "[ERROR]Send error response\n";
+                cli.sendErrorResponse(cli.parser.errorCodeParser() ); // Bad Request
                 return;
             }
             continue;// Continue parsing the body.
         }
-        if (cli.parser.get_state() == PS_COMPLETE)
+        
+        if (cli.parser.parseState() == PS_COMPLETE)
         {
-            // std::cout << "[DEBUG] Request complete. Serving target...\n" << std::endl;
-            cli.parser.print_result();
-            //exit(0);
-            this->handle_request(cli);  //should belong to Server Class //function is now inside important.cpp
-			//reset parser for next request
-            cli.parser.reset();
-            continue; // Continue parsing any remaining data in the buffer.
-        }
-        break; // No more data to process; exit the loop.
-    }
+            std::cout << "[DEBUG] One Request Completly parsed. Serving target uri: " << cli.parser.request.path << std::endl;
+            std::cout << "[DEBUG] RAW INPUT BUFFER: " << cli.parser.InputBuffer() << std::endl;
 
-	//std::cout << buf << std::endl;
+            this->handle_request(cli);
+			
+            // do not continue parsing. Return to this function AFTER response was send
+            return; 
+        }
+        return; // No more data to process; exit the loop.
+    }
 }
+
+
+void Server::handleClientRead(Client& cli)
+{
+	
+    std::cout << "[DEBUG] Incoming Request from client fd: " << cli._client_fd << std::endl;
+	char buf[4096] = {0};
+	ssize_t rval = recv(cli._client_fd, buf, sizeof(buf) - 1, 0);
+
+  	if (rval <= 0) {
+        //  Socket Error / Client Disconnected (EOF / FIN)
+        Server::remove_client(cli._client_fd);
+	}
+    else{   
+        //RECV SUCCESFULL, now feed parser, possibly multiple requests or partial requests in buffer
+        cli.parser.feed(buf, static_cast<size_t>(rval));
+        cli._last_activity.tv_sec = timestamp().tv_sec;
+        this->process_input_buffer(cli);
+    }  
+	
+}
+
+

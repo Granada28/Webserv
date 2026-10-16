@@ -6,32 +6,38 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/22 20:54:22 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/29 20:47:09 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/10/12 14:42:40 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
 #include "Responder.hpp"
 #include "Client.hpp"
 
+Responder::Responder(): _http_status(200), _http_time(""), _content_length(""), _body_buffer()
+{
+	// std::cout << "Responder default constructor called" << std::endl;
+}
+
+
 /**
  * @brief Outputs the string for the reason if you input the code
  */
-std::string Responder::reasoner(int status)
+inline std::string Responder::reasoner(int status)
 {
 	switch (status)
 	{
 		// 1xx — Informational
-		case 100: return "Continue";
+		case 100: return "Continue";//IMPORTANT
 		case 101: return "Switching Protocols";
 		case 102: return "Processing";
 		case 103: return "Early Hints";
 
 		// 2xx — Success
-		case 200: return "OK";
-		case 201: return "Created";
+		case 200: return "OK";//IMPORTANT
+		case 201: return "Created";//IMPORTANT
 		case 202: return "Accepted";
 		case 203: return "Non-Authoritative Information";
-		case 204: return "No Content";
+		case 204: return "No Content";//IMPORTANT
 		case 205: return "Reset Content";
 		case 206: return "Partial Content";
 		case 207: return "Multi-Status";
@@ -49,12 +55,12 @@ std::string Responder::reasoner(int status)
 		case 308: return "Permanent Redirect";
 
 		// 4xx — Client Error
-		case 400: return "Bad Request";
+		case 400: return "Bad Request";//IMPORTANT
 		case 401: return "Unauthorized";
 		case 402: return "Payment Required";
-		case 403: return "Forbidden";
-		case 404: return "Not Found";
-		case 405: return "Method Not Allowed";
+		case 403: return "Forbidden";//IMPORTANT
+		case 404: return "Not Found";//IMPORTANT
+		case 405: return "Method Not Allowed";//IMPORTANT
 		case 406: return "Not Acceptable";
 		case 407: return "Proxy Authentication Required";
 		case 408: return "Request Timeout";
@@ -62,7 +68,7 @@ std::string Responder::reasoner(int status)
 		case 410: return "Gone";
 		case 411: return "Length Required";
 		case 412: return "Precondition Failed";
-		case 413: return "Content Too Large";
+		case 413: return "Content Too Large";//IMPORTANT
 		case 414: return "URI Too Long";
 		case 415: return "Unsupported Media Type";
 		case 416: return "Range Not Satisfiable";
@@ -80,12 +86,12 @@ std::string Responder::reasoner(int status)
 		case 451: return "Unavailable For Legal Reasons";
 
 		// 5xx — Server Error
-		case 500: return "Internal Server Error";
+		case 500: return "Internal Server Error";//IMPORTANT
 		case 501: return "Not Implemented";
 		case 502: return "Bad Gateway";
 		case 503: return "Service Unavailable";
 		case 504: return "Gateway Timeout";
-		case 505: return "HTTP Version Not Supported";
+		case 505: return "HTTP Version Not Supported";//IMPORTANT
 		case 506: return "Variant Also Negotiates";
 		case 507: return "Insufficient Storage";
 		case 508: return "Loop Detected";
@@ -101,7 +107,7 @@ std::string Responder::reasoner(int status)
  * @return Returns a string with date and time in GMT
  * @warning can throw
  */
-std::string Responder::make_http_time()
+inline std::string Responder::make_http_time()
 {
 	timespec	ts;
 	struct tm	gmt;
@@ -118,19 +124,29 @@ std::string Responder::make_http_time()
 	return (std::string(date_buf));
 }
 
-bool Responder::make_response()
+// bool Responder::buffer_request_file(std::string path)
+// {
+// 	std::string directroy;
+// }
+
+inline bool Responder::make_response()
 {
 	_http_time = make_http_time();
 	return (false);
 }
 
-bool Responder::send_response(HttpParser& cli_parser)
+bool Responder::send_response(HttpRequest& req)
 {
-	(void) cli_parser;
+	(void) req;
+	// std::cout << "URI PATH IS:" << req.uri.path << "<END" << std::endl;
 	make_response();
-	std::cout << "lame ass shit" << _http_time << std::endl;
+	std::cout << _http_time << std::endl;
 	return (false);
 }
+
+
+
+////////////////////juuuu
 
 static std::string intoToString(long num) {
     if (num == 0)
@@ -155,36 +171,42 @@ static std::string intoToString(long num) {
     return dest;
 }
 
-std::string Response::getHttpStatusMessage(int statusCode) {
-    switch (statusCode) {
-        case 200: return "OK";
-        //case 201: return "Created";
-        //case 204: return "No Content";
-        // case 301: return "Moved Permanently";
-        // case 302: return "Found";
-        case 400: return "Bad Request";
-        case 403: return "Forbidden";
-        case 404: return "Not Found";
-        case 405: return "Method Not Allowed";
-        case 413: return "Payload Too Large";
-        case 500: return "Internal Server Error";
-        case 502: return "Bad Gateway";
-        case 504: return "Gateway Timeout";
-        case 505: return "HTTP Version Not Supported";
-        default:  return "Unknown Status";          
+bool Client::mute_socket(){
+    struct epoll_event ev;
+    std::memset(&ev, 0, sizeof(ev));
+
+    // Zero active events — only listen for unexpected disconnects/errors
+    ev.events = EPOLLRDHUP | EPOLLERR | EPOLLHUP;
+    ev.data.fd = this->_client_fd;
+
+    if (epoll_ctl(this->epoll_fd, EPOLL_CTL_MOD, this->_client_fd, &ev) == -1)
+    {
+        std::cerr << "[ERROR] epoll_ctl mute failed on fd: " 
+                  << this->_client_fd << std::endl;
+        return false;
     }
+    std::cout << "[DEBUG] Client fd " << this->_client_fd << " muted for EPOLLIN events." << std::endl;
+    return true;
 }
 
-void Response::reset() {
-    statusCode.clear();
-    statusMessage.clear();
-    headers.clear();
-    body.clear();
-    raw_response.clear();
-    bytes_sent = 0;
-    is_ready = false;
-    is_complete = false;
+bool Client::register_epoll(uint32_t new_event)
+{
+    struct epoll_event ev;
+    std::memset(&ev, 0, sizeof(ev));
+
+    // Base flags: always catch disconnects and error states
+    ev.events = new_event| EPOLLRDHUP | EPOLLERR | EPOLLHUP;
+    ev.data.fd = this->_client_fd;
+
+    if (epoll_ctl(this->epoll_fd, EPOLL_CTL_MOD, this->_client_fd, &ev) == -1)
+    {
+        std::cerr << "[ERROR] epoll_ctl register_epoll()" << std::endl;
+        return false;
+    }
+    return true;
 }
+
+
 
 void Client::sendErrorResponse(int statusCode) {
     std::cerr << "[ERROR] Generating error response with status code: " 
@@ -207,17 +229,30 @@ void Client::sendErrorResponse(int statusCode) {
     response.body.append(response.statusCode);
     response.body.append(" ");
     response.body.append(response.statusMessage);
+    if(statusCode == 404){
+        response.body.append("\r\n");
+        response.body.append(this->targetPath());
+        response.body.append("\r\n");
+        response.body.append(" ");
+    }
     response.body.append("</h1></center>\r\n<hr><center>webserv</center>\r\n</body>\r\n</html>\r\n");
 
     // 4. Set required headers
     response.headers["Content-Type"] = "text/html";
     response.headers["Content-Length"] = intoToString(response.body.size());
-    response.headers["Connection"] = "close";
+    if(statusCode == 400 || statusCode == 413 || statusCode == 414 || statusCode == 431
+        || statusCode == 502 )
+        response.headers["Connection"] = "close";
+    else if(this->keep_alive)
+        response.headers["Connection"] = "keep-alive";
+    else
+        response.headers["Connection"] = "close";
 
-    // 5. Serialize and transmit
-    response.serialize();
-    std::cout << "[DEBUG] Sending error response " << statusCode << " to fd " << _client_fd << std::endl;
-    send(_client_fd, response.raw_response.c_str(), response.raw_response.size(), 0);
+    // 5. Serialize and register for epollout
+    response.serialize(); //add status line and convert response to std::string to raw_response
+    std::cout << "[DEBUG] Ready to send error response:\n" << response.raw_response << std::endl;
+    this->register_epoll(EPOLLOUT);
+
 }
 
 // Build status line + headers + body into one std::string raw_response
@@ -244,3 +279,69 @@ void Response::serialize() {
     raw_response.append("\r\n");
     this->raw_response.append(this->body); //will appen ""if empty body, which is fine  // Optional Memory Optimization: Free this->body's memory now that raw_response owns the bytes.
 }
+
+void Response::reset() {
+    statusCode.clear();
+    statusMessage.clear();
+    headers.clear();
+    body.clear();
+    raw_response.clear();
+    bytes_sent = 0;
+}
+
+std::string Response::getHttpStatusMessage(int statusCode) {
+    switch (statusCode) {
+        case 200: return "OK";
+        //case 201: return "Created";
+        //case 204: return "No Content";
+        // case 301: return "Moved Permanently";
+        // case 302: return "Found";
+        case 400: return "Bad Request";
+        case 403: return "Forbidden";
+        case 404: return "Not Found";
+        case 405: return "Method Not Allowed";
+        case 413: return "Payload Too Large";
+        case 500: return "Internal Server Error";
+        case 502: return "Bad Gateway";
+        case 504: return "Gateway Timeout";
+        case 505: return "HTTP Version Not Supported";
+        default:  return "Unknown Status";          //.c_str(), response.raw_response.size(), 0)
+    }
+}
+
+bool Client::cgiCreateResponse(){
+
+    if(!CgiHandler::parseCgiOutput(cgi.cgi_response, cgi.raw_output)){
+        std::cerr << "[ERROR] Failed to parse CGI output." << std::endl;
+        return false; //invalid CGI output, send 502 Bad Gateway  // 502 for gateway/process communication failures. The Server could not communicate with the CGI process (Gateway) properly. = 502 Bad Gateway
+    }
+    response.reset();
+
+    // 2. Set status line details
+    response.statusCode = intoToString(cgi.cgi_response.cgi_statusCode);
+    response.statusMessage = Response::getHttpStatusMessage(cgi.cgi_response.cgi_statusCode);
+
+    // 3. Build default error HTML body
+    response.body.reserve(cgi.cgi_response.cgi_body.size());
+    response.body.append(cgi.cgi_response.cgi_body);
+
+    // 4. Forward CGI headers first (excluding internal CGI status)
+    response.headers = cgi.cgi_response.cgi_headers;
+
+    if (response.headers.find("content-type") == response.headers.end()) {
+        response.headers["content-type"] = "text/html";}
+
+    // 5. Set required headers
+    response.headers["content-length"] = intoToString(response.body.size());
+    response.headers["connection"] = (cgi.cgi_response.cgi_keep_alive) ? "keep-alive" : "close";
+    std::cout << "[DEBUG] CGI connection: " << (cgi.cgi_response.cgi_keep_alive ? "keep-alive" : "close") << std::endl;
+
+    // 6. Serialize and transmit
+    response.serialize(); //add status line and convert response to std::string to raw_response
+    std::cout << "[DEBUG] Ready to send valid http response from cgi output:\n" << response.raw_response << std::endl;
+    this->register_epoll(EPOLLOUT);
+    std::cout << "[DEBUG] Registered epollout for client: " << this->_client_fd << std::endl;
+    return true;
+}
+
+

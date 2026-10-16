@@ -29,12 +29,6 @@ static std::string trim(const std::string &s)
 // ────────────────────────────────────────────────────────────────────────
 
 
-void HttpParser::feed(const char* buf, size_t bytesread) {
-  if (_state == PS_ERROR) 
-    return;
-  _raw.append(buf, bytesread);
-}
-
 void HttpParser::process() 
 {
   //std::cout << "Inside Process" << std::endl;
@@ -84,7 +78,9 @@ void HttpParser::process()
   }
 }
 
-
+void HttpParser::feed(const char* buf, size_t bytesread) {
+  _input_buffer.append(buf, bytesread);
+}
 // ────────────────────────────────────────────────────────────────────────
 //  Parsing Request Line 
 // ────────────────────────────────────────────────────────────────────────
@@ -96,18 +92,18 @@ void HttpParser::process()
 */
 bool HttpParser::parse_request_line() 
 {
-  size_t crlf = _raw.find("\r\n");
+  size_t crlf = _input_buffer.find("\r\n");
   if (crlf == std::string::npos) 
   {
-    if (_raw.size() > MAX_HEADER_SIZE)
+    if (_input_buffer.size() > MAX_HEADER_SIZE)
         return set_error(ERR_BAD_REQUEST); // Line too long
     return false;// Not yet complete → wait for more data
   }
 
   //std::cout << "End of Requestline found" << std::endl;
 
-  std::string line = _raw.substr(0, crlf);
-  _raw.erase(0, crlf + 2); // Remove processed bytes from buffer
+  std::string line = _input_buffer.substr(0, crlf);
+  _input_buffer.erase(0, crlf + 2); // Remove processed bytes from buffer
 
   while (line.empty()){
     std::cout << "[DEBUG] Empty Requestline, ignoring" << std::endl;
@@ -160,9 +156,12 @@ bool HttpParser::parse_uri(std::string& raw_uri){
   std::string decoded_path;
   if(!percent_decode(raw_path, decoded_path))
     return false;
-
-  normalize_path(decoded_path, request.path);
-
+  std::cout << "[DEBUG] Decoded path: " << decoded_path << std::endl;
+  if(!normalize_path(decoded_path, request.path)){
+      return false;
+  }
+  std::cout << "[DEBUG] Normalized path: " << request.path << std::endl;
+  //exit(0); // For testing, exit after parsing the request line. In production, you would continue processing.
   return true;
 }
 
@@ -170,54 +169,61 @@ bool HttpParser::parse_uri(std::string& raw_uri){
 //  request Line (uri) helper functions
 // ────────────────────────────────────────────────────────────────────────
 
-void  HttpParser::normalize_path(const std::string& src, std::string& dest)
+//- Rejects any URI that is empty or does not begin with a leading '/'
+//- Collapses consecutive slashes into a single slash (e.g., "//a///b//" -> "/a/b/")
+//- Removes self-referential '.' segments while preserving directory context (e.g., "/a/./b" -> "/a/b", "/a/." -> "/a/").
+//- Pops the previous directory segment when encountering a valid ".." (e.g., "/a/b/../c" -> "/a/c"). FALSE if ../ (root level)
+//- Preserves trailing slash if the original URI ended with '/', '/.' or '/..' (e.g., "/a/b/.." -> "/a/")
+//- Reduces an empty or fully-popped path to root ("/").
+bool HttpParser::normalize_path(const std::string& src, std::string& dest)
 {
-    std::vector<std::string> segments;
-    size_t start = 0;
-    bool ends_with_slash = false;
+    // Origin-form request target must begin with '/'
+    if (src.empty() || src[0] != '/')
+        return false;
 
-    // Check if the original path intended a directory via trailing slash, '.', or '..'
-    if (!src.empty() && src[src.size() - 1] == '/')
-        ends_with_slash = true;
+    std::string out;
+    std::string last;
+    out.reserve(src.size());
 
-    while (start < src.size()) {
-        while (start < src.size() && src[start] == '/')
-            start++;
-        if (start >= src.size())
-            break;
+    size_t pos = 0;
 
-        size_t end = src.find('/', start);
-        if (end == std::string::npos)
-            end = src.size();
+    while (pos < src.size()) {
+      size_t end = src.find('/', pos);
+      if (end == std::string::npos)
+          end = src.size();
 
-        std::string seg = src.substr(start, end - start);
+      std::string seg = src.substr(pos, end - pos);
+      pos = end + 1;
 
-        if (seg == "..") {
-            if (!segments.empty())
-                segments.pop_back();
-            ends_with_slash = true; // '/a/b/..' refers to a directory
-        } else if (seg == ".") {
-            ends_with_slash = true; // '/a/.' refers to a directory
-        } else {
-            segments.push_back(seg);
-            ends_with_slash = false;
-        }
-        start = end;
+      if (seg.empty())
+          continue; // Collapses consecutive slashes like "//"
+
+      last = seg;
+      if (seg == "..")
+      {
+        if (out.empty())
+            return false;             // If out is empty, we are at root (/..) and trying to step higher -> 400
+        out.erase(out.rfind('/'));    // drop the previous "/segment", because /b/.. neutralilzes itself
+      }
+      else if (seg != "."){
+        out.append("/");
+        out.append(seg);
+      }
     }
 
-    // Use a local string to guarantee 100% alias safety (normalize_path(p, p))
-    std::string result;
-    for (size_t i = 0; i < segments.size(); ++i) {
-        result += "/" + segments[i];
-    }
+    bool is_dir = (src[src.size() - 1] == '/') || last == "." || last == "..";
 
-    if (result.empty()) {
-        result = "/";
-    } else if (ends_with_slash && result[result.size() - 1] != '/') {
-        result += "/";
+    // Reconstruct final path
+    if (out.empty()) {
+      dest = "/";
+    } 
+    else {
+      if (is_dir) {
+          out.append("/");
+      }
+      dest = out;
     }
-
-    dest = result;
+    return true;
 }
 
 bool HttpParser::percent_decode(const std::string &src, std::string &dest) 
@@ -261,7 +267,7 @@ bool HttpParser::percent_decode(const std::string &src, std::string &dest)
 /*
 ** Reads header lines until "\r\n\r\n" is reached.
 **
-** Format of a header line: "Key: Value\r\n"
+** Format of a header line: "key: Value\r\n"
 **   - Key is normalized to lowercase (HTTP headers are case-insensitive)
 **   - Value is trimmed
 **   - Following lines with leading space/tab are appended to the previous header
@@ -279,20 +285,21 @@ bool HttpParser::parse_headers()
     return false;
 
   while (true) {
-    size_t crlf =  _raw.find("\r\n"); //find newline
+    size_t crlf =  _input_buffer.find("\r\n"); //find newline
     if (crlf == std::string::npos)
         return set_error(ERR_BAD_REQUEST);
   
-    std::string line = _raw.substr(0, crlf);  //save line and erase it from _raw at the same time
+    std::string line = _input_buffer.substr(0, crlf);  //save line and erase it from _input_buffer at the same time
 
     // Empty line = end of headers.
     if (line.empty()) {
-      _raw.erase(0, crlf + 2); // erase the \r\n of the blank line
+      //_input_buffer.erase(0, 4); //get rid of empty line in _input_buffer
+      _input_buffer.erase(0, crlf + 2); // erase the \r\n of the blank line
       _state = PS_HEADERS_COMPLETE;
       return true;
     }
 
-    _raw.erase(0, crlf + 2);  //erase leftover /r/n
+    _input_buffer.erase(0, crlf + 2);  //erase leftover /r/n
 
     // Header must contain ':'.
     size_t colon = line.find(':');
@@ -330,11 +337,11 @@ bool HttpParser::parse_headers()
 
 // wait for complete headers to arrive, Prevent too large headers
 bool HttpParser::headers_arrived(){
-  size_t header_end = _raw.find("\r\n\r\n");
+  size_t header_end = _input_buffer.find("\r\n\r\n");
 
   if (header_end == std::string::npos){ //Could mean that more headers will arrive, or that empty line is missing
     //std::cout << "No rnrn in header block found" << std::endl;
-    if (_raw.size() > MAX_HEADER_SIZE){ // Therefore every byte currently in raw_ must be parsed as a header.
+    if (_input_buffer.size() > MAX_HEADER_SIZE){ // Therefore every byte currently in raw_ must be parsed as a header.
         return set_error(ERR_BAD_REQUEST);
     }
     return false; // Need more data.
@@ -364,7 +371,7 @@ bool HttpParser::check_host(){
 //  Header Parsing Helper
 // ────────────────────────────────────────────────────────────────────────
 
-std::string HttpParser::get_hostname(){
+std::string HttpParser::validHostname(){
 
   std::map<std::string, std::string>::const_iterator it =
     request.headers.find("host");
@@ -462,10 +469,10 @@ bool HttpParser::chunked_or_length(){
       size_t digit = value[i] - '0';
 
       // Prevent size_t overflow / values above maxBodySize.
-      if (len > maxBodySize / 10 || (len == maxBodySize / 10 
-        && digit > maxBodySize % 10)){
-          std::cout << "Content-Length is too large. Max allowed: " << maxBodySize << std::endl;
-          return set_error(ERR_BAD_REQUEST);
+      if (len > _maxBodySize / 10 || (len == _maxBodySize / 10 
+        && digit > _maxBodySize % 10)){
+          std::cout << "Content-Length is too large. Max allowed: " << _maxBodySize << std::endl;
+          return set_error(ERR_TOO_LARGE);
         }
       len = len * 10 + digit;
     }
@@ -502,15 +509,15 @@ bool HttpParser::chunked_or_length(){
 
 bool HttpParser::parse_body_content_length()
 {
-  if (request.content_length > maxBodySize) 
+  if (request.content_length > _maxBodySize) 
     return set_error(ERR_TOO_LARGE);// 413 Payload Too Large
   
   size_t needed = request.content_length - request.body.size();
-  size_t to_take = std::min(_raw.size(), needed);
+  size_t to_take = std::min(_input_buffer.size(), needed);
   //std::cout << "Printing request.content_length " << request.content_length << std::endl;
-  //std::cout << "Test whats left in _raw: " << _raw << std::endl;
-  request.body.append(_raw, 0, to_take);
-  _raw.erase(0, to_take);
+  //std::cout << "Test whats left in _input_buffer: " << _input_buffer << std::endl;
+  request.body.append(_input_buffer, 0, to_take);
+  _input_buffer.erase(0, to_take);
   //std::cout << "Test whats was appendend to body: " << request.body << std::endl;
   if (request.body.size() == request.content_length){
     if (request.method == "GET") //dont store the body
@@ -532,12 +539,12 @@ bool HttpParser::parse_body_chunked()
   // No current chunk -> read chunk size
   if (_bytes_remaining == 0)
   {
-    size_t pos = _raw.find("\r\n");
+    size_t pos = _input_buffer.find("\r\n");
 
     if (pos == std::string::npos)
         return false;
 
-    std::string size_str = _raw.substr(0, pos);
+    std::string size_str = _input_buffer.substr(0, pos);
 
     // Strip optional chunk extensions (e.g., "1a;ext=foo\r\n")
     // size_t ext_pos = size_str.find(';');
@@ -551,41 +558,106 @@ bool HttpParser::parse_body_chunked()
     if (ss.fail()|| !ss.eof())
       return set_error(ERR_BAD_REQUEST);
 
-    _raw.erase(0, pos + 2);
+    _input_buffer.erase(0, pos + 2);
 
     // 0-size chunk = end of body
     if (_bytes_remaining == 0)
     {
-      if (_raw.size() < 2)
+      if (_input_buffer.size() < 2)
         return false;
 
-      if (_raw.compare(0, 2, "\r\n") != 0)
+      if (_input_buffer.compare(0, 2, "\r\n") != 0)
         return set_error(ERR_BAD_REQUEST);
 
-      _raw.erase(0, 2);
+      _input_buffer.erase(0, 2);
 
       _state = PS_COMPLETE;
       return true;
     }
 
-    if (_bytes_remaining > maxBodySize || 
-        request.body.size() > maxBodySize - _bytes_remaining)
+    if (_bytes_remaining > _maxBodySize || 
+        request.body.size() > _maxBodySize - _bytes_remaining)
       return set_error(ERR_TOO_LARGE);// 413 Payload Too Large
   }
   // We know how many bytes belong to this chunk.
-  if (_raw.size() < _bytes_remaining + 2)
+  if (_input_buffer.size() < _bytes_remaining + 2)
       return false;
 
   // Chunk data must end with CRLF
-  if (_raw.compare(_bytes_remaining, 2, "\r\n") != 0)
+  if (_input_buffer.compare(_bytes_remaining, 2, "\r\n") != 0)
     return set_error(ERR_BAD_REQUEST);
   
-  request.body.append(_raw, 0, _bytes_remaining);
-  _raw.erase(0, _bytes_remaining + 2);
+  request.body.append(_input_buffer, 0, _bytes_remaining);
+  _input_buffer.erase(0, _bytes_remaining + 2);
   _bytes_remaining = 0;
 
   return true;
 }
+
+
+//useful helper for http request 
+
+void HttpParser::parseKeepAlive(bool& keep_alive, const std::map<std::string, std::string>& headers){
+    std::map<std::string, std::string>::const_iterator it = headers.find("connection");
+    if (it != headers.end()) {
+        if (it->second == "keep-alive") {
+            keep_alive = true;
+        } else if (it->second == "close") {
+            keep_alive = false;
+        }
+    }
+    else
+        keep_alive = true; // Default to keep-alive if not specified
+}
+
+//Setter and getter
+// HttpRequest& HttpParser::request(){
+//    return request; 
+// }
+
+void HttpParser::setMaxBodySize(size_t size) {
+    _maxBodySize = size;
+}
+
+const std::string& HttpParser::InputBuffer() const{
+   return _input_buffer;
+}
+
+bool HttpParser::set_error(ParseError err)
+{
+  _error = err;
+  _state = PS_ERROR;
+  return false;
+}
+
+int HttpParser::errorCodeParser() const{
+  return static_cast<int>(_error); 
+}
+
+const ParseState& HttpParser::parseState() const {
+  return _state;
+}
+
+void HttpParser::reset() {
+  _state = PS_REQUEST_LINE;
+  _error = ERR_NONE;
+  _bytes_remaining = 0;
+  _maxBodySize = 1048576;
+  request.clear();
+  //do not reset _input_buffer!
+}
+
+void HttpRequest::clear() { 
+  method.clear();
+  path.clear();
+  query.clear();
+  version.clear();
+  headers.clear();
+  body.clear();
+  content_type.clear();
+  content_length = 0;
+}
+
 
 
 // ════════════════════════════════════════════════════════════════════════
@@ -645,82 +717,36 @@ void HttpParser::print_result()
 // ════════════════════════════════════════════════════════════════════════
 
 
-HttpParser::HttpParser() :
-  maxBodySize(1048576),     // 1MB default; overridden by virtual_hosting() from server config
-  _state(PS_REQUEST_LINE), 
-  _error(ERR_NONE),
-  _bytes_remaining(0)
-{}       
-
-
-HttpParser::HttpParser(int n)
-  : _state(PS_REQUEST_LINE),
-    _error(ERR_NONE),
-    _bytes_remaining(0),
-    _n(n)
-{
+HttpRequest::HttpRequest() {
+    clear();
 }
 
+HttpParser::HttpParser() :
+_state(PS_REQUEST_LINE), 
+_error(ERR_NONE),
+_bytes_remaining(0),
+_maxBodySize(1048576)     // 1MB default; overridden by virtual_hosting() from server config
+{}       
+
+HttpParser::~HttpParser() {
+}
 
 HttpParser::HttpParser(const HttpParser &src)
   : 
     request(src.request),
     _state(src._state),
     _error(src._error),
-    _raw(src._raw),
-    _bytes_remaining(src._bytes_remaining),
-    _n(src._n) // don't forget to copy _n if it's a member!
-{
-}
+    _input_buffer(src._input_buffer),
+    _bytes_remaining(src._bytes_remaining)
+{}
 
 HttpParser &HttpParser::operator=(const HttpParser &src) {
   if (this != &src) {
-    _state = src._state;
-    _error = src._error;
+    _state  = src._state;
+    _error  = src._error;
     request = src.request;
-    _raw = src._raw;
+    _input_buffer    = src._input_buffer;
     _bytes_remaining = src._bytes_remaining;
   }
   return *this;
 }
-
-HttpParser::~HttpParser() {
-}
-
-
-void HttpParser::reset() {
-  _state = PS_REQUEST_LINE;
-  _error = ERR_NONE;
-  request.clear();
-  //do not reset _raw!
-  _bytes_remaining = 0;
-}
-bool HttpParser::set_error(ParseError err)
-{
-  _error = err;
-  _state = PS_ERROR;
-  return false;
-}
-
-
-
-/////
-bool HttpParser::is_complete() const 
-{ 
-  return _state == PS_COMPLETE; 
-}
-
-ParseState HttpParser::get_state() const {
-  return _state;
-}
-
-bool HttpParser::has_error() const 
-{ 
-  return _state == PS_ERROR; 
-}
-
-int HttpParser::error_code() const 
-{ 
-  return static_cast<int>(_error); 
-}
-
