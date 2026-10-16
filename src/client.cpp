@@ -121,16 +121,12 @@ bool Client::is_method_allowed(const LocationBlock* loc, const std::string& meth
     if (loc != NULL && !loc->allowed_methods.empty()) {
         allowed_methods = &loc->allowed_methods;
     }
-<<<<<<< HEAD
-    // 2. No location-level methods → fall through to case 3 (default GET)
-=======
     // 2. Otherwise check serverblock for default methods
     else if (!_serverBlock->defaultMethods.empty()) { //check not necesary: cli.serverBlock != nullptr && 
         std::cout << "[DEBUG] Using server methods from server block" << std::endl;
         allowed_methods = &this->_serverBlock->defaultMethods;
     }
     
->>>>>>> Judith
     // 3. Still no allowed methods found
     if (allowed_methods == NULL || allowed_methods->empty()) {
         std::cout << "[DEBUG] Defaulting to allow GET." << std::endl;
