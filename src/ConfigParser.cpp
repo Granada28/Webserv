@@ -506,6 +506,29 @@ void ConfigParser::parse(const std::string& path)
     // 3. Parse token stream into _servers
     _pos     = 0;
     _servers = runParser();
+
+    // A server name must identify only one virtual host on a given port.
+    for (size_t i = 0; i < _servers.size(); ++i)
+    {
+        for (size_t j = i + 1; j < _servers.size(); ++j)
+        {
+            if (_servers[i].port != _servers[j].port)
+                continue;
+            for (size_t k = 0; k < _servers[i].server_names.size(); ++k)
+            {
+                for (size_t l = 0; l < _servers[j].server_names.size(); ++l)
+                {
+                    if (_servers[i].server_names[k] == _servers[j].server_names[l])
+                    {
+                        std::ostringstream message;
+                        message << "duplicate server_name '" << _servers[i].server_names[k]
+                                << "' on port " << _servers[i].port;
+                        throw ConfigException(makeError(message.str(), 0));
+                    }
+                }
+            }
+        }
+    }
 }
 
 const std::vector<ServerBlock>& ConfigParser::getServers() const
