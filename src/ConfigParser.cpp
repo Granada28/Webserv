@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <sys/stat.h>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,15 @@ static std::string makeError(const std::string& msg, int line)
     std::ostringstream oss;
     oss << "Config error (line " << line << "): " << msg;
     return oss.str();
+}
+
+static void requireDirectory(const std::string& path, const std::string& directive, int line)
+{
+    struct stat info;
+    if (stat(path.c_str(), &info) != 0 || !S_ISDIR(info.st_mode))
+        throw ConfigParser::ConfigException(makeError(
+            "'" + directive + "' directory does not exist or is not a directory: '" + path + "'",
+            line));
 }
 
 // Parse "10M", "512K", "2G" -> bytes as size_t
@@ -294,6 +304,7 @@ ServerBlock ConfigParser::parseServer()
                 throw ConfigException(makeError("'root' requires a path", key.line));
             if (!srv.root.empty())
                 throw ConfigException(makeError("duplicate 'root' directive", key.line));
+            requireDirectory(args[0], "root", key.line);
             srv.root = args[0];
             break;
         }
@@ -396,6 +407,7 @@ LocationBlock ConfigParser::parseLocation(const std::string& path)
             std::vector<std::string> args = collectArgs(argLine);
             if (args.empty())
                 throw ConfigException(makeError("'root' requires a path", key.line));
+            requireDirectory(args[0], "root", key.line);
             loc.root = args[0];
             break;
         }
@@ -426,6 +438,7 @@ LocationBlock ConfigParser::parseLocation(const std::string& path)
             std::vector<std::string> args = collectArgs(argLine);
             if (args.empty())
                 throw ConfigException(makeError("'upload_store' requires a path", key.line));
+            requireDirectory(args[0], "upload_store", key.line);
             loc.upload_store = args[0];
             break;
         }
