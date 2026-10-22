@@ -30,7 +30,7 @@ int main(int argc, char* argv[])
 		std::cerr << "Config error: " << e.what() << std::endl;
 		return (1);
 	}
-
+	config.printConfig();
 	if (config.getServers().empty())
 	{
 		std::cerr << "Config error: no server blocks found in " << argv[1] << std::endl;

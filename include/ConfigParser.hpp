@@ -130,6 +130,7 @@ public:
     //   Returns NULL if no location matches.
     static const LocationBlock* findLocation(const ServerBlock& srv,
                                       const std::string& uri_path);
+    void printConfig() const; //For testing, prints the config to stdout
 
 private:
     // Non-copyable

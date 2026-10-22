@@ -579,3 +579,51 @@ const LocationBlock* ConfigParser::findLocation(const ServerBlock& srv, const st
     //exit(0); // For testing, exit after parsing the request line. In production, you would continue processing.
     return best;
 }
+
+void ConfigParser::printConfig() const
+{
+    std::cout << "Parsed configuration:\n";
+    for (size_t i = 0; i < _servers.size(); ++i)
+    {
+        const ServerBlock& srv = _servers[i];
+        std::cout << "Server " << i + 1 << ":\n";
+        std::cout << "  Listen: " << srv.host << ":" << srv.port << "\n";
+        std::cout << "  Server Names: ";
+        for (size_t j = 0; j < srv.server_names.size(); ++j)
+            std::cout << srv.server_names[j] << " ";
+        std::cout << "\n";
+        std::cout << "  Root: " << srv.root << "\n";
+        std::cout << "  Client Max Body Size: " << srv.client_max_body_size << "\n";
+        std::cout << "  Error Pages:\n";
+        for (std::map<int, std::string>::const_iterator it = srv.error_pages.begin();
+             it != srv.error_pages.end(); ++it)
+        {
+            std::cout << "    " << it->first << ": " << it->second << "\n";
+        }
+        std::cout << "  Locations:\n";
+        for (size_t j = 0; j < srv.locations.size(); ++j)
+        {
+            const LocationBlock& loc = srv.locations[j];
+            std::cout << "    Location Path: " << loc.path << "\n";
+            std::cout << "      Root: " << loc.root << "\n";
+            std::cout << "      Index: " << loc.index << "\n";
+            std::cout << "      Autoindex: " << (loc.autoindex ? "on" : "off") << "\n";
+            std::cout << "      Upload Store: " << loc.upload_store << "\n";
+            std::cout << "      CGI Pass: " << loc.cgi_pass << "\n";
+            std::cout << "      CGI Ext: " << loc.cgi_ext << "\n";
+            std::cout << "      Client Max Body Size: "
+                      << (loc.client_max_body_size ? loc.client_max_body_size : srv.client_max_body_size) 
+                      << "\n"; // If location doesn't specify, use server's value
+            if (loc.redirect_code > 0)
+                std::cout << "      Redirect: (" << loc.redirect_code << ") " << loc.redirect_url << "\n";
+            std::cout << "      Allowed Methods: ";
+            for (size_t k = 0; k < loc.allowed_methods.size(); ++k)
+                std::cout << loc.allowed_methods[k] << " ";
+            std::cout << "\n";
+        }
+        std::cout << "  Default Methods: ";
+        for (size_t j = 0; j < srv.defaultMethods.size(); ++j)
+            std::cout << srv.defaultMethods[j] << " ";  
+        std::cout << "\n";
+    }
+}   
