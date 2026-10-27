@@ -162,7 +162,10 @@ void Server::serve_static_file(Client& cli, const std::string& targetPath)
     std::cout << "[DEBUG] Raw response: " << cli.response.raw_response << std::endl;
     //exit(0); // For testing, exit after sending the response. In production, you would return to the event loop.
     
-    send(cli._client_fd, cli.response.raw_response.c_str(), cli.response.raw_response.size(), 0);
+    // this->respond(cli);
+    //replaced send with respond, static file isnt implemented yet so test whether it actualyl properly works
+    // send(cli._client_fd, cli.response.raw_response.c_str(), cli.response.raw_response.size(), 0);
+
     // // In an event-driven server (epoll/kqueue/select):
     // // Append to client's send buffer rather than blocking on send() directly:
     // epoll_event event;
@@ -198,7 +201,8 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
       break;
     case RES_UPLOAD:
       std::cout << "Handling file upload: " << cli.targetPath() << std::endl;
-      //handle_upload(cli, target_path, loc);
+    //   handle_upload(cli, target_path, loc);
+      this->handlePost(cli, loc);
       break;
 
     case RES_ERROR:
@@ -404,7 +408,7 @@ void Server::handleClientRead(Client& cli)
             // {
             //     cli._bytes_to_send = ;
             // }
-            cli.respond.send_response(cli.parser.request);
+            // cli.respond.send_response(cli.parser.request);
             this->handle_request(cli);  //should belong to Server Class //function is now inside important.cpp
 			//reset parser for next request
             cli.parser.reset();

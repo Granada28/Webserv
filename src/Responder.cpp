@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/22 20:54:22 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/10/12 16:11:17 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/10/27 16:32:19 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -22,7 +22,8 @@ Responder::Responder(): _http_status(200), _http_time(""), _content_length(""), 
 /**
  * @brief Outputs the string for the reason if you input the code
  */
-inline std::string Responder::reasoner(int status)
+//Responder::
+static inline std::string reasoner(int status)
 {
 	switch (status)
 	{
@@ -226,7 +227,8 @@ void Client::sendErrorResponse(int statusCode) {
 
     // 2. Set status line details
     response.statusCode = intoToString(statusCode);
-    response.statusMessage = Response::getHttpStatusMessage(statusCode);
+    // response.statusMessage = Response::getHttpStatusMessage(statusCode);
+    response.statusMessage = reasoner(statusCode);//timo here, I changed this because I needed more status codes that the previous one didnt have and I was too lazy to add them to the previous function, since we have one that has all of them
 
     // 3. Build default error HTML body
     response.body.reserve(256);

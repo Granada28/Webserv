@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:39:09 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/10/13 19:57:33 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/10/26 17:09:23 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -100,6 +100,10 @@ Server::~Server()
 	if (_epoll_fd != -1)
 	{
 		close (_epoll_fd);
+	}
+	if (_client_map.empty() != true)
+	{
+		this->remove_all_clients();
 	}
 }
 
@@ -242,6 +246,81 @@ bool Server::respond(Client& cli)
 		return (true);
 	}
 	return (false);
+}
+
+void	Server::handlePost(Client& cli, const LocationBlock* loc)
+{
+	(void)loc;  // method/upload permission is checked before dispatch (is_method_allowed / inspect_target)
+	struct stat sta;
+	const std::string& path = cli.targetPath();
+
+	if (path.empty() || path[path.size() - 1] == '/')
+	{
+		return (cli.sendErrorResponse(400));
+	}
+	if (stat(path.c_str(), &sta) == 0)
+	{
+		return (cli.sendErrorResponse(409));
+	}
+	if (errno != ENOENT)
+	{
+		return (cli.sendErrorResponse(500));
+	}
+	std::ofstream out(path.c_str(), std::ios::binary);
+	if (!out.is_open())
+	{
+		if (errno == EACCES)
+			return (cli.sendErrorResponse(403));
+		if (errno == ENOENT)
+			return (cli.sendErrorResponse(404));
+		return (cli.sendErrorResponse(500));
+	}
+	if (!cli.parser.request.body.empty())
+		out.write(cli.parser.request.body.data(), cli.parser.request.body.size());
+	out.close();
+	if (out.fail())
+		return (cli.sendErrorResponse(500));
+	cli.response.reset();
+	cli.response.statusCode = "201";
+	cli.response.statusMessage = "Created";
+	cli.response.headers["Location"] = cli.parser.request.path;
+	cli.response.headers["Content-Length"] = "0";
+	cli.response.serialize();
+	cli.register_epollout();
+}
+
+void	Server::handleDelete(Client& cli)
+{
+	//check which file it wants to delete
+	//check if file is allowed by config
+	//check whether file exists
+	//remove file
+	struct stat sta;
+	
+	if (stat(cli.targetPath().c_str(), &sta) == -1)
+	{
+		if (errno == ENOENT)
+			return (cli.sendErrorResponse(404));
+		else
+			return (cli.sendErrorResponse(500));
+	}
+	if (!S_ISREG(sta.st_mode))
+	{
+		return (cli.sendErrorResponse(403));
+	}
+	if (unlink(cli.targetPath().c_str()) == -1)
+	{
+		if (errno == EACCES)
+			return (cli.sendErrorResponse(403));
+		else
+			return (cli.sendErrorResponse(500));
+	}
+	cli.response.reset();
+	cli.response.statusCode = "204";
+	cli.response.statusMessage = "No Content";
+	cli.response.headers["Content-Length"] = "0";
+	cli.response.serialize();
+	cli.register_epollout();
 }
 
 /*
@@ -387,7 +466,6 @@ bool Server::epollLoop()
 		{
 			timeoutMonitor(now);
 		}
-
 	}
 	return true;
 }

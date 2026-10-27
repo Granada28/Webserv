@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:01:16 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/10/13 18:34:17 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/10/14 18:42:49 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -80,6 +80,9 @@ class Server
 		void	serve_directory(Client& cli, const std::string& targetPath, const LocationBlock* loc);
 		void 	serve_static_file(Client& cli, const std::string& targetPath);
 		void	serve_Cgi(Client& cli);
+
+		void	handlePost(Client& cli, const LocationBlock* loc);
+		void	handleDelete(Client& cli);
 
 		//Monitor CGi Process
 		bool cgiAddToEpoll(const int& client_fd, const int& pipe_fd, uint32_t events);
