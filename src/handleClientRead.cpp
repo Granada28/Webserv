@@ -160,6 +160,9 @@ void Server::serve_static_file(Client& cli, const std::string& targetPath)
     std::cout << "[DEBUG] Prepared static file response for client fd: " << cli._client_fd << std::endl;
     std::cout << "[DEBUG] Response size: " << cli.response.raw_response.size() << " bytes" << std::endl;
     std::cout << "[DEBUG] Raw response: " << cli.response.raw_response << std::endl;
+
+	cli.register_epollout();
+
     //exit(0); // For testing, exit after sending the response. In production, you would return to the event loop.
     
     // this->respond(cli);

@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   Server.cpp                                         :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
+/*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:39:09 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/10/26 17:09:23 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/10/27 16:43:27 by jpaselt          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -204,7 +204,7 @@ bool Server::respond(Client& cli)
 
 	//std::cout << "\033[32m[[[[ACTUALLY GOING HERE]]]]\033[0m" << cli.response.is_ready << std::endl;//here because we never go into the actuall epoll way to send
 	cli._last_activity = timestamp();
-	if (cli.response.is_ready == true)
+	// if (cli.response.is_ready == true)
 	{
 		if (cli._bytes_sent == 0 && cli._bytes_to_send == 0)
 		{
@@ -240,11 +240,11 @@ bool Server::respond(Client& cli)
 		}
 		return (true);
 	}
-	else if (!cli.response.is_ready)
-	{
-		std::cout << "Response is not ready" << std::endl;
-		return (true);
-	}
+	// else if (!cli.response.is_ready)
+	// {
+	// 	std::cout << "Response is not ready" << std::endl;
+	// 	return (true);
+	// }
 	return (false);
 }
 

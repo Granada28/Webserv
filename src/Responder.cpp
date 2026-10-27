@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   Responder.cpp                                      :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
+/*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/22 20:54:22 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/10/27 16:32:19 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/10/27 16:41:25 by jpaselt          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -260,6 +260,8 @@ void Client::sendErrorResponse(int statusCode) {
     // 5. Serialize and transmit
     response.serialize(); //add status line and convert response to std::string to raw_response
     std::cout << "[DEBUG] Ready to send error response:\n" << response.raw_response << std::endl;
+	this->register_epollout();
+	
     // send(_client_fd, response.raw_response.c_str(), response.raw_response.size(), 0);
     //sendResponse();
 }
