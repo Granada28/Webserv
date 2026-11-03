@@ -9,7 +9,7 @@ void Server::handleClientWrite(Client& cli){
     
     //reset parser for next request/incomung data
     cli.parser.reset();
-    cli.resetCgi(cli.cgi);
+    cli.cgi.reset();
     
     //Continue processing any remaining data in the input buffer for the next request
     if(!cli.parser.InputBuffer().empty()){
@@ -19,6 +19,6 @@ void Server::handleClientWrite(Client& cli){
     std::cout << "[DEBUG] Finished Parsing and Responding to Request buffer for Client fd: " << cli._client_fd << std::endl;
     
     //return to epoll event loop and receive more data from client
-    cli.register_epoll(EPOLLIN);
+    cli.registerEpoll(EPOLLIN);
     cli._last_activity.tv_sec = timestamp().tv_sec;
 }

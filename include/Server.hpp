@@ -6,7 +6,7 @@
 /*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:01:16 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/10/06 16:10:50 by jpaselt          ###   ########.fr       */
+/*   Updated: 2026/11/03 16:57:55 by jpaselt          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -37,12 +37,12 @@ class Server
 		bool	createServer();
 		bool	epollLoop();
 		bool	epollSetup();
-		bool	respond(Client& cli, int fd);
+		bool	respond(Client& cli);
 		
 		//epoll loop
 		int		acceptClient();
 		Client* findOwner(int fd);
-		void	handleClientRead(Client& cli);
+		bool	handleClientRead(Client& cli);
 		void    readCgi(Client& cli);
 		void	writeCgi(Client& cli);
 		void	handleClientWrite(Client& client);
@@ -81,6 +81,9 @@ class Server
 		void	serve_directory(Client& cli, const std::string& targetPath, const LocationBlock* loc);
 		void 	serve_static_file(Client& cli, const std::string& targetPath);
 		void	serve_Cgi(Client& cli);
+
+		void	handlePost(Client& cli, const LocationBlock* loc);
+		void	handleDelete(Client& cli);
 
 		//Monitor CGi Process
 		bool cgiAddToEpoll(const int& client_fd, const int& pipe_fd, uint32_t events);

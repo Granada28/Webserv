@@ -6,7 +6,7 @@
 /*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/23 11:47:39 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/10/06 16:19:42 by jpaselt          ###   ########.fr       */
+/*   Updated: 2026/11/03 16:39:05 by jpaselt          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -48,19 +48,24 @@ public:
     // // 3. Destructor
     // ~Client();
 	
-	ClientState			_state;
 	HttpParser			parser;
 	Responder			respond;
-    Response            response;
-    CgiProcess          cgi;
+	size_t				_bytes_sent;
+	size_t				_bytes_to_send;
 
 	int					_client_fd;
     const int&          epoll_fd; // reference to the epoll fd in Server, needed for epoll_ctl in cgiAddToEpoll
 	bool                keep_alive;
 	// need IP address for builing envMap for CGI
 	
+	char				out_buffer[CLIENT_BUFFER_SIZE];
+	std::string			_input_buffer;
 	std::string			_output_buffer;
+	
+	ClientState			_state;
 	timespec			_last_activity;
+    Response            response;
+    CgiProcess          cgi;
 
     // -------------------------
     // Responding
@@ -68,8 +73,9 @@ public:
 
     void sendErrorResponse(int statusCode);
     bool cgiCreateResponse();
-    bool register_epoll(uint32_t event);
+    bool registerEpoll(uint32_t event);
     bool mute_socket();
+	void resetAfterResponding();
 
 	// -------------------------
     // Request / routing
@@ -85,8 +91,7 @@ public:
     void buildEnvMap();
     void cgiFail(int status, std::map<int, int>& cgi_client_map);
     void cgiUnregisterFd(int& fd, std::map<int, int>& cgi_client_map);
-    void resetCgi(CgiProcess& cgi);
-
+	
 	// -------------------------
     // Accessors
     // -------------------------
@@ -112,5 +117,8 @@ private:
 
     const ServerBlock*  _serverBlock;
     const ConfigParser& _config;
+
+	Client(const Client& other);
+    Client& operator=(const Client& other);
 };
 #endif

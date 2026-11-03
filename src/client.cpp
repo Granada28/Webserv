@@ -33,8 +33,6 @@ static const std::string cleanLocationRoot(const LocationBlock& loc, const std::
     return root + rel_path;
 }
 
-
-
 /// no class assigned yet
 static bool checkextension(const std::string& path, const std::string& ext){
 

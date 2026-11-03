@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   Responder.cpp                                      :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
+/*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/22 20:54:22 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/10/12 14:42:40 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/11/03 16:53:25 by jpaselt          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -107,48 +107,53 @@ inline std::string Responder::reasoner(int status)
  * @return Returns a string with date and time in GMT
  * @warning can throw
  */
-inline std::string Responder::make_http_time()
-{
-	timespec	ts;
-	struct tm	gmt;
-	char		date_buf[64];
-	static const char *days[] = {"Sun","Mon","Tue","Wed","Thu","Fri","Sat"};
-	static const char *months[] = {"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
+// inline std::string Responder::make_http_time()
+// {
+// 	timespec	ts;
+// 	struct tm	gmt;
+// 	char		date_buf[64];
+// 	static const char *days[] = {"Sun","Mon","Tue","Wed","Thu","Fri","Sat"};
+// 	static const char *months[] = {"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
 
-	if (clock_gettime(CLOCK_REALTIME, &ts) == -1)
-	{
-		throw std::runtime_error("Clock gettime error in make_http_time()");
-	}
-	gmtime_r(&ts.tv_sec, &gmt);
-	snprintf(date_buf, sizeof(date_buf), "%s, %02d %s %04d %02d:%02d:%02d GMT", days[gmt.tm_wday], gmt.tm_mday, months[gmt.tm_mon], gmt.tm_year + 1900, gmt.tm_hour, gmt.tm_min, gmt.tm_sec);
-	return (std::string(date_buf));
-}
+// 	if (clock_gettime(CLOCK_REALTIME, &ts) == -1)
+// 	{
+// 		throw std::runtime_error("Clock gettime error in make_http_time()");
+// 	}
+// 	gmtime_r(&ts.tv_sec, &gmt);
+// 	snprintf(date_buf, sizeof(date_buf), "%s, %02d %s %04d %02d:%02d:%02d GMT", days[gmt.tm_wday], gmt.tm_mday, months[gmt.tm_mon], gmt.tm_year + 1900, gmt.tm_hour, gmt.tm_min, gmt.tm_sec);
+// 	return (std::string(date_buf));
+// }
 
 // bool Responder::buffer_request_file(std::string path)
 // {
 // 	std::string directroy;
 // }
 
-inline bool Responder::make_response()
-{
-	_http_time = make_http_time();
-	return (false);
-}
+// inline bool Responder::make_response()
+// {
+// 	_http_time = make_http_time();
+// 	return (false);
+// }
 
-bool Responder::send_response(HttpRequest& req)
-{
-	(void) req;
-	// std::cout << "URI PATH IS:" << req.uri.path << "<END" << std::endl;
-	make_response();
-	std::cout << _http_time << std::endl;
-	return (false);
-}
+// bool Responder::send_response(HttpRequest& req)
+// {
+// 	(void) req;
+// 	// std::cout << "URI PATH IS:" << req.uri.path << "<END" << std::endl;
+// 	make_response();
+// 	std::cout << _http_time << std::endl;
+// 	return (false);
+// }
 
 
 
 ////////////////////juuuu
-
+#include <sstream>
 static std::string intoToString(long num) {
+	
+	/*
+		The manual pproach using push_back and std::reverse — is significantly faster than std::ostringstream.
+	*/
+	
     if (num == 0)
         return "0";
 
@@ -171,42 +176,22 @@ static std::string intoToString(long num) {
     return dest;
 }
 
-bool Client::mute_socket(){
-    struct epoll_event ev;
-    std::memset(&ev, 0, sizeof(ev));
-
-    // Zero active events — only listen for unexpected disconnects/errors
-    ev.events = EPOLLRDHUP | EPOLLERR | EPOLLHUP;
-    ev.data.fd = this->_client_fd;
-
-    if (epoll_ctl(this->epoll_fd, EPOLL_CTL_MOD, this->_client_fd, &ev) == -1)
-    {
-        std::cerr << "[ERROR] epoll_ctl mute failed on fd: " 
-                  << this->_client_fd << std::endl;
-        return false;
-    }
-    std::cout << "[DEBUG] Client fd " << this->_client_fd << " muted for EPOLLIN events." << std::endl;
-    return true;
-}
-
-bool Client::register_epoll(uint32_t new_event)
+bool Client::registerEpoll(uint32_t new_event)
 {
-    struct epoll_event ev;
-    std::memset(&ev, 0, sizeof(ev));
+	struct epoll_event ev;
+	std::memset(&ev, 0, sizeof(ev));
 
-    // Base flags: always catch disconnects and error states
-    ev.events = new_event| EPOLLRDHUP | EPOLLERR | EPOLLHUP;
-    ev.data.fd = this->_client_fd;
+	// Base flags: always catch disconnects and error states
+	ev.events = new_event| EPOLLRDHUP | EPOLLERR | EPOLLHUP;
+	ev.data.fd = this->_client_fd;
 
-    if (epoll_ctl(this->epoll_fd, EPOLL_CTL_MOD, this->_client_fd, &ev) == -1)
-    {
-        std::cerr << "[ERROR] epoll_ctl register_epoll()" << std::endl;
-        return false;
-    }
-    return true;
+	if (epoll_ctl(this->epoll_fd, EPOLL_CTL_MOD, this->_client_fd, &ev) == -1)
+	{
+		std::cerr << "[ERROR] epoll_ctl registerEpoll()" << std::endl;
+		return false;
+	}
+	return true;
 }
-
-
 
 void Client::sendErrorResponse(int statusCode) {
     std::cerr << "[ERROR] Generating error response with status code: " 
@@ -251,7 +236,7 @@ void Client::sendErrorResponse(int statusCode) {
     // 5. Serialize and register for epollout
     response.serialize(); //add status line and convert response to std::string to raw_response
     std::cout << "[DEBUG] Ready to send error response:\n" << response.raw_response << std::endl;
-    this->register_epoll(EPOLLOUT);
+    this->registerEpoll(EPOLLOUT);
 
 }
 
@@ -278,6 +263,24 @@ void Response::serialize() {
     }
     raw_response.append("\r\n");
     this->raw_response.append(this->body); //will appen ""if empty body, which is fine  // Optional Memory Optimization: Free this->body's memory now that raw_response owns the bytes.
+}
+
+bool Client::mute_socket(){
+    struct epoll_event ev;
+    std::memset(&ev, 0, sizeof(ev));
+
+    // Zero active events — only listen for unexpected disconnects/errors
+    ev.events = EPOLLRDHUP | EPOLLERR | EPOLLHUP;
+    ev.data.fd = this->_client_fd;
+
+    if (epoll_ctl(this->epoll_fd, EPOLL_CTL_MOD, this->_client_fd, &ev) == -1)
+    {
+        std::cerr << "[ERROR] epoll_ctl mute failed on fd: " 
+                  << this->_client_fd << std::endl;
+        return false;
+    }
+    std::cout << "[DEBUG] Client fd " << this->_client_fd << " muted for EPOLLIN events." << std::endl;
+    return true;
 }
 
 void Response::reset() {
@@ -339,7 +342,7 @@ bool Client::cgiCreateResponse(){
     // 6. Serialize and transmit
     response.serialize(); //add status line and convert response to std::string to raw_response
     std::cout << "[DEBUG] Ready to send valid http response from cgi output:\n" << response.raw_response << std::endl;
-    this->register_epoll(EPOLLOUT);
+    this->registerEpoll(EPOLLOUT);
     std::cout << "[DEBUG] Registered epollout for client: " << this->_client_fd << std::endl;
     return true;
 }
