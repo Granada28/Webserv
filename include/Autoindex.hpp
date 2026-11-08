@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/05 22:18:58 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/11/08 21:49:08 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/11/08 21:54:10 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -43,12 +43,8 @@ class Autoindex
     private:
         Autoindex();    // never instantiated, static utility only
 
-        static std::string make_http_line(std::string const& entryShown,
-                                          std::string        dirName,
-                                          std::string const& host,
-                                          int                port);
-        static bool         serialize_Autoindex(Client& cli,
-                                                const std::vector<DirEntry>& entries);
+        static std::string make_http_line(std::string const& entryShown, std::string dirName, std::string const& host, int port);
+        static bool         serialize_Autoindex(Client& cli, const std::vector<DirEntry>& entries);
         static bool         serve_index_file(Client& cli, const std::string& path);
 };
 
