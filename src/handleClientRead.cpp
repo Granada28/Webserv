@@ -1,4 +1,5 @@
 #include "../include/Server.hpp"
+#include "Autoindex.hpp"
 
 
 // Helper to deduce MIME type from the file path
@@ -61,35 +62,36 @@ void Server::serve_directory(Client& cli, const std::string& targetPath, const L
    // hardcoded for now, cause this is complex, including autoindex
     (void)targetPath;
     (void)loc;
+    Autoindex::autoindex_response(cli, loc);
 
     // 1. Hardcoded HTML body
-    std::string body = 
-        "<!DOCTYPE html>\n"
-        "<html>\n"
-        "<head>\n"
-        "  <title>Webserv Test</title>\n"
-        "  <link rel=\"icon\" href=\"data:,\">\n"
-        "</head>\n" 
-        "<body>\n"
-        "  <h1>Hello from webserv serve_directory!</h1>\n"
-        "  <p>Path requested: " + cli.parser.request.path + "</p>\n"
-        "  <p>Target path on disk: " + cli.targetPath() + "</p>\n"
-        "</body>\n"
-        "</html>\n";
+    // std::string body = 
+    //     "<!DOCTYPE html>\n"
+    //     "<html>\n"
+    //     "<head>\n"
+    //     "  <title>Webserv Test</title>\n"
+    //     "  <link rel=\"icon\" href=\"data:,\">\n"
+    //     "</head>\n" 
+    //     "<body>\n"
+    //     "  <h1>Hello from webserv serve_directory!</h1>\n"
+    //     "  <p>Path requested: " + cli.parser.request.path + "</p>\n"
+    //     "  <p>Target path on disk: " + cli.targetPath() + "</p>\n"
+    //     "</body>\n"
+    //     "</html>\n";
 
     // 2. Build HTTP/1.1 response string
-    std::ostringstream response;
-    response << "HTTP/1.1 200 OK\r\n";
-    response << "Content-Type: text/html\r\n";
-    response << "Content-Length: " << body.size() << "\r\n"; //response << "Connection: keep-alive\r\n";
-    response << "Connection: close\r\n";// Closes connection so the browser renders immediately
-    response << "\r\n";
-    response << body;
+    // std::ostringstream response;
+    // response << "HTTP/1.1 200 OK\r\n";
+    // response << "Content-Type: text/html\r\n";
+    // response << "Content-Length: " << body.size() << "\r\n"; //response << "Connection: keep-alive\r\n";
+    // response << "Connection: close\r\n";// Closes connection so the browser renders immediately
+    // response << "\r\n";
+    // response << body;
 
-    std::string res_str = response.str();
-    cli.response.raw_response = res_str;
-    cli.response.is_ready = true; //this is just here as an example to test respond
-    this->respond(cli);
+    // std::string res_str = response.str();
+    // cli.response.raw_response = res_str;
+    // cli.response.is_ready = true; //this is just here as an example to test respond
+    // this->respond(cli);
 
     //register client fd for epollout
     //epoll_ctl(this->_epoll_fd, EPOLL_CTL_ADD, cli._client_fd, &_events[0]);
@@ -234,6 +236,13 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
     // --------------------------------------------------
     // 1. Check that the target exists / is accessible
     // --------------------------------------------------
+    if (parser.request.method == "POST" && target_path.c_str() == loc->upload_store)
+    {
+        std::cout << "\033[31m[[[[INSPECT TARGET UPLAOD]]]]\033[0m"  << std::endl;
+        _type = RES_UPLOAD;
+        _targetPath = target_path;
+        return ;
+    }
     if (stat(target_path.c_str(), &st) != 0)
     {
         std::cout << "[DEBUG] stat() failed for target path: " << target_path << " with errno: " << errno << std::endl;
@@ -244,7 +253,7 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
             if ((parser.request.method == "POST" || parser.request.method == "PUT") 
                 && loc != NULL && !loc->upload_store.empty()) // adjust to your LocationBlock member
             {
-                _statusCode = 200;
+                // _statusCode = 201;
                 _targetPath = target_path;
                 _type = RES_UPLOAD;
                 return;

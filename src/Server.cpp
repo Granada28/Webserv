@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   Server.cpp                                         :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
+/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:39:09 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/10/27 16:43:27 by jpaselt          ###   ########.fr       */
+/*   Updated: 2026/10/28 16:32:43 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -202,7 +202,7 @@ bool Server::respond(Client& cli)
 {
 	ssize_t sent = 0;
 
-	//std::cout << "\033[32m[[[[ACTUALLY GOING HERE]]]]\033[0m" << cli.response.is_ready << std::endl;//here because we never go into the actuall epoll way to send
+	std::cout << "\033[32m[[[[ACTUALLY GOING HERE]]]]\033[0m" << cli.response.is_ready << std::endl;//here because we never go into the actuall epoll way to send
 	cli._last_activity = timestamp();
 	// if (cli.response.is_ready == true)
 	{
@@ -251,15 +251,18 @@ bool Server::respond(Client& cli)
 void	Server::handlePost(Client& cli, const LocationBlock* loc)
 {
 	(void)loc;  // method/upload permission is checked before dispatch (is_method_allowed / inspect_target)
+	std::cout << "\033[31m[[[[ACTUALLY GOING HERE]]]]\033[0m" << cli.response.is_ready << std::endl;
 	struct stat sta;
-	const std::string& path = cli.targetPath();
+	const std::string& path = cli.targetPath() + "/" + "testfile";
 
+	
 	if (path.empty() || path[path.size() - 1] == '/')
 	{
 		return (cli.sendErrorResponse(400));
 	}
 	if (stat(path.c_str(), &sta) == 0)
 	{
+		std::cout << "\033[31m][ERROR 409]]\033[0m" << path << loc->upload_store <<  std::endl;
 		return (cli.sendErrorResponse(409));
 	}
 	if (errno != ENOENT)
@@ -295,6 +298,7 @@ void	Server::handleDelete(Client& cli)
 	//check if file is allowed by config
 	//check whether file exists
 	//remove file
+	std::cout << "\033[34m[[[[ACTUALLY GOING HERE]]]]\033[0m" << cli.response.is_ready << std::endl;
 	struct stat sta;
 	
 	if (stat(cli.targetPath().c_str(), &sta) == -1)
