@@ -65,6 +65,8 @@ struct CgiProcess
     std::string interpreter_path;
     std::map<std::string, std::string> env;
 
+	void reset();
+
 };
 
 class CgiHandler

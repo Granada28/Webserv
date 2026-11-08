@@ -1,14 +1,4 @@
-/* ************************************************************************** */
-/*                                                                            */
-/*                                                        :::      ::::::::   */
-/*   Responder.hpp                                      :+:      :+:    :+:   */
-/*                                                    +:+ +:+         +:+     */
-/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
-/*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2026/09/21 18:24:02 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/30 14:35:34 by tanschpe         ###   ########.fr       */
-/*                                                                            */
-/* ************************************************************************** */
+
 
 #ifndef RESPONDER_HPP
 # define RESPONDER_HPP
@@ -18,7 +8,6 @@
 
 #define MAX_FILE_BUFFER 1000000 //make it whatever 1 mb will be
 
-// class Client;
 
 struct Response {
     std::string                         statusCode;
@@ -29,9 +18,12 @@ struct Response {
     // Wire transmission state
     std::string                 raw_response;  // Full serialized headers + body 
     size_t                      bytes_sent;   // Tracks partial send() progress
+	bool                        is_ready;     // Set to true when ready to watch EPOLLOUT
+    bool                        is_complete;  // Set to true when bytes_sent == raw_buffer.size()
+
 
     Response() 
-        : bytes_sent(0) {}
+        : bytes_sent(0), is_ready(false), is_complete(false) {}
 
     void serialize();
 
@@ -47,20 +39,22 @@ class Responder
 	// Responder(const Responder &other);
 	// Responder &operator=(const Responder &other);
 	// ~Responder();
-		bool send_response(HttpRequest& req);
 	private:
-		// Client		&owner;
+	// Client		&owner;
 	
-		int			_http_status;
-		std::string _http_time;
-		std::string _content_length;
-		std::vector<char> _body_buffer;
+	int			_http_status;
+	std::string _http_time;
+	std::string _content_length;
+	std::vector<char> _body_buffer;
 	
-		inline std::string make_http_time();
-		inline std::string reasoner(int status);
-		bool buffer_request_file(std::string path);
-
-		inline bool make_response();
+	inline std::string reasoner(int status);
+	bool buffer_request_file(std::string path);
+	
+	// What about these functions? Obsolet?
+	
+		//inline std::string make_http_time();
+		//bool send_response(HttpRequest& req);
+		//inline bool make_response();
 };
 
 #endif

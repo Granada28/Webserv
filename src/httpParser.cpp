@@ -536,7 +536,7 @@ bool HttpParser::parse_body_content_length()
 
 bool HttpParser::parse_body_chunked()
 {
-  // No current chunk -> read chunk size
+  // Get the chunkSize and convert it into _bytes_remaining
   if (_bytes_remaining == 0)
   {
     size_t pos = _input_buffer.find("\r\n");
@@ -544,15 +544,15 @@ bool HttpParser::parse_body_chunked()
     if (pos == std::string::npos)
         return false;
 
-    std::string size_str = _input_buffer.substr(0, pos);
+    std::string chunkSize = _input_buffer.substr(0, pos);
 
-    // Strip optional chunk extensions (e.g., "1a;ext=foo\r\n")
-    // size_t ext_pos = size_str.find(';');
-    // if (ext_pos != std::string::npos)
-    //     size_str = size_str.substr(0, ext_pos);
+    //Strip chunk extensions (e.g., "1a;ext=foo\r\n") everything after ;
+    size_t ext_pos = chunkSize.find(';');
+    if (ext_pos != std::string::npos)
+        chunkSize = chunkSize.substr(0, ext_pos);
 
     std::stringstream ss;
-    ss << std::hex << size_str;
+    ss << std::hex << chunkSize;
     ss >> _bytes_remaining;
 
     if (ss.fail()|| !ss.eof())
@@ -575,15 +575,18 @@ bool HttpParser::parse_body_chunked()
       return true;
     }
 
-    if (_bytes_remaining > _maxBodySize || 
-        request.body.size() > _maxBodySize - _bytes_remaining)
+    if (_bytes_remaining > _maxBodySize || //one massive chunk
+        request.body.size() + _bytes_remaining > _maxBodySize ) //too many cumulative chunks
       return set_error(ERR_TOO_LARGE);// 413 Payload Too Large
   }
-  // We know how many bytes belong to this chunk.
+
+  // Processing the First Chunk Data
+
+  // Check that the bodyBuffer is bigger than (bytes_remaining + 2) ( +2 for the \r\n)
   if (_input_buffer.size() < _bytes_remaining + 2)
       return false;
 
-  // Chunk data must end with CRLF
+  // Check that the 2 bytes after _bytes_remainig are equal to "\r\n"
   if (_input_buffer.compare(_bytes_remaining, 2, "\r\n") != 0)
     return set_error(ERR_BAD_REQUEST);
   

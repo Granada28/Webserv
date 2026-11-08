@@ -21,14 +21,14 @@ static std::string makeError(const std::string& msg, int line)
     return oss.str();
 }
 
-static void requireDirectory(const std::string& path, const std::string& directive, int line)
-{
-    struct stat info;
-    if (stat(path.c_str(), &info) != 0 || !S_ISDIR(info.st_mode))
-        throw ConfigParser::ConfigException(makeError(
-            "'" + directive + "' directory does not exist or is not a directory: '" + path + "'",
-            line));
-}
+// static void requireDirectory(const std::string& path, const std::string& directive, int line)
+// {
+//     struct stat info;
+//     if (stat(path.c_str(), &info) != 0 || !S_ISDIR(info.st_mode))
+//         throw ConfigParser::ConfigException(makeError(
+//             "'" + directive + "' directory does not exist or is not a directory: '" + path + "'",
+//             line));
+// }
 
 // Parse "10M", "512K", "2G" -> bytes as size_t
 static size_t parseSizeValue(const std::string& raw, int line)
@@ -304,7 +304,7 @@ ServerBlock ConfigParser::parseServer()
                 throw ConfigException(makeError("'root' requires a path", key.line));
             if (!srv.root.empty())
                 throw ConfigException(makeError("duplicate 'root' directive", key.line));
-            requireDirectory(args[0], "root", key.line);
+            // requireDirectory(args[0], "root", key.line);
             srv.root = args[0];
             break;
         }
@@ -407,7 +407,7 @@ LocationBlock ConfigParser::parseLocation(const std::string& path)
             std::vector<std::string> args = collectArgs(argLine);
             if (args.empty())
                 throw ConfigException(makeError("'root' requires a path", key.line));
-            requireDirectory(args[0], "root", key.line);
+            // requireDirectory(args[0], "root", key.line);
             loc.root = args[0];
             break;
         }
@@ -438,7 +438,7 @@ LocationBlock ConfigParser::parseLocation(const std::string& path)
             std::vector<std::string> args = collectArgs(argLine);
             if (args.empty())
                 throw ConfigException(makeError("'upload_store' requires a path", key.line));
-            requireDirectory(args[0], "upload_store", key.line);
+            // requireDirectory(args[0], "upload_store", key.line);
             loc.upload_store = args[0];
             break;
         }
@@ -504,7 +504,6 @@ LocationBlock ConfigParser::parseLocation(const std::string& path)
 
 void ConfigParser::parse(const std::string& path)
 {
-    // 1. Read file
     std::ifstream file(path.c_str());
     if (!file.is_open())
         throw ConfigException("cannot open config file: '" + path + "'");
@@ -513,14 +512,11 @@ void ConfigParser::parse(const std::string& path)
     buf << file.rdbuf();
     std::string src = buf.str();
 
-    // 2. Tokenize into _tokens
     tokenize(src);
 
-    // 3. Parse token stream into _servers
     _pos     = 0;
     _servers = runParser();
 
-    // A server name must identify only one virtual host on a given port.
     for (size_t i = 0; i < _servers.size(); ++i)
     {
         for (size_t j = i + 1; j < _servers.size(); ++j)
@@ -549,8 +545,6 @@ const std::vector<ServerBlock>& ConfigParser::getServers() const
     return _servers;
 }
 
-// matchServer():
-//   Priority: exact server_name+port > first server on port
 const ServerBlock* ConfigParser::matchServer(const std::string& host, int port) const
 {
     const ServerBlock* fallback = NULL;
@@ -574,9 +568,6 @@ const ServerBlock* ConfigParser::matchServer(const std::string& host, int port) 
     return fallback;
 }
 
-
-// If an incoming request matches no location block, use server level root and methods
-// must assume uri path is only parsed if starts with a '/' 
 const LocationBlock* ConfigParser::findLocation(const ServerBlock& srv, const std::string& uri_path)
 {
     const LocationBlock* best    = NULL;
@@ -589,21 +580,10 @@ const LocationBlock* ConfigParser::findLocation(const ServerBlock& srv, const st
 
         if(p.empty() || p.size() < bestLen)
             continue;
-
         if (uri_path.size() < p.size())
             continue;
-        
-        // Does uri_path start with p? (compare more efficient than substr)
         if (uri_path.compare(0, p.size(), p) != 0)
             continue;
-
-        // if (uri_path.size() < p.size())  // Already handled by the check above // Comment out if we want real ngnix behaviour because loc=/img does match uri=/images/cat.png in nginx,
-        //      continue;
-        // if (uri_path.substr(0, p.size()) != p) //substr would allocate a temp std::string
-        //     continue;
-        // if (p.size() < uri_path.size() && uri_path[p.size()] != '/') // Non Ngnix behaviour. Makes uri=/folder/file.txt with p=/fol a non match. Need to think about that
-        //     continue;
-
         if (p.size() >= bestLen)
         {
             bestLen = p.size();     // EG uri="imgColor/cat.png": p="/img" will match but p="/imgColor" will win
@@ -612,54 +592,53 @@ const LocationBlock* ConfigParser::findLocation(const ServerBlock& srv, const st
     }
     std::cout << "[DEBUG] Requested URI: '" << uri_path 
               << "' -> Matched location: " << (best ? best->path : "NULL") << std::endl;
-    //exit(0); // For testing, exit after parsing the request line. In production, you would continue processing.
     return best;
 }
 
-void ConfigParser::printConfig() const
-{
-    std::cout << "Parsed configuration:\n";
-    for (size_t i = 0; i < _servers.size(); ++i)
-    {
-        const ServerBlock& srv = _servers[i];
-        std::cout << "Server " << i + 1 << ":\n";
-        std::cout << "  Listen: " << srv.host << ":" << srv.port << "\n";
-        std::cout << "  Server Names: ";
-        for (size_t j = 0; j < srv.server_names.size(); ++j)
-            std::cout << srv.server_names[j] << " ";
-        std::cout << "\n";
-        std::cout << "  Root: " << srv.root << "\n";
-        std::cout << "  Client Max Body Size: " << srv.client_max_body_size << "\n";
-        std::cout << "  Error Pages:\n";
-        for (std::map<int, std::string>::const_iterator it = srv.error_pages.begin();
-             it != srv.error_pages.end(); ++it)
-        {
-            std::cout << "    " << it->first << ": " << it->second << "\n";
-        }
-        std::cout << "  Locations:\n";
-        for (size_t j = 0; j < srv.locations.size(); ++j)
-        {
-            const LocationBlock& loc = srv.locations[j];
-            std::cout << "    Location Path: " << loc.path << "\n";
-            std::cout << "      Root: " << loc.root << "\n";
-            std::cout << "      Index: " << loc.index << "\n";
-            std::cout << "      Autoindex: " << (loc.autoindex ? "on" : "off") << "\n";
-            std::cout << "      Upload Store: " << loc.upload_store << "\n";
-            std::cout << "      CGI Pass: " << loc.cgi_pass << "\n";
-            std::cout << "      CGI Ext: " << loc.cgi_ext << "\n";
-            std::cout << "      Client Max Body Size: "
-                      << (loc.client_max_body_size ? loc.client_max_body_size : srv.client_max_body_size) 
-                      << "\n"; // If location doesn't specify, use server's value
-            if (loc.redirect_code > 0)
-                std::cout << "      Redirect: (" << loc.redirect_code << ") " << loc.redirect_url << "\n";
-            std::cout << "      Allowed Methods: ";
-            for (size_t k = 0; k < loc.allowed_methods.size(); ++k)
-                std::cout << loc.allowed_methods[k] << " ";
-            std::cout << "\n";
-        }
-        std::cout << "  Default Methods: ";
-        for (size_t j = 0; j < srv.defaultMethods.size(); ++j)
-            std::cout << srv.defaultMethods[j] << " ";  
-        std::cout << "\n";
-    }
-}   
+// void ConfigParser::printConfig() const
+// {
+//     std::cout << "Parsed configuration:\n";
+//     for (size_t i = 0; i < _servers.size(); ++i)
+//     {
+//         const ServerBlock& srv = _servers[i];
+//         std::cout << "Server " << i + 1 << ":\n";
+//         std::cout << "  Listen: " << srv.host << ":" << srv.port << "\n";
+//         std::cout << "  Server Names: ";
+//         for (size_t j = 0; j < srv.server_names.size(); ++j)
+//             std::cout << srv.server_names[j] << " ";
+//         std::cout << "\n";
+//         std::cout << "  Root: " << srv.root << "\n";
+//         std::cout << "  Client Max Body Size: " << srv.client_max_body_size << "\n";
+//         std::cout << "  Error Pages:\n";
+//         for (std::map<int, std::string>::const_iterator it = srv.error_pages.begin();
+//              it != srv.error_pages.end(); ++it)
+//         {
+//             std::cout << "    " << it->first << ": " << it->second << "\n";
+//         }
+//         std::cout << "  Locations:\n";
+//         for (size_t j = 0; j < srv.locations.size(); ++j)
+//         {
+//             const LocationBlock& loc = srv.locations[j];
+//             std::cout << "    Location Path: " << loc.path << "\n";
+//             std::cout << "      Root: " << loc.root << "\n";
+//             std::cout << "      Index: " << loc.index << "\n";
+//             std::cout << "      Autoindex: " << (loc.autoindex ? "on" : "off") << "\n";
+//             std::cout << "      Upload Store: " << loc.upload_store << "\n";
+//             std::cout << "      CGI Pass: " << loc.cgi_pass << "\n";
+//             std::cout << "      CGI Ext: " << loc.cgi_ext << "\n";
+//             std::cout << "      Client Max Body Size: "
+//                       << (loc.client_max_body_size ? loc.client_max_body_size : srv.client_max_body_size) 
+//                       << "\n"; // If location doesn't specify, use server's value
+//             if (loc.redirect_code > 0)
+//                 std::cout << "      Redirect: (" << loc.redirect_code << ") " << loc.redirect_url << "\n";
+//             std::cout << "      Allowed Methods: ";
+//             for (size_t k = 0; k < loc.allowed_methods.size(); ++k)
+//                 std::cout << loc.allowed_methods[k] << " ";
+//             std::cout << "\n";
+//         }
+//         std::cout << "  Default Methods: ";
+//         for (size_t j = 0; j < srv.defaultMethods.size(); ++j)
+//             std::cout << srv.defaultMethods[j] << " ";  
+//         std::cout << "\n";
+//     }
+// }   

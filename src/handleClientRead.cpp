@@ -93,7 +93,7 @@ void Server::serve_directory(Client& cli, const std::string& targetPath, const L
     cli.response.raw_response = res_str;
 
     std::cout << "[DEBUG] Sending Response for Directory request from client fd: " << cli._client_fd << std::endl;
-    cli.register_epoll(EPOLLOUT);
+    cli.registerEpoll(EPOLLOUT);
 }
 
 // ────────────────────────────────────────────────────────────────────────
@@ -146,7 +146,7 @@ void Server::serve_static_file(Client& cli, const std::string& targetPath)
     
     // return to epoll event loop with client fd registered for EPOLLOUT to send the response
     // at this point, we dont want to recv any more data from the client! only serve epollout events
-    cli.register_epoll(EPOLLOUT);
+    cli.registerEpoll(EPOLLOUT);
 
 }
 
@@ -360,22 +360,23 @@ void Server::process_input_buffer(Client& cli){
 }
 
 
-void Server::handleClientRead(Client& cli)
+bool Server::handleClientRead(Client& cli)
 {
-	
     std::cout << "[DEBUG] Incoming Request from client fd: " << cli._client_fd << std::endl;
-	char buf[4096] = {0};
-	ssize_t rval = recv(cli._client_fd, buf, sizeof(buf) - 1, 0);
+	char buf[CLIENT_BUFFER_SIZE] = {0};
+	ssize_t rval = recv(cli._client_fd, buf, CLIENT_BUFFER_SIZE, 0);
 
   	if (rval <= 0) {
         //  Socket Error / Client Disconnected (EOF / FIN)
         Server::remove_client(cli._client_fd);
+		return false;
 	}
     else{   
         //RECV SUCCESFULL, now feed parser, possibly multiple requests or partial requests in buffer
         cli.parser.feed(buf, static_cast<size_t>(rval));
         cli._last_activity.tv_sec = timestamp().tv_sec;
         this->process_input_buffer(cli);
+		return true;
     }  
 	
 }

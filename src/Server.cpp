@@ -1,14 +1,4 @@
-/* ************************************************************************** */
-/*                                                                            */
-/*                                                        :::      ::::::::   */
-/*   Server.cpp                                         :+:      :+:    :+:   */
-/*                                                    +:+ +:+         +:+     */
-/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
-/*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2026/08/17 13:39:09 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/09/30 14:10:10 by tanschpe         ###   ########.fr       */
-/*                                                                            */
-/* ************************************************************************** */
+
 
 
 #include "Server.hpp"
@@ -190,70 +180,162 @@ int Server::acceptClient()
 	return client_fd;
 }
 
-bool Server::respond(Client& cli, int fd)
-{
-	if (send(fd, TEST_RESPONSE, strlen(TEST_RESPONSE), 0) == -1)
-	{
-		// remove_client(fd);
-		return false;
-	}
-	std::ifstream test_stream;
-	test_stream.open(TEST_FILE, std::ifstream::in);
-	if (test_stream.good() != true)
-	{
-		std::cerr << "Server-handleClient: Could not open stream" << std::endl;
-			return false;
-	}
-	for (std::string buf; std::getline(test_stream, buf, '\n');)
-	{
-		if (send(fd, buf.c_str(), strlen(buf.c_str()), 0) == -1)
-		{
-			std::cerr << "Server-handleClient: Could not send";
-			test_stream.close();
-			remove_client(fd);
-			return false;
-		}
-	}
-	test_stream.close();
-	if (cli.keep_alive != true)
-	{
-		remove_client(fd);
-		// fd = -1;
-	}
-	else
-	{
-		cli._last_activity = timestamp();
-	}
-	return (true);
+
+void Client::resetAfterResponding(){
+
+	// Reset everything but the input buffer 
+	_bytes_sent = 0;
+	_bytes_to_send = 0;
+	//reset response WATCH OUT FOR OTHER CALLS OF IT
+	response.reset();
+	parser.reset();
+	cgi.reset();
+
 }
 
 
-	char buf[4096] = {0};
-	ssize_t rval = recv(fd, buf, sizeof(buf) - 1, 0);
-	// ssize_t rval = recv(fd, test_client._buffer, sizeof(test_client._buffer) - 1, 0);
-	// std::cout << buf << std::endl;
-	if (rval <= 0)
+/**
+ * @brief This functio is supposed to send the response safely even when send cant send the full response
+ */
+
+bool Server::respond(Client& cli)
+{
+	ssize_t sent = 0;
+
+	//std::cout << "\033[32m[[[[ACTUALLY GOING HERE]]]]\033[0m" << cli.response.is_ready << std::endl;//here because we never go into the actuall epoll way to send
+	//cli._last_activity = timestamp();
+	// if (cli.response.is_ready == true)
 	{
-		remove_client(fd);
-		return ;
-	}
-	cli.parser.feed(buf, static_cast<size_t>(rval));
-	if (cli.parser.is_complete() == true)
-	{
-		std::cout << "parsing request complete" << std::endl;
-		HttpRequest request = cli.parser.request();
-		std::cout << "request body" << request.body << std::endl;
-		// std::cout << request.content_length << " reqeust method " << request.method << request.version << std::endl;
-		std::cout << "Request Method is: " << request.method << " Yeah thats it" << std::endl;
-		cli.respond.send_response(request);
-		if (this->respond(cli, fd) == false)
+		//Just for testing
+		std::cout << cli._bytes_sent << std::endl;
+		std::cout << cli._bytes_to_send  << std::endl;
+		cli._bytes_sent = 0;
+		cli._bytes_to_send = cli.response.raw_response.size();
+		//exit(0);
+		
+		if (cli._bytes_sent == 0 && cli._bytes_to_send == 0)
 		{
-			std::cout << "Something went wrong" << std::endl;
+			cli._bytes_to_send = cli.response.raw_response.length();
 		}
+		sent = send(cli._client_fd, cli.response.raw_response.c_str() + cli._bytes_sent , cli._bytes_to_send - cli._bytes_sent, MSG_NOSIGNAL);
+		if (sent < 0)
+		{
+			// remove_client(cli._client_fd);//check whether to remove client or not, might be that one shouldnt remove it here even with the erro return
+			return (false);
+		}
+		else
+		{
+			cli._bytes_sent += sent;
+		}
+		if (cli._bytes_sent == cli._bytes_to_send)
+		{
+			if (cli.keep_alive != true)
+			{
+				remove_client(cli._client_fd);
+				return (true);
+			}
+			else{
+				cli.resetAfterResponding();
+				cli.registerEpoll(EPOLLIN);
+				cli._last_activity = timestamp();
+				
+				//maybe set flag for when InputBuffer of that client is not empty: if(!cli->parser.InputBuffer().empty()) which means more requests in queue. Would need to implement PostedEvents Logic from Ngnix (only few lines of code)
+				return (true);
+			}
+		}
+		return (true);
 	}
-	else if (cli.parser.has_error())
+	// else if (!cli.response.is_ready)
+	// {
+	// 	std::cout << "Response is not ready" << std::endl;
+	// 	return (true);
+	// }
+	return (false);
+}
+
+void	Server::handlePost(Client& cli, const LocationBlock* loc)
+{
+	(void)loc;  // method/upload permission is checked before dispatch (is_method_allowed / inspect_target)
+	struct stat sta;
+	const std::string& path = cli.targetPath();
+
+	if (path.empty() || path[path.size() - 1] == '/')
 	{
-		std::cout << "parsing error" << std::endl;
+		return (cli.sendErrorResponse(400));
+	}
+	if (stat(path.c_str(), &sta) == 0)
+	{
+		return (cli.sendErrorResponse(409));
+	}
+	if (errno != ENOENT)
+	{
+		return (cli.sendErrorResponse(500));
+	}
+	std::ofstream out(path.c_str(), std::ios::binary);
+	if (!out.is_open())
+	{
+		if (errno == EACCES)
+			return (cli.sendErrorResponse(403));
+		if (errno == ENOENT)
+			return (cli.sendErrorResponse(404));
+		return (cli.sendErrorResponse(500));
+	}
+	if (!cli.parser.request.body.empty())
+		out.write(cli.parser.request.body.data(), cli.parser.request.body.size());
+	out.close();
+	if (out.fail())
+		return (cli.sendErrorResponse(500));
+	cli.response.reset();
+	cli.response.statusCode = "201";
+	cli.response.statusMessage = "Created";
+	cli.response.headers["Location"] = cli.parser.request.path;
+	cli.response.headers["Content-Length"] = "0";
+	cli.response.serialize();
+	cli.registerEpoll(EPOLLOUT);
+}
+
+void	Server::handleDelete(Client& cli)
+{
+	//check which file it wants to delete
+	//check if file is allowed by config
+	//check whether file exists
+	//remove file
+	struct stat sta;
+	
+	if (stat(cli.targetPath().c_str(), &sta) == -1)
+	{
+		if (errno == ENOENT)
+			return (cli.sendErrorResponse(404));
+		else
+			return (cli.sendErrorResponse(500));
+	}
+	if (!S_ISREG(sta.st_mode))
+	{
+		return (cli.sendErrorResponse(403));
+	}
+	if (unlink(cli.targetPath().c_str()) == -1)
+	{
+		if (errno == EACCES)
+			return (cli.sendErrorResponse(403));
+		else
+			return (cli.sendErrorResponse(500));
+	}
+	cli.response.reset();
+	cli.response.statusCode = "204";
+	cli.response.statusMessage = "No Content";
+	cli.response.headers["Content-Length"] = "0";
+	cli.response.serialize();
+	cli.registerEpoll(EPOLLOUT);
+}
+// deleted old test Server::respond function
+
+Client* Server::findOwner(int fd)
+{
+    // Find the owner of a given file descriptor
+    std::map<int,int>::iterator cgiFd = _cgi_map.find(fd);
+    int owner = -1;
+	if(cgiFd != _cgi_map.end()){
+		owner = cgiFd->second; //pipe fd belongs to this client
 	}
 	else{
 		owner = fd;   // fd is this client socket fd
@@ -267,7 +349,6 @@ bool Server::respond(Client& cli, int fd)
 		return c->second; //return pointer to client
 	}
 }
-
 
 bool Server::epollLoop()
 {
@@ -293,16 +374,7 @@ bool Server::epollLoop()
 				}
 				continue;
             }
-			//else //else should not be here, it can be both multipl in one wait wakeup
-			
-			// std::map<int, Client>::iterator it = this->_client_map.find(epoll_notified_fd);
-			// if (it == this->_client_map.end())
-        	// {
-            // 	// Socket event fired for an untracked FD (already closed/removed)
-            // 	continue;
-        	// }
 
-			// Client& cli = it->second;
 			Client* owner = findOwner(epoll_notified_fd);
 			if (!owner)
 				continue;                       // untracked/stale fd
@@ -324,15 +396,19 @@ bool Server::epollLoop()
 				// CLIENT SOCKET
 				else if (epoll_notified_fd == cli._client_fd)
 				{
+					bool client_alive = true;
 					if (ev_mask & (EPOLLERR | EPOLLHUP | EPOLLRDHUP))
 					{
 						remove_client(cli._client_fd);
 						continue;
 					}
-					if (ev_mask & EPOLLIN)
-						handleClientRead(cli);
-					if (_client_map.count(epoll_notified_fd) && (ev_mask & EPOLLOUT))
-						handleClientWrite(cli);   // re-check: the read may have removed the client
+					// EPOLLIN
+					if (ev_mask & EPOLLIN){
+						client_alive = handleClientRead(cli);
+					}
+					if (client_alive && (ev_mask & EPOLLOUT)){
+						respond(cli);
+					}
 				}
 				// else: stale _cgi_map entry pointing at a client whose pipes were already reset -> ignore
 			}

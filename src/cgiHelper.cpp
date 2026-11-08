@@ -25,23 +25,23 @@ void Client::cgiUnregisterFd(int& fd, std::map<int, int>& cgi_client_map)
     fd = -1;
 }
 
-void Client::resetCgi(CgiProcess& cgi)
+void CgiProcess::reset()
 {
-    cgi.pid = -1;
-    cgi.cgi_stdin = -1;
-    cgi.cgi_stdout = -1;
-    cgi.state = CGI_NOT_STARTED;
-    cgi.eof_reached = false;
-    cgi.child_exited = false;
-    cgi.exit_status = 0;
-    cgi.total_bytes_written = 0;
-    cgi.total_bytes_read = 0;
-    cgi.start_time = 0;
-    cgi.script_path.clear();
-    cgi.interpreter_path.clear();
-    cgi.env.clear();
-    cgi.raw_output.clear();
-    cgi.cgi_response.clear();
+    pid = -1;
+    cgi_stdin = -1;
+    cgi_stdout = -1;
+    state = CGI_NOT_STARTED;
+    eof_reached = false;
+    child_exited = false;
+    exit_status = 0;
+    total_bytes_written = 0;
+    total_bytes_read = 0;
+    start_time = 0;
+    script_path.clear();
+    interpreter_path.clear();
+    env.clear();
+    raw_output.clear();
+    cgi_response.clear();
 }
 
 void CgiResponse::clear()
@@ -142,12 +142,28 @@ bool set_nonblocking(const int& fd) {
 
 /////////////For cgiStart.cpp
 
-template <typename T>
-static std::string toString(T val)
-{
-    std::stringstream ss;
-    ss << val;
-    return ss.str();
+
+static std::string toString(long num) {
+    if (num == 0)
+        return "0";
+
+    bool isNegative = false;
+    if (num < 0) {
+        isNegative = true;
+        num = -num; // Safe because parameter is promoted to 'long'
+    }
+
+    std::string dest;
+    while (num > 0) {
+        dest.push_back(static_cast<char>('0' + (num % 10)));
+        num /= 10;
+    }
+    if (isNegative) {
+        dest.push_back('-');
+    }
+
+    std::reverse(dest.begin(), dest.end());
+    return dest;
 }
 
 //called from CgiHandler::execCgi in ChildProcess to populate argv
