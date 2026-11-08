@@ -6,7 +6,7 @@
 /*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/08/17 13:39:09 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/10/12 14:41:56 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/09/30 14:10:10 by tanschpe         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -228,14 +228,32 @@ bool Server::respond(Client& cli, int fd)
 }
 
 
-
-Client* Server::findOwner(int fd)
-{
-    // Find the owner of a given file descriptor
-    std::map<int,int>::iterator cgiFd = _cgi_map.find(fd);
-    int owner = -1;
-	if(cgiFd != _cgi_map.end()){
-		owner = cgiFd->second; //pipe fd belongs to this client
+	char buf[4096] = {0};
+	ssize_t rval = recv(fd, buf, sizeof(buf) - 1, 0);
+	// ssize_t rval = recv(fd, test_client._buffer, sizeof(test_client._buffer) - 1, 0);
+	// std::cout << buf << std::endl;
+	if (rval <= 0)
+	{
+		remove_client(fd);
+		return ;
+	}
+	cli.parser.feed(buf, static_cast<size_t>(rval));
+	if (cli.parser.is_complete() == true)
+	{
+		std::cout << "parsing request complete" << std::endl;
+		HttpRequest request = cli.parser.request();
+		std::cout << "request body" << request.body << std::endl;
+		// std::cout << request.content_length << " reqeust method " << request.method << request.version << std::endl;
+		std::cout << "Request Method is: " << request.method << " Yeah thats it" << std::endl;
+		cli.respond.send_response(request);
+		if (this->respond(cli, fd) == false)
+		{
+			std::cout << "Something went wrong" << std::endl;
+		}
+	}
+	else if (cli.parser.has_error())
+	{
+		std::cout << "parsing error" << std::endl;
 	}
 	else{
 		owner = fd;   // fd is this client socket fd
