@@ -1,6 +1,4 @@
 
-
-#include "Responder.hpp"
 #include "Client.hpp"
 
 Responder::Responder(): _http_status(200), _http_time(""), _content_length(""), _body_buffer()
@@ -14,8 +12,8 @@ Responder::Responder(): _http_status(200), _http_time(""), _content_length(""), 
  */
 inline std::string Responder::reasoner(int status)
 {
-	switch (status)
-	{
+    switch (status)
+    {
 		// 1xx — Informational
 		case 100: return "Continue";//IMPORTANT
 		case 101: return "Switching Protocols";
@@ -194,40 +192,82 @@ void Client::sendErrorResponse(int statusCode) {
     response.statusCode = intoToString(statusCode);
     response.statusMessage = Response::getHttpStatusMessage(statusCode);
 
-    // 3. Build default error HTML body
-    response.body.reserve(256);
-    response.body.append("<html>\r\n<head><title>");
-    response.body.append(response.statusCode);
-    response.body.append(" ");
-    response.body.append(response.statusMessage);
-    response.body.append("</title></head>\r\n<body>\r\n<center><h1>"); 
-    response.body.append(response.statusCode);
-    response.body.append(" ");
-    response.body.append(response.statusMessage);
-    if(statusCode == 404){
-        response.body.append("\r\n");
-        response.body.append(this->targetPath());
-        response.body.append("\r\n");
-        response.body.append(" ");
+    // 3. Custom error page from config (error_page 404 /errors/404.html;)
+    bool custom = false;
+    if (_serverBlock != NULL) {
+        std::map<int, std::string>::const_iterator it = _serverBlock->error_pages.find(statusCode);
+        if (it != _serverBlock->error_pages.end()) {
+            std::string root = _serverBlock->root;
+            while (root.size() > 1 && root[root.size() - 1] == '/')
+                root.erase(root.size() - 1);
+            std::string page = it->second;
+            if (!page.empty() && page[0] != '/')
+                page = "/" + page;
+            std::ifstream file((root + page).c_str(), std::ios::in | std::ios::binary);
+            if (file.is_open()) {
+                std::ostringstream ss;
+                ss << file.rdbuf();
+                response.body = ss.str();
+                custom = true;
+            }
+        }
     }
-    response.body.append("</h1></center>\r\n<hr><center>webserv</center>\r\n</body>\r\n</html>\r\n");
 
-    // 4. Set required headers
+    // 4. Otherwise build default error HTML body
+    if (!custom) {
+        response.body.reserve(256);
+        response.body.append("<html>\r\n<head><title>");
+        response.body.append(response.statusCode);
+        response.body.append(" ");
+        response.body.append(response.statusMessage);
+        response.body.append("</title></head>\r\n<body>\r\n<center><h1>"); 
+        response.body.append(response.statusCode);
+        response.body.append(" ");
+        response.body.append(response.statusMessage);
+        response.body.append("</h1></center>\r\n<hr><center>webserv</center>\r\n</body>\r\n</html>\r\n");
+    }
+
+    // 5. Set required headers
     response.headers["Content-Type"] = "text/html";
     response.headers["Content-Length"] = intoToString(response.body.size());
-    if(statusCode == 400 || statusCode == 413 || statusCode == 414 || statusCode == 431
-        || statusCode == 502 )
-        response.headers["Connection"] = "close";
-    else if(this->keep_alive)
-        response.headers["Connection"] = "keep-alive";
-    else
-        response.headers["Connection"] = "close";
+    if (statusCode == 405 && _serverBlock != NULL) {
+        const LocationBlock* loc = ConfigParser::findLocation(*_serverBlock, parser.request.path);
+        const std::vector<std::string>* m = (loc && !loc->allowed_methods.empty())
+            ? &loc->allowed_methods : &_serverBlock->defaultMethods;
+        std::string allow;
+        for (size_t i = 0; i < m->size(); ++i)
+            allow += (i ? ", " : "") + (*m)[i];
+        response.headers["Allow"] = allow.empty() ? "GET" : allow;
+    }
+    if(statusCode == 400 || statusCode == 408 || statusCode == 413 || statusCode == 414
+        || statusCode == 431 || statusCode == 500 || statusCode == 501 || statusCode == 502
+        || statusCode == 505)
+        this->keep_alive = false;   // request stream can not be trusted anymore -> close after sending
+    response.headers["Connection"] = this->keep_alive ? "keep-alive" : "close";
 
-    // 5. Serialize and register for epollout
+    // 6. Serialize and register for epollout
     response.serialize(); //add status line and convert response to std::string to raw_response
-    std::cout << "[DEBUG] Ready to send error response:\n" << response.raw_response << std::endl;
-    this->registerEpoll(EPOLLOUT);
+    std::cout << "[DEBUG] Ready to send error response " << statusCode << std::endl;
+    if (statusCode == 413)
+        this->registerEpoll(EPOLLIN | EPOLLOUT); // keep draining the body so the client can read the 413
+    else
+        this->registerEpoll(EPOLLOUT);
 
+}
+
+void Client::sendRedirect(int code, const std::string& location) {
+    response.reset();
+    response.statusCode = intoToString(code);
+    response.statusMessage = Response::getHttpStatusMessage(code);
+    response.body = "<html>\r\n<head><title>" + response.statusCode + " " + response.statusMessage
+        + "</title></head>\r\n<body>\r\n<center><h1>" + response.statusCode + " "
+        + response.statusMessage + "</h1></center>\r\n</body>\r\n</html>\r\n";
+    response.headers["Location"] = location;
+    response.headers["Content-Type"] = "text/html";
+    response.headers["Content-Length"] = intoToString(response.body.size());
+    response.headers["Connection"] = keep_alive ? "keep-alive" : "close";
+    response.serialize();
+    this->registerEpoll(EPOLLOUT);
 }
 
 // Build status line + headers + body into one std::string raw_response
@@ -285,17 +325,27 @@ void Response::reset() {
 std::string Response::getHttpStatusMessage(int statusCode) {
     switch (statusCode) {
         case 200: return "OK";
-        //case 201: return "Created";
-        //case 204: return "No Content";
-        // case 301: return "Moved Permanently";
-        // case 302: return "Found";
+        case 201: return "Created";
+        case 204: return "No Content";
+        case 301: return "Moved Permanently";
+        case 302: return "Found";
+        case 303: return "See Other";
+        case 307: return "Temporary Redirect";
+        case 308: return "Permanent Redirect";
         case 400: return "Bad Request";
         case 403: return "Forbidden";
         case 404: return "Not Found";
         case 405: return "Method Not Allowed";
+        case 408: return "Request Timeout";
+        case 409: return "Conflict";
+        case 411: return "Length Required";
         case 413: return "Payload Too Large";
+        case 414: return "URI Too Long";
+        case 431: return "Request Header Fields Too Large";
         case 500: return "Internal Server Error";
+        case 501: return "Not Implemented";
         case 502: return "Bad Gateway";
+        case 503: return "Service Unavailable";
         case 504: return "Gateway Timeout";
         case 505: return "HTTP Version Not Supported";
         default:  return "Unknown Status";          //.c_str(), response.raw_response.size(), 0)
@@ -310,31 +360,35 @@ bool Client::cgiCreateResponse(){
     }
     response.reset();
 
-    // 2. Set status line details
+    // 1. Set status line details
     response.statusCode = intoToString(cgi.cgi_response.cgi_statusCode);
-    response.statusMessage = Response::getHttpStatusMessage(cgi.cgi_response.cgi_statusCode);
+    response.statusMessage = cgi.cgi_response.cgi_statusMessage.empty()
+        ? Response::getHttpStatusMessage(cgi.cgi_response.cgi_statusCode)
+        : cgi.cgi_response.cgi_statusMessage;
 
-    // 3. Build default error HTML body
-    response.body.reserve(cgi.cgi_response.cgi_body.size());
-    response.body.append(cgi.cgi_response.cgi_body);
-
-    // 4. Forward CGI headers first (excluding internal CGI status)
+    // 2. Forward CGI headers first (excluding internal CGI status)
     response.headers = cgi.cgi_response.cgi_headers;
+    response.headers.erase("content-length");
+    response.headers.erase("connection");
 
     if (response.headers.find("content-type") == response.headers.end()) {
         response.headers["content-type"] = "text/html";}
 
-    // 5. Set required headers
-    response.headers["content-length"] = intoToString(response.body.size());
-    response.headers["connection"] = (cgi.cgi_response.cgi_keep_alive) ? "keep-alive" : "close";
-    std::cout << "[DEBUG] CGI connection: " << (cgi.cgi_response.cgi_keep_alive ? "keep-alive" : "close") << std::endl;
+    // 3. Body = everything after the CGI header block. Avoid copying big outputs several times:
+    //    serialize the headers, then append the body straight from raw_output.
+    size_t body_start = cgi.cgi_response.body_offset;
+    size_t body_size = cgi.raw_output.size() - body_start;
+    response.headers["content-length"] = intoToString(body_size);
+    if (!cgi.cgi_response.cgi_keep_alive)
+        keep_alive = false;
+    response.headers["connection"] = keep_alive ? "keep-alive" : "close";
 
-    // 6. Serialize and transmit
-    response.serialize(); //add status line and convert response to std::string to raw_response
-    std::cout << "[DEBUG] Ready to send valid http response from cgi output:\n" << response.raw_response << std::endl;
+    response.serialize(); // status line + headers (body is empty)
+    response.raw_response.append(cgi.raw_output, body_start, std::string::npos);
+    std::string().swap(cgi.raw_output);         // free CGI output memory
+    std::string().swap(parser.request.body);    // free request body memory
+
+    std::cout << "[DEBUG] Ready to send http response from cgi output (" << response.raw_response.size() << " bytes)" << std::endl;
     this->registerEpoll(EPOLLOUT);
-    std::cout << "[DEBUG] Registered epollout for client: " << this->_client_fd << std::endl;
     return true;
 }
-
-

@@ -1,0 +1,170 @@
+================================================================================
+HttpParser Integration in Server Implementation Steps
+================================================================================
+
+Datum: 2026-08-29
+Ziel: HTTP-Parser in die Server-Klasse integrieren für echte HTTP-Request-Analyse
+
+================================================================================
+SCHRITT 1: Server.hpp - Header-Datei Anpassungen
+================================================================================
+
+1.1) Includes hinzufügen:
+   - #include "HttpParser.hpp"
+   - #include <map>
+   
+   Grund: HttpParser-Klasse verwenden und std::map für Parser pro Client
+
+1.2) Private Member Variable hinzufügen:
+   - std::map<int, HttpParser> _parsers;
+   
+   Grund: Speichert einen Parser pro Client-Verbindung (key = file descriptor)
+          Ermöglicht Multi-Packet HTTP Requests pro Client
+
+================================================================================
+SCHRITT 2: Server.cpp - Destruktor anpassen
+================================================================================
+
+2.1) Destruktor (~Server) modifizieren:
+   - _parsers.clear(); hinzufügen vor Socket-Cleanup
+   
+   Grund: Speicherlecks vermeiden, alle Parser-Objekte bereinigen
+
+================================================================================
+SCHRITT 3: Server.cpp - handleClient() komplett rewrite
+================================================================================
+
+Das ist die Hauptänderung. Alte Funktionalität:
+   - Raw Daten aus recv() ausgeben
+   - Fest gecodegte HTTP-Response senden
+   
+Neue Funktionalität mit Parser:
+
+3.1) Buffer aus recv() lesen:
+   - char buf[RECV_BUF] = {0};
+   - ssize_t rval = recv(fd, buf, sizeof(buf) - 1, 0);
+   
+3.2) Fehlerbehandlung bei disconnect:
+   - if (rval <= 0) prüfen
+   - Parser aus Map löschen mit _parsers.erase(fd)
+   - Client-Verbindung cleanuen
+
+3.3) Parser für Client initialisieren (lazy init):
+   - if (_parsers.find(fd) == _parsers.end()) 
+   - _parsers[fd] = HttpParser();
+   
+   Grund: Nur beim ersten Empfang eines Packets für diesen Client
+
+3.4) Daten in Parser füttern:
+   - _parsers[fd].feed(buf, rval);
+   
+   Grund: Parser liest bytes für bytes die einkommenden Daten
+          Interne State Machine läuft an
+
+3.5) Fehlerbehandlung für Parse-Fehler:
+   - if (_parsers[fd].has_error())
+   - HTTP 400 Bad Request Response senden
+   - Parser und Verbindung cleanup
+   
+   Grund: Malformed HTTP Requests zurückweisen
+
+3.6) Warten auf vollständigen Request:
+   - if (_parsers[fd].is_complete())
+   
+   Grund: Request kann über mehrere TCP-Pakete verteilt sein
+          Nur antworten wenn Request vollständig ist
+
+3.7) Request-Daten auslesen und loggen:
+   - const HttpRequest& req = _parsers[fd].request();
+   - Method, Path, Version, Content-Length ausgeben
+   
+   Grund: Debugging und Verifikation, dass Parser korrekt arbeitet
+
+3.8) Nur bei vollständigem Request antworten:
+   - TEST_RESPONSE senden
+   - Datei-Inhalt senden
+   - Connection cleanup mit epoll_ctl DEL und close(fd)
+   - Parser mit _parsers.erase(fd) löschen
+
+3.9) Unvollständige Requests: Parser behalten
+   - Kein cleanup bei partiellen Requests
+   - Wartet auf mehr Daten im nächsten epoll_wait Zyklus
+
+================================================================================
+SCHRITT 4: Ergebnis - Unterstützte Features
+================================================================================
+
+✓ GET Requests mit Pfad und Query-String
+✓ POST Requests mit Content-Length Body-Parsing
+✓ Chunked Transfer-Encoding Parsing
+✓ HTTP-Header Parsing
+✓ Percent-Encoding/URL-Decoding
+✓ Multi-Packet Request-Handling (Streaming)
+✓ Error Handling (400, 413, 501)
+✓ Memory Management (Parser-Cleanup)
+✓ Gleichzeitige Clients mit eigenen Parsern
+
+================================================================================
+SCHRITT 5: Testen
+================================================================================
+
+5.1) Compilation:
+   - make re
+   - Binary ohne Fehler erstellt
+
+5.2) Http-Tests:
+   - ./http_examples.sh
+   - Alle GET, POST, PUT, DELETE, HEAD Requests korrekt geparst
+   - Request-Details korrekt geloggt
+
+================================================================================
+KEY DESIGN DECISIONS
+================================================================================
+
+1. Map<int, HttpParser> statt Array:
+   - Flexible Anzahl Clients
+   - Client-FD ist natürlicher Key
+   - Einfaches erase() bei Disconnect
+
+2. Lazy Initialization:
+   - Parser nur bei Bedarf erstellen
+   - Speicher sparen bei kurzen Connections
+
+3. Feed-basierter Parser:
+   - feed() kann mehrfach mit neuen Bytes aufgerufen werden
+   - State Machine läuft asynchron ab
+   - Perfekt für epoll + non-blocking Sockets
+
+4. State Checking (has_error, is_complete):
+   - Klare Trennung: Fehler vs. Unvollständig vs. Fertig
+   - Handler reagiert on 3 Zustände korrekt
+
+5. Speicher-Management:
+   - Parser automatisch bei Disconnect gelöscht
+   - Kein manuelles Cleanup für jeden Request
+   - Destruktor lädt _parsers.clear()
+
+================================================================================
+POTENZIELLE VERBESSERUNGEN
+================================================================================
+
+1. Timeout für lange-stehende Requests
+2. Maximale Anzahl gleichzeitiger Parser limitieren
+3. Request Body in Parser speichern (statt nur in HttpRequest)
+4. Response-Building Logik in separate Klasse
+5. Logging/Debug Output konfigurierbar machen
+6. Verschiedene HTTP-Methoden je Route unterschiedlich handeln
+
+================================================================================
+QUELLDATEIEN GEÄNDERT
+================================================================================
+
+- /home/max/Schreibtisch/42_Projekte/Rank_05/Webserv/include/Server.hpp
+  * Includes: HttpParser.hpp, map
+  * Member: std::map<int, HttpParser> _parsers
+
+- /home/max/Schreibtisch/42_Projekte/Rank_05/Webserv/src/Server.cpp
+  * Destruktor: _parsers.clear()
+  * handleClient(): Kompletter Rewrite mit Parser-Integration
+
+================================================================================

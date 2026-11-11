@@ -51,6 +51,7 @@ void CgiResponse::clear()
     raw_headers.clear();
     cgi_statusMessage.clear();
     cgi_body.clear();
+    body_offset = 0;
     cgi_headers.clear();
 }
 
@@ -79,7 +80,7 @@ void Server::cgiCheckTimeout(Client& cli){
     if (cgi.state != CGI_RUNNING)
         return;
 
-    if (time(NULL) - cli.cgi.start_time >= CGI_CLIENT_TIMEOUT_SEC)
+    if (timestamp().tv_sec - cli._last_activity.tv_sec >= CGI_CLIENT_TIMEOUT_SEC)
     {
         cli.cgiFail(504, _cgi_map); //Sets state to CGI_ERROR //504 for gateway timeout. The Server did not receive a timely response from the CGI process (Gateway) = 504 Gateway Timeout
         return;
@@ -95,7 +96,7 @@ void Server::cgiCheckTimeout(Client& cli){
         std::cout << "[DEBUG] CGI child process closed its write end of the pipe but is still running." << std::endl;
         //if the parent process is stuck in EPOLLOUT trying to write the request body to cgi_stdin, The child died early without reading all input. in this case abort
         if (cgi.cgi_stdin != -1) {
-            Server::closeFd(cgi.cgi_stdin);
+            cli.cgiUnregisterFd(cgi.cgi_stdin, _cgi_map);
         }
         return;
     }
@@ -230,7 +231,11 @@ void Client::buildEnvMap()
     cgi.env["SCRIPT_NAME"]       = req.path;
     cgi.env["SCRIPT_FILENAME"]   = cgi.script_path; // Absolute filesystem path
     cgi.env["PATH"]              = "/usr/local/bin:/usr/bin:/bin";
-    cgi.env["PATH_INFO"]         = ""; //need to reasearch more
+    cgi.env["PATH_INFO"]         = req.path;
+    cgi.env["REQUEST_URI"]       = req.path;
+    if (!req.query.empty())
+        cgi.env["REQUEST_URI"] += "?" + req.query;
+    cgi.env["HTTP_HOST"]          = req.headers.at("host");
 
     cgi.env["QUERY_STRING"]      = req.query; // Empty if no query string is present. Need to ensure req is clear, otherwise it may contain garbage data. This is set in HttpParser::parseRequestLine().
     if(req.method == "POST"){
@@ -247,16 +252,27 @@ void Client::buildEnvMap()
         }
     }
 
-    //optional, look for common headers and set them if they exist
-    if (req.headers.find("cookie") != req.headers.end()) { 
-        cgi.env["HTTP_COOKIE"] = req.headers.at("cookie");
+    // Pass every request header as HTTP_<NAME> (RFC 3875 4.1.18), e.g. X-Secret-Header -> HTTP_X_SECRET_HEADER
+    for (std::map<std::string, std::string>::const_iterator it = req.headers.begin();
+         it != req.headers.end(); ++it)
+    {
+        std::string name = "HTTP_";
+        for (size_t i = 0; i < it->first.size(); ++i) {
+            char c = it->first[i];
+            name += (c == '-') ? '_' : static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        }
+        cgi.env[name] = it->second;
     }
+    std::map<std::string, std::string>::const_iterator ct = req.headers.find("content-type");
+    if (req.method == "POST" && ct != req.headers.end() && !ct->second.empty())
+        cgi.env["CONTENT_TYPE"] = ct->second;
 
 }
 
 CgiResponse::CgiResponse() 
     :   cgi_keep_alive(true),
-        cgi_statusCode(0)
+        cgi_statusCode(0),
+        body_offset(0)
     {}
 
 CgiProcess::CgiProcess() 

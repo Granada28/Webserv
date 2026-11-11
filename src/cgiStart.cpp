@@ -15,7 +15,7 @@ void Server::writeCgi(Client& cli) {
 	return;
 	
     size_t left = body.size() - cli.cgi.total_bytes_written;
-    size_t chunk = (left < 65536) ? left : 65536;       // cap per event to not overload write call
+    size_t chunk = (left < 1048576) ? left : 1048576;       // cap per event to not overload write call
 	
     ssize_t n = write(
 		cli.cgi.cgi_stdin,
@@ -26,6 +26,10 @@ void Server::writeCgi(Client& cli) {
 		cli._last_activity.tv_sec = timestamp().tv_sec;
 		cli.cgi.total_bytes_written += static_cast<size_t>(n);  
 	}
+    else if (n < 0){
+        cli.cgiUnregisterFd(cli.cgi.cgi_stdin, _cgi_map);    // reader is gone (EPIPE) -> stop writing
+        return;
+    }
 
     if (cli.cgi.total_bytes_written >= body.size())
         cli.cgiUnregisterFd(cli.cgi.cgi_stdin, _cgi_map);                    // closing gives the script EOF
@@ -118,6 +122,7 @@ void Server::serve_Cgi(Client& cli)
     cli.mute_socket(); //stop reading from client socket, because we are now in CGI mode and will read from the CGI pipe instead. Client socket will be re-registered for EPOLLOUT when CGI output is ready to send back to client.
     cli.cgi.state = CGI_RUNNING;
     cli.cgi.start_time = time(NULL);
+    cli._last_activity = timestamp();
     
     if(!cgiAddToEpoll(cli._client_fd, cli.cgi.cgi_stdout, EPOLLIN)){    //Setup epoll for READING output
         std::cout << "[ERROR] Failed to add CGI stdout to epoll for reading: " << cli.cgi.script_path << std::endl;

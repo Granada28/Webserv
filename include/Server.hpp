@@ -67,6 +67,7 @@ class Server
 
 		std::map<int, Client*>	_client_map;
 		std::map<int, int>		_cgi_map;
+		std::vector<pid_t>		_zombies;     // finished CGI children that still need to be reaped
 		std::map<int, FdInfo>   _fd_map;       // every fd epoll knows about
 
 		epoll_event				_events[MAX_CLIENT_AMOUNT];

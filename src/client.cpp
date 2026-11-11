@@ -52,7 +52,8 @@ void Client::static_or_cgi(const LocationBlock* loc){
     
     cgi.script_path = _targetPath; //resolved by get_target_path() and resolve_target() before this function is called
     
-    if (checkextension(cgi.script_path, ".py")){
+    if (loc != NULL && parser.request.method == "POST"
+        && !loc->cgi_ext.empty() && checkextension(cgi.script_path, loc->cgi_ext)){
         
         std::cout << "[DEBUG] Http Request identified as CGI file" << std::endl;
         if(loc->cgi_pass.empty()){                               // Interpreter Path MUST be specified in locBLock for .py scripts
@@ -64,7 +65,7 @@ void Client::static_or_cgi(const LocationBlock* loc){
             std::cout << "[ERROR] Interpreter path specified in location block is not executable: " << loc->cgi_pass << std::endl;
             _statusCode = 500;                                  // host fault (Misconfiguration)
         }
-        else if (access(cgi.script_path.c_str(), R_OK) != 0){       // The script File only needs read (-r) permissions because the interpreter reads it                  
+        else if (access(cgi.script_path.c_str(), R_OK) != 0 && errno != ENOENT){ // The script File only needs read (-r) permissions because the interpreter reads it (a missing script is left to the interpreter, e.g. cgi_tester)
             std::cout << "[ERROR] CGI script is not readable: " << cgi.script_path << std::endl;
             _statusCode = 403;// Forbidden: script cannot be read
         }
@@ -180,8 +181,23 @@ Client::Client(int fd, const int& epoll_fd, int port, const ConfigParser& Config
         _client_fd(fd),
         epoll_fd(epoll_fd),
         keep_alive(true),
+        discard_request_body(false),
         _last_activity(timestamp()),
         _server_port(port),
         _serverBlock(NULL),			//NGINX always assigns a default server block to every listening socket at configuration compile/start time.
         _config(ConfigFile)
-    {}
+    {
+        _bytes_sent = 0;
+        _bytes_to_send = 0;
+        _statusCode = 200;
+        _type = RES_ERROR;
+        const std::vector<ServerBlock>& servers = ConfigFile.getServers();
+        for (size_t i = 0; i < servers.size(); ++i) {
+            if (servers[i].port == port) {          // default server for this port until Host header is parsed
+                _serverBlock = &servers[i];
+                break;
+            }
+        }
+        if (_serverBlock == NULL && !servers.empty())
+            _serverBlock = &servers[0];
+    }

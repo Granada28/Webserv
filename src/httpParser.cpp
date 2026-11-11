@@ -536,6 +536,17 @@ bool HttpParser::parse_body_content_length()
 
 bool HttpParser::parse_body_chunked()
 {
+  if (_chunked_zero_seen)
+  {
+    if (_input_buffer.size() < 2)
+        return false;
+    if (_input_buffer.compare(0, 2, "\r\n") != 0)
+        return set_error(ERR_BAD_REQUEST);
+    _input_buffer.erase(0, 2);
+    _state = PS_COMPLETE;
+    return true;
+  }
+
   // Get the chunkSize and convert it into _bytes_remaining
   if (_bytes_remaining == 0)
   {
@@ -563,16 +574,8 @@ bool HttpParser::parse_body_chunked()
     // 0-size chunk = end of body
     if (_bytes_remaining == 0)
     {
-      if (_input_buffer.size() < 2)
-        return false;
-
-      if (_input_buffer.compare(0, 2, "\r\n") != 0)
-        return set_error(ERR_BAD_REQUEST);
-
-      _input_buffer.erase(0, 2);
-
-      _state = PS_COMPLETE;
-      return true;
+      _chunked_zero_seen = true;
+      return parse_body_chunked();
     }
 
     if (_bytes_remaining > _maxBodySize || //one massive chunk
@@ -645,6 +648,7 @@ void HttpParser::reset() {
   _state = PS_REQUEST_LINE;
   _error = ERR_NONE;
   _bytes_remaining = 0;
+  _chunked_zero_seen = false;
   _maxBodySize = 1048576;
   request.clear();
   //do not reset _input_buffer!
@@ -728,6 +732,7 @@ HttpParser::HttpParser() :
 _state(PS_REQUEST_LINE), 
 _error(ERR_NONE),
 _bytes_remaining(0),
+_chunked_zero_seen(false),
 _maxBodySize(1048576)     // 1MB default; overridden by virtual_hosting() from server config
 {}       
 
@@ -740,7 +745,9 @@ HttpParser::HttpParser(const HttpParser &src)
     _state(src._state),
     _error(src._error),
     _input_buffer(src._input_buffer),
-    _bytes_remaining(src._bytes_remaining)
+    _bytes_remaining(src._bytes_remaining),
+    _chunked_zero_seen(src._chunked_zero_seen),
+    _maxBodySize(src._maxBodySize)
 {}
 
 HttpParser &HttpParser::operator=(const HttpParser &src) {
@@ -750,6 +757,8 @@ HttpParser &HttpParser::operator=(const HttpParser &src) {
     request = src.request;
     _input_buffer    = src._input_buffer;
     _bytes_remaining = src._bytes_remaining;
+    _chunked_zero_seen = src._chunked_zero_seen;
+    _maxBodySize = src._maxBodySize;
   }
   return *this;
 }

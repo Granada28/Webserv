@@ -281,14 +281,13 @@ bool CgiHandler::splitHeadersBody(const std::string& raw_output, CgiResponse& cg
     std::cout << "[DEBUG CGI Parsing] CGI Output Header Block found. Header length: " << header_end << " bytes." << std::endl;
     cgi_response.raw_headers = raw_output.substr(0, header_end);
 
-    cgi_response.cgi_body = raw_output.substr(header_end + delim_len);
+    cgi_response.body_offset = header_end + delim_len; // body is not copied, it stays inside raw_output
     return true;
 }
 
 //called from  cgi_to_http_response
 bool CgiHandler::parseCgiOutput(CgiResponse& cgi_response, const std::string& raw_output){
 
-    std::cout << "[DEBUG CGI Parsing] Raw Output:" << std::endl << raw_output << std::endl;
     if (raw_output.empty())
         return false;
     
