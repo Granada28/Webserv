@@ -177,6 +177,8 @@ static timespec timestamp()
 
 Client::Client(int fd, const int& epoll_fd, int port, const ConfigParser& ConfigFile)
         : 
+        _bytes_sent(0),
+        _bytes_to_send(0),
         _client_fd(fd),
         epoll_fd(epoll_fd),
         keep_alive(true),

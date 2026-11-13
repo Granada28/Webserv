@@ -12,7 +12,8 @@ Responder::Responder(): _http_status(200), _http_time(""), _content_length(""), 
 /**
  * @brief Outputs the string for the reason if you input the code
  */
-inline std::string Responder::reasoner(int status)
+//Responder::
+static inline std::string reasoner(int status)
 {
 	switch (status)
 	{
@@ -125,45 +126,47 @@ inline std::string Responder::reasoner(int status)
 // 	return (false);
 // }
 
-// bool Responder::send_response(HttpRequest& req)
-// {
-// 	(void) req;
-// 	std::cout << "URI PATH IS:" << req.uri.path << "<END" << std::endl;
-// 	make_response();
-// 	// std::cout << "lame ass shit" << _http_time << std::endl;
-// 	return (false);
-// }
+bool Responder::send_response(HttpRequest& req)
+{
+	(void) req;
+	// std::cout << "URI PATH IS:" << req.uri.path << "<END" << std::endl;
+	make_response();
+	std::cout << _http_time << std::endl;
+	return (false);
+}
 
 
 
 ////////////////////juuuu
 #include <sstream>
 static std::string intoToString(long num) {
-	
-	/*
-		The manual pproach using push_back and std::reverse — is significantly faster than std::ostringstream.
-	*/
-	
-    if (num == 0)
-        return "0";
+    std::ostringstream  str1;
+    std::string         stringNum;
 
-    bool isNegative = false;
-    if (num < 0) {
-        isNegative = true;
-        num = -num; // Safe because parameter is promoted to 'long'
-    }
+    str1 << num;
+    stringNum = str1.str();
+    return (stringNum);
 
-    std::string dest;
-    while (num > 0) {
-        dest.push_back(static_cast<char>('0' + (num % 10)));
-        num /= 10;
-    }
-    if (isNegative) {
-        dest.push_back('-');
-    }
+    // if (num == 0)
+    //     return "0";
 
-    std::reverse(dest.begin(), dest.end());
-    return dest;
+    // bool isNegative = false;
+    // if (num < 0) {
+    //     isNegative = true;
+    //     num = -num; // Safe because parameter is promoted to 'long'
+    // }
+
+    // std::string dest;
+    // while (num > 0) {
+    //     dest.push_back(static_cast<char>('0' + (num % 10)));
+    //     num /= 10;
+    // }
+    // if (isNegative) {
+    //     dest.push_back('-');
+    // }
+
+    // std::reverse(dest.begin(), dest.end());
+    // return dest;
 }
 
 bool Client::registerEpoll(uint32_t new_event)
@@ -192,7 +195,8 @@ void Client::sendErrorResponse(int statusCode) {
 
     // 2. Set status line details
     response.statusCode = intoToString(statusCode);
-    response.statusMessage = Response::getHttpStatusMessage(statusCode);
+    // response.statusMessage = Response::getHttpStatusMessage(statusCode);
+    response.statusMessage = reasoner(statusCode);//timo here, I changed this because I needed more status codes that the previous one didnt have and I was too lazy to add them to the previous function, since we have one that has all of them
 
     // 3. Build default error HTML body
     response.body.reserve(256);
@@ -223,11 +227,21 @@ void Client::sendErrorResponse(int statusCode) {
     else
         response.headers["Connection"] = "close";
 
+<<<<<<< HEAD
     // 5. Serialize and register for epollout
     response.serialize(); //add status line and convert response to std::string to raw_response
     std::cout << "[DEBUG] Ready to send error response:\n" << response.raw_response << std::endl;
     this->registerEpoll(EPOLLOUT);
 
+=======
+    // 5. Serialize and transmit
+    response.serialize(); //add status line and convert response to std::string to raw_response
+    std::cout << "[DEBUG] Ready to send error response:\n" << response.raw_response << std::endl;
+	this->register_epollout();
+	
+    // send(_client_fd, response.raw_response.c_str(), response.raw_response.size(), 0);
+    //sendResponse();
+>>>>>>> timo_second
 }
 
 // Build status line + headers + body into one std::string raw_response

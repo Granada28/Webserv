@@ -1,5 +1,4 @@
 
-
 #ifndef RESPONDER_HPP
 # define RESPONDER_HPP
 
@@ -39,22 +38,20 @@ class Responder
 	// Responder(const Responder &other);
 	// Responder &operator=(const Responder &other);
 	// ~Responder();
+		bool send_response(HttpRequest& req);
+		// inline std::string reasoner(int status);
 	private:
 	// Client		&owner;
 	
-	int			_http_status;
-	std::string _http_time;
-	std::string _content_length;
-	std::vector<char> _body_buffer;
+		int			_http_status;
+		std::string _http_time;
+		std::string _content_length;
+		std::vector<char> _body_buffer;
 	
-	inline std::string reasoner(int status);
-	bool buffer_request_file(std::string path);
-	
-	// What about these functions? Obsolet?
-	
-		//inline std::string make_http_time();
-		//bool send_response(HttpRequest& req);
-		//inline bool make_response();
+		inline std::string make_http_time();
+		bool buffer_request_file(std::string path);
+
+		inline bool make_response();
 };
 
 #endif
