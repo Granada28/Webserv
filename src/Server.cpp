@@ -29,7 +29,21 @@ void Server::remove_client(int fd)
 	if (fd != -1)
 	{
 		std::cout << "Removing client fd:" << fd << std::endl;
+		Client* cli = it->second;
+		cli->cgiUnregisterFd(cli->cgi.cgi_stdin, _cgi_map);
+		cli->cgiUnregisterFd(cli->cgi.cgi_stdout, _cgi_map);
+		if (cli->cgi.pid > 0)
+		{
+			int status;
+			if (waitpid(cli->cgi.pid, &status, WNOHANG) == 0)
+			{
+				kill(cli->cgi.pid, SIGKILL);
+				waitpid(cli->cgi.pid, &status, 0);
+			}
+			cli->cgi.pid = -1;
+		}
 		epoll_ctl(_epoll_fd, EPOLL_CTL_DEL, fd, NULL);
+		close(fd);
 		delete it->second;      // 1. Free the allocated heap memory
     	_client_map.erase(it);  // 2. Remove the entry from the map
 	}
@@ -82,6 +96,15 @@ Server::Server(const sockaddr_in& config, const ConfigParser& configParser)
 
 Server::~Server()
 {
+	if (!_client_map.empty())
+	{
+		this->remove_all_clients();
+	}
+	for (size_t i = 0; i < _zombies.size(); ++i)
+	{
+		int status;
+		waitpid(_zombies[i], &status, WNOHANG);
+	}
 	if (_server_fd != -1)
 	{
 		close(_server_fd);
@@ -89,10 +112,6 @@ Server::~Server()
 	if (_epoll_fd != -1)
 	{
 		close (_epoll_fd);
-	}
-	if (_client_map.empty() != true)
-	{
-		this->remove_all_clients();
 	}
 }
 
@@ -187,16 +206,33 @@ int Server::acceptClient()
  * @brief This functio is supposed to send the response safely even when send cant send the full response
  */
 
+void Client::resetAfterResponding(){
+
+	// Reset everything but the input buffer 
+	_bytes_sent = 0;
+	_bytes_to_send = 0;
+	response.reset();
+	parser.reset();
+	cgi.reset();
+
+}
+
 bool Server::respond(Client& cli)
 {
 	ssize_t sent = 0;
 
-	std::cout << "\033[32m[[[[ACTUALLY GOING HERE]]]]\033[0m" << cli.response.is_ready << std::endl;//here because we never go into the actuall epoll way to send
-	cli._last_activity = timestamp();
 	// if (cli.response.is_ready == true)
 	{
-		if (cli._bytes_sent == 0 && cli._bytes_to_send == 0)
+		if (cli._bytes_to_send == 0)
 		{
+			// HEAD: same headers as GET, but never a body
+			if (cli.parser.request.method == "HEAD")
+			{
+				size_t hdr_end = cli.response.raw_response.find("\r\n\r\n");
+				if (hdr_end != std::string::npos)
+					cli.response.raw_response.erase(hdr_end + 4);
+			}
+			cli._bytes_sent = 0;
 			cli._bytes_to_send = cli.response.raw_response.length();
 		}
 		sent = send(cli._client_fd, cli.response.raw_response.c_str() + cli._bytes_sent , cli._bytes_to_send - cli._bytes_sent, MSG_NOSIGNAL);
@@ -208,22 +244,29 @@ bool Server::respond(Client& cli)
 		else
 		{
 			cli._bytes_sent += sent;
+			cli._last_activity = timestamp();
 		}
 		if (cli._bytes_sent == cli._bytes_to_send)
 		{
-			cli._bytes_sent = 0;
-			cli._bytes_to_send = 0;
-			//reset response WATCH OUT FOR OTHER CALLS OF IT
-			cli.response.reset();
 			if (cli.keep_alive != true)
 			{
+				if (cli.discard_request_body)
+				{
+					shutdown(cli._client_fd, SHUT_WR);
+					cli.resetAfterResponding();
+					cli.registerEpoll(EPOLLIN);
+					return (true);
+				}
 				remove_client(cli._client_fd);
 				return (true);
 			}
 			else
 			{
+				cli.resetAfterResponding();
+				cli.registerEpoll(EPOLLIN);
 				cli._last_activity = timestamp();
-				cli.register_epollin();
+				if (!cli.parser.InputBuffer().empty())
+					process_input_buffer(cli);
 				return (true);
 			}
 		}
@@ -237,48 +280,71 @@ bool Server::respond(Client& cli)
 	return (false);
 }
 
+static std::string sizeToString(size_t n)
+{
+	std::ostringstream ss;
+	ss << n;
+	return ss.str();
+}
+
 void	Server::handlePost(Client& cli, const LocationBlock* loc)
 {
-	(void)loc;  // method/upload permission is checked before dispatch (is_method_allowed / inspect_target)
-	std::cout << "\033[31m[[[[ACTUALLY GOING HERE]]]]\033[0m" << cli.response.is_ready << std::endl;
-	struct stat sta;
-	const std::string& path = cli.targetPath() + "/" + "testfile";
+	const std::string& body = cli.parser.request.body;
 
-	
-	if (path.empty() || path[path.size() - 1] == '/')
-	{
-		return (cli.sendErrorResponse(400));
-	}
-	if (stat(path.c_str(), &sta) == 0)
-	{
-		std::cout << "\033[31m][ERROR 409]]\033[0m" << path << loc->upload_store <<  std::endl;
-		return (cli.sendErrorResponse(409));
-	}
-	if (errno != ENOENT)
-	{
-		return (cli.sendErrorResponse(500));
-	}
-	std::ofstream out(path.c_str(), std::ios::binary);
-	if (!out.is_open())
-	{
-		if (errno == EACCES)
-			return (cli.sendErrorResponse(403));
-		if (errno == ENOENT)
-			return (cli.sendErrorResponse(404));
-		return (cli.sendErrorResponse(500));
-	}
-	if (!cli.parser.request.body.empty())
-		out.write(cli.parser.request.body.data(), cli.parser.request.body.size());
-	out.close();
-	if (out.fail())
-		return (cli.sendErrorResponse(500));
 	cli.response.reset();
-	cli.response.statusCode = "201";
-	cli.response.statusMessage = "Created";
-	cli.response.headers["Location"] = cli.parser.request.path;
-	cli.response.headers["Content-Length"] = "0";
+	if (loc != NULL && !loc->upload_store.empty())
+	{
+		std::string uri = cli.parser.request.path;
+		std::string name;
+		size_t slash = uri.find_last_of('/');
+		if (slash != std::string::npos)
+			name = uri.substr(slash + 1);
+		if (name.empty() || uri == loc->path || uri == loc->path + "/")
+		{
+			static unsigned long counter = 0;
+			name = "upload_" + sizeToString(static_cast<size_t>(time(NULL))) + "_" + sizeToString(counter++);
+		}
+		std::string dir = loc->upload_store;
+		if (dir.empty() || dir[dir.size() - 1] != '/')
+			dir += '/';
+		std::string path = dir + name;
+
+		struct stat sta;
+		if (stat(path.c_str(), &sta) == 0 && !S_ISREG(sta.st_mode))
+			return (cli.sendErrorResponse(409));
+		std::ofstream out(path.c_str(), std::ios::binary | std::ios::trunc);
+		if (!out.is_open())
+		{
+			if (errno == EACCES)
+				return (cli.sendErrorResponse(403));
+			if (errno == ENOENT)
+				return (cli.sendErrorResponse(404));
+			return (cli.sendErrorResponse(500));
+		}
+		if (!body.empty())
+			out.write(body.data(), static_cast<std::streamsize>(body.size()));
+		out.close();
+		if (out.fail())
+			return (cli.sendErrorResponse(500));
+		std::string loc_uri = loc->path;
+		if (loc_uri.empty() || loc_uri[loc_uri.size() - 1] != '/')
+			loc_uri += '/';
+		cli.response.statusCode = "201";
+		cli.response.statusMessage = "Created";
+		cli.response.headers["Location"] = loc_uri + name;
+		cli.response.body = "File uploaded: " + loc_uri + name + "\n";
+	}
+	else
+	{
+		cli.response.statusCode = "200";
+		cli.response.statusMessage = "OK";
+		cli.response.body = "POST received: " + sizeToString(body.size()) + " bytes\n";
+	}
+	cli.response.headers["Content-Type"] = "text/plain";
+	cli.response.headers["Content-Length"] = sizeToString(cli.response.body.size());
+	cli.response.headers["Connection"] = cli.keep_alive ? "keep-alive" : "close";
 	cli.response.serialize();
-	cli.register_epollout();
+	cli.registerEpoll(EPOLLOUT);
 }
 
 void	Server::handleDelete(Client& cli)
@@ -313,7 +379,7 @@ void	Server::handleDelete(Client& cli)
 	cli.response.statusMessage = "No Content";
 	cli.response.headers["Content-Length"] = "0";
 	cli.response.serialize();
-	cli.register_epollout();
+	cli.registerEpoll(EPOLLOUT);
 }
 
 /*
@@ -377,12 +443,6 @@ bool Server::respond(Client& cli, int fd)
 	return (true);
 }*/
 
-void	Server::handlePost(Client& cli, const LocationBlock* loc)
-{
-	(void)loc;  // method/upload permission is checked before dispatch (is_method_allowed / inspect_target)
-	struct stat sta;
-	const std::string& path = cli.targetPath();
-
 Client* Server::findOwner(int fd)
 {
     // Find the owner of a given file descriptor
@@ -410,8 +470,7 @@ bool Server::epollLoop()
 
 	if(man_interrupt == false)
 	{
-		int n = epoll_wait(_epoll_fd, events, MAX_CLIENT_AMOUNT, TIMEOUT_M_SEC);
-		std::cout << "epollLoop Event:" << n << std::endl;
+		int n = epoll_wait(_epoll_fd, events, MAX_CLIENT_AMOUNT, 1000); // wake up at least once per second for timeouts
 		//make timeout sweep
 		for (int i = 0; i < n; i++)
 		{
@@ -459,7 +518,6 @@ bool Server::epollLoop()
 				// CLIENT SOCKET
 				else if (epoll_notified_fd == cli._client_fd)
 				{
-					bool client_alive = true;
 					if (ev_mask & (EPOLLERR | EPOLLHUP | EPOLLRDHUP))
 					{
 						remove_client(cli._client_fd);
@@ -492,9 +550,15 @@ bool Server::epollLoop()
 }
 
 void Server::timeoutMonitor(time_t now){
-
-
-	std::cout << "checking connections" << std::endl;
+	// Reap finished CGI children that were answered before waitpid() saw them exit
+	for (size_t i = 0; i < _zombies.size(); )
+	{
+		int status;
+		if (waitpid(_zombies[i], &status, WNOHANG) != 0)
+			_zombies.erase(_zombies.begin() + i);
+		else
+			++i;
+	}
 	
 	_last_sweep.tv_sec = now;
 	
@@ -521,9 +585,6 @@ void Server::timeoutMonitor(time_t now){
             remove_client(fd);
         }
 	}
-	check_and_rm_stale();
-
-	
 }
 
 

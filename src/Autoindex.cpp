@@ -103,7 +103,7 @@ bool Autoindex::serve_index_file(Client& cli, const std::string& path)
     cli.response.headers["Content-Length"] = sizeToString(cli.response.body.size());
     cli.response.headers["Connection"]     = cli.keep_alive ? "keep-alive" : "close";
     cli.response.serialize();
-    cli.register_epollout();
+    cli.registerEpoll(EPOLLOUT);
     return true;
 }
 
@@ -121,10 +121,13 @@ bool Autoindex::autoindex_response(Client& cli, const LocationBlock* loc)
             return serve_index_file(cli, indexPath);
     }
 
-    /* 2. no index found: autoindex off -> 403 (your servedirectory comment says exactly this) */
+    /* 2. no index found: if index was configured, 404; if autoindex off -> 403 */
     if (loc == NULL || !loc->autoindex)
     {
-        cli.sendErrorResponse(403);
+        if (loc != NULL && !loc->index.empty())
+            cli.sendErrorResponse(404);
+        else
+            cli.sendErrorResponse(403);
         return false;
     }
 
@@ -163,7 +166,7 @@ bool Autoindex::autoindex_response(Client& cli, const LocationBlock* loc)
 bool Autoindex::serialize_Autoindex(Client& cli, const std::vector<DirEntry>& entries)
 {
     const std::string dirName = cli.getParser().request.path;   // URI, e.g. "/files/"
-    const std::string host    = cli.getParser().get_hostname();  // Host header, port stripped
+    const std::string host    = cli.getParser().validHostname();  // Host header, port stripped
     const int         port    = cli.getServerPort();
 
     std::ostringstream body;
@@ -201,7 +204,7 @@ bool Autoindex::serialize_Autoindex(Client& cli, const std::vector<DirEntry>& en
     cli.response.headers["Content-Length"] = sizeToString(cli.response.body.size());
     cli.response.headers["Connection"]     = cli.keep_alive ? "keep-alive" : "close";
     cli.response.serialize();      // builds rawresponse, sets isready — then handleClientWrite drains it
-    cli.register_epollout();
+    cli.registerEpoll(EPOLLOUT);
     return true;
 }
 

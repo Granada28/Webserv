@@ -3,6 +3,8 @@
 void Server::cgiComplete(Client& cli ){
 
     cli.cgi.state = CGI_COMPLETE;
+    cli.cgiUnregisterFd(cli.cgi.cgi_stdin, _cgi_map);   // child is done, stop feeding it
+    cli.cgiUnregisterFd(cli.cgi.cgi_stdout, _cgi_map);
 
     if(WIFEXITED(cli.cgi.exit_status))
     { 
@@ -50,9 +52,14 @@ void Server::cgi_check_child_exit(Client& cli) {
         std::cout << "[DEBUG] CGI child process exited. Exit status: " << cgi.exit_status << std::endl;
     }
     else if (r < 0){
-        std::cerr << "[ERROR] waitpid() failed with error. " << std::endl;
-        cli.cgiFail(502, _cgi_map); //Sets state to CGI_ERROR //502 for gateway/process communication failures. The Server could not communicate with the CGI process (Gateway) properly. = 502 Bad Gateway
-        cgi.child_exited = false;
+        std::cerr << "[ERROR] waitpid() failed with error: " << strerror(errno) << std::endl;
+        if (errno == ECHILD) {
+            cgi.child_exited = true;
+            cgi.exit_status = 0;
+        } else {
+            cli.cgiFail(502, _cgi_map); //Sets state to CGI_ERROR //502 for gateway/process communication failures. The Server could not communicate with the CGI process (Gateway) properly. = 502 Bad Gateway
+            cgi.child_exited = false;
+        }
     }
     else if (r == 0)
     { 
@@ -74,7 +81,7 @@ void Server::readCgi(Client& cli)
 {
     if (cli.cgi.cgi_stdout == -1)
         return;
-    char     buffer[4096]; // Read in chunks of 4 KB
+    static char     buffer[65536]; // Read in chunks of 64 KB
     ssize_t  bytes_read;
 
     //!X while(true) : Subject rule: every read/write must be preceded by an epoll readiness check. A loop makes extra reads that epoll never approved.
@@ -91,6 +98,7 @@ void Server::readCgi(Client& cli)
         if (cli.cgi.total_bytes_read > MAX_CGI_OUTPUT){ // CGI OUTPUT IS TOO LARGE
             std::cerr << "[ERROR] CGI output exceeded maximum allowed size of " << MAX_CGI_OUTPUT << " bytes." << std::endl;
             cli.cgiFail(500, _cgi_map);
+            return;
         }
     }
     else if (bytes_read == 0){
@@ -99,10 +107,18 @@ void Server::readCgi(Client& cli)
         cli.cgiUnregisterFd(cli.cgi.cgi_stdout, _cgi_map);
 
         cgi_check_child_exit(cli);
-        if (cli.cgi.child_exited) {
-            this->cgiComplete(cli);
+        if (cli.cgi.state == CGI_ERROR)
             return;
+        if (!cli.cgi.child_exited) {
+            // Output is complete (EOF), but the child has not been reaped yet.
+            // Do not wait for it: answer now and reap the process later (non-blocking) in timeoutMonitor().
+            _zombies.push_back(cli.cgi.pid);
+            cli.cgi.pid = -1;
+            cli.cgi.exit_status = 0;
+            cli.cgi.child_exited = true;
         }
+        this->cgiComplete(cli);
+        return;
     }
-    std::cout << "[DEBUG] CGI bytes read: " << bytes_read << std::endl;
+    // std::cout << "[DEBUG] CGI bytes read: " << bytes_read << std::endl;
 }

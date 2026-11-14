@@ -48,10 +48,10 @@ class Responder
 		std::string _content_length;
 		std::vector<char> _body_buffer;
 	
-		inline std::string make_http_time();
+		std::string make_http_time();
 		bool buffer_request_file(std::string path);
 
-		inline bool make_response();
+		bool make_response();
 };
 
 #endif

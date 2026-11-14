@@ -93,6 +93,7 @@ public:
     ParseError          _error;
     std::string         _input_buffer;
     size_t              _bytes_remaining;
+    bool                _chunked_zero_seen;
     size_t              _maxBodySize;
 
     bool                set_error(ParseError err);
