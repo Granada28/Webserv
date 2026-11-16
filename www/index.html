@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>42 Webserv — Controller</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --accent: #38bdf8;
+            --accent-h: #0ea5e9;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --border: #334155;
+            --ok: #22c55e;
+            --err: #ef4444;
+        }
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background: var(--bg); color: var(--text);
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            padding: 2rem 1rem; display: flex; justify-content: center;
+        }
+        .wrap { max-width: 960px; width: 100%; display: flex; flex-direction: column; gap: 1.5rem; }
+        header { text-align: center; border-bottom: 1px solid var(--border); padding-bottom: 1.5rem; }
+        header h1 { font-size: 2rem; color: var(--accent); margin-bottom: .4rem; }
+        header p { color: var(--muted); font-size: .95rem; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem; }
+        .card {
+            background: var(--card); border: 1px solid var(--border);
+            border-radius: 10px; padding: 1.5rem;
+            box-shadow: 0 4px 20px rgba(0,0,0,.3);
+            transition: border-color .2s;
+        }
+        .card:hover { border-color: var(--accent); }
+        .card h2 { font-size: 1.1rem; margin-bottom: 1rem; display: flex; align-items: center; gap: .4rem; }
+        label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: .35rem; }
+        input[type="text"], input[type="file"], textarea {
+            width: 100%; padding: .55rem .75rem;
+            background: var(--bg); border: 1px solid var(--border);
+            color: var(--text); border-radius: 6px; margin-bottom: .85rem;
+            font-size: .9rem; transition: border-color .2s;
+        }
+        input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+        button {
+            background: var(--accent); color: #0f172a; font-weight: 700;
+            border: none; padding: .55rem 1.2rem; border-radius: 6px;
+            cursor: pointer; font-size: .9rem; transition: background .2s, transform .1s;
+        }
+        button:hover { background: var(--accent-h); }
+        button:active { transform: scale(.97); }
+        .btn-danger { background: var(--err); color: #fff; }
+        .btn-danger:hover { background: #dc2626; }
+        .links a {
+            display: block; color: var(--accent); text-decoration: none;
+            padding: .4rem 0; border-bottom: 1px solid var(--border); font-size: .95rem;
+            transition: color .2s;
+        }
+        .links a:last-child { border: none; }
+        .links a:hover { color: var(--accent-h); }
+        .console {
+            background: #060d1b; border: 1px solid var(--border);
+            border-radius: 6px; padding: 1rem; font-family: monospace;
+            font-size: .82rem; color: var(--accent); white-space: pre-wrap;
+            min-height: 130px; max-height: 320px; overflow-y: auto;
+        }
+        .badge {
+            display: inline-block; padding: .15rem .5rem; border-radius: 4px;
+            font-size: .75rem; font-weight: 700;
+        }
+        .badge-ok  { background: rgba(34,197,94,.15);  color: var(--ok); }
+        .badge-err { background: rgba(239,68,68,.15);  color: var(--err); }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <header>
+        <h1>🌐 42 Webserv Controller</h1>
+        <p>Interactive test dashboard — HTTP methods, file handling, CGI &amp; routing</p>
+    </header>
+
+    <div class="grid">
+        <!-- POST Upload -->
+        <div class="card">
+            <h2>📤 File Upload (POST)</h2>
+            <form id="uploadForm">
+                <label for="fileInput">Choose a file:</label>
+                <input type="file" id="fileInput" required>
+                <button type="submit">Upload</button>
+            </form>
+        </div>
+
+        <!-- DELETE -->
+        <div class="card">
+            <h2>🗑️ Delete File (DELETE)</h2>
+            <form id="deleteForm">
+                <label for="deletePath">Filename in /uploads:</label>
+                <input type="text" id="deletePath" placeholder="example.txt" required>
+                <button type="submit" class="btn-danger">Delete</button>
+            </form>
+        </div>
+
+        <!-- CGI -->
+        <div class="card">
+            <h2>⚙️ CGI Script</h2>
+            <p style="color:var(--muted);font-size:.85rem;margin-bottom:1rem;">
+                Calls <code>/cgi-bin/test.py</code> via GET request.
+            </p>
+            <button id="btnCgi">Run CGI</button>
+        </div>
+
+        <!-- Quick links -->
+        <div class="card">
+            <h2>🔗 Routes &amp; Dirs</h2>
+            <div class="links">
+                <a href="/uploads">📁 /uploads — Autoindex</a>
+                <a href="/old-page">↪️ /old-page — 301 Redirect</a>
+                <a href="/notfound">❌ /notfound — 404 Test</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Console -->
+    <div class="card">
+        <h2>🖥️ Server Response</h2>
+        <div class="console" id="console">Ready. Run a test above...</div>
+    </div>
+</div>
+
+<script>
+const con = document.getElementById('console');
+function log(status, text) {
+    const color = status >= 200 && status < 300 ? '#22c55e' : '#ef4444';
+    con.innerHTML = `<span style="color:${color};font-weight:700">HTTP ${status}</span>\n\n` + escHtml(text);
+}
+function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+document.getElementById('uploadForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const file = document.getElementById('fileInput').files[0];
+    if (!file) return;
+    try {
+        const res = await fetch(`/uploads/${file.name}`, { method: 'POST', body: file });
+        log(res.status, await res.text());
+    } catch(err) { con.textContent = 'Network error: ' + err.message; }
+});
+
+document.getElementById('deleteForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = document.getElementById('deletePath').value.trim();
+    try {
+        const res = await fetch(`/uploads/${name}`, { method: 'DELETE' });
+        log(res.status, await res.text());
+    } catch(err) { con.textContent = 'Network error: ' + err.message; }
+});
+
+document.getElementById('btnCgi').addEventListener('click', async () => {
+    try {
+        const res = await fetch('/cgi-bin/test.py');
+        log(res.status, await res.text());
+    } catch(err) { con.textContent = 'Network error: ' + err.message; }
+});
+</script>
+</body>
+</html>

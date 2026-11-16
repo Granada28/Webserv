@@ -1,0 +1,2 @@
+Hello from webserv!
+This is a sample text file in the uploads directory.
