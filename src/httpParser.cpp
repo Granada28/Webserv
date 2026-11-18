@@ -295,6 +295,7 @@ bool HttpParser::parse_headers()
     if (line.empty()) {
       //_input_buffer.erase(0, 4); //get rid of empty line in _input_buffer
       _input_buffer.erase(0, crlf + 2); // erase the \r\n of the blank line
+      parse_cookies();
       _state = PS_HEADERS_COMPLETE;
       return true;
     }
@@ -331,7 +332,36 @@ bool HttpParser::parse_headers()
         request.headers.find(key) != request.headers.end())
         return set_error(ERR_BAD_REQUEST);
 
-    request.headers[key] = value;
+    if (key == "cookie" && request.headers.find(key) != request.headers.end())
+        request.headers[key] += "; " + value;
+    else
+        request.headers[key] = value;
+    }
+}
+
+void HttpParser::parse_cookies()
+{
+    std::map<std::string, std::string>::const_iterator it = request.headers.find("cookie");
+    if (it == request.headers.end() || it->second.empty())
+        return;
+
+    const std::string& raw = it->second;
+    size_t pos = 0;
+    while (pos < raw.size())
+    {
+        size_t semi = raw.find(';', pos);
+        if (semi == std::string::npos)
+            semi = raw.size();
+        std::string pair = trim(raw.substr(pos, semi - pos));
+        size_t eq = pair.find('=');
+        if (eq != std::string::npos && eq > 0)
+        {
+            std::string name = trim(pair.substr(0, eq));
+            std::string val  = trim(pair.substr(eq + 1));
+            if (!name.empty())
+                request.cookies[name] = val;
+        }
+        pos = semi + 1;
     }
 }
 
@@ -660,9 +690,17 @@ void HttpRequest::clear() {
   query.clear();
   version.clear();
   headers.clear();
+  cookies.clear();
   body.clear();
   content_type.clear();
   content_length = 0;
+}
+
+std::string HttpRequest::getCookie(const std::string& name) const {
+  std::map<std::string, std::string>::const_iterator it = cookies.find(name);
+  if (it != cookies.end())
+    return it->second;
+  return "";
 }
 
 

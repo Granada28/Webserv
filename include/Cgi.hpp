@@ -7,6 +7,7 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <vector>
 
 # include <iostream>
 # include <cstring>
@@ -42,6 +43,7 @@ struct CgiResponse
     std::string                         cgi_body;
     size_t                              body_offset;
     std::map<std::string, std::string>  cgi_headers;
+    std::vector<std::string>            cgi_set_cookies;
 };
 
 struct CgiProcess

@@ -63,6 +63,7 @@ public:
 
     void sendErrorResponse(int statusCode);
     void sendRedirect(int code, const std::string& location);
+    void applySessionCookies(const std::string& targetPath);
     bool cgiCreateResponse();
     bool registerEpoll(uint32_t event);
     bool mute_socket();

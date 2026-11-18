@@ -12,6 +12,7 @@ struct Response {
     std::string                         statusCode;
     std::string                         statusMessage;
     std::map<std::string, std::string>  headers;
+    std::vector<std::string>            set_cookies;
     std::string                         body;
     
     // Wire transmission state
@@ -27,6 +28,10 @@ struct Response {
     void serialize();
 
     void reset();
+
+    void addCookie(const std::string& name, const std::string& value,
+                   const std::string& path = "/", int max_age = -1,
+                   bool http_only = false);
     
     static std::string getHttpStatusMessage(int statusCode); //same as reasoner, but static
 };

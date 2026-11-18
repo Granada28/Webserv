@@ -53,6 +53,7 @@ void CgiResponse::clear()
     cgi_body.clear();
     body_offset = 0;
     cgi_headers.clear();
+    cgi_set_cookies.clear();
 }
 
 void Client::cgiFail(int status, std::map<int, int>& cgi_client_map)

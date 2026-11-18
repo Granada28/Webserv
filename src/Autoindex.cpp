@@ -102,6 +102,7 @@ bool Autoindex::serve_index_file(Client& cli, const std::string& path)
     cli.response.headers["Content-Type"]   = "text/html";
     cli.response.headers["Content-Length"] = sizeToString(cli.response.body.size());
     cli.response.headers["Connection"]     = cli.keep_alive ? "keep-alive" : "close";
+    cli.applySessionCookies(path);
     cli.response.serialize();
     cli.registerEpoll(EPOLLOUT);
     return true;

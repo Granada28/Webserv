@@ -226,6 +226,10 @@ bool CgiHandler::parseHeaders(CgiResponse& cgi_response, const std::string& Head
             }
             continue; //dont store Status: in header map
         }
+        if (key == "set-cookie") {
+            cgi_response.cgi_set_cookies.push_back(val);
+            continue;
+        }
         cgi_response.cgi_headers[key] = val;
     }
     std::cout << "[DEBUG] map size=" << cgi_response.cgi_headers.size() << std::endl;

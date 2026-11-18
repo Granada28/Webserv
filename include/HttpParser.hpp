@@ -56,9 +56,12 @@ struct HttpRequest
     std::string version;
 
     std::map<std::string, std::string> headers;
+    std::map<std::string, std::string> cookies;
     std::string body;
     size_t      content_length;
     std::string content_type;
+
+    std::string getCookie(const std::string& name) const;
 
 };
 
@@ -106,6 +109,7 @@ public:
 
     //parse headers
     bool                parse_headers();
+    void                parse_cookies();
     bool                headers_arrived();
     bool                check_host();
     static bool         is_valid_key(const std::string& key);

@@ -278,8 +278,42 @@ void Response::serialize() {
         raw_response.append(it->second);
         raw_response.append("\r\n");
     }
+    for (size_t i = 0; i < this->set_cookies.size(); ++i) {
+        raw_response.append("Set-Cookie: ");
+        raw_response.append(this->set_cookies[i]);
+        raw_response.append("\r\n");
+    }
     raw_response.append("\r\n");
     this->raw_response.append(this->body); //will appen ""if empty body, which is fine  // Optional Memory Optimization: Free this->body's memory now that raw_response owns the bytes.
+}
+
+void Response::addCookie(const std::string& name, const std::string& value,
+                         const std::string& path, int max_age, bool http_only) {
+    std::string cookie = name + "=" + value;
+    if (!path.empty())
+        cookie += "; Path=" + path;
+    if (max_age >= 0)
+        cookie += "; Max-Age=" + intoToString(max_age);
+    if (http_only)
+        cookie += "; HttpOnly";
+    cookie += "; SameSite=Lax";
+    this->set_cookies.push_back(cookie);
+}
+
+void Client::applySessionCookies(const std::string& targetPath) {
+    const std::string suffix = "index.html";
+    if (targetPath.size() < suffix.size()
+        || targetPath.compare(targetPath.size() - suffix.size(), suffix.size(), suffix) != 0)
+        return;
+
+    std::string prev = parser.request.getCookie("webserv_visits");
+    long visits = prev.empty() ? 0 : std::strtol(prev.c_str(), NULL, 10);
+    if (visits < 0)
+        visits = 0;
+    ++visits;
+
+    response.addCookie("webserv_visits", intoToString(visits), "/", 3600, false);
+    response.addCookie("webserv_session", "active", "/", 3600, false);
 }
 
 bool Client::mute_socket(){
@@ -304,6 +338,7 @@ void Response::reset() {
     statusCode.clear();
     statusMessage.clear();
     headers.clear();
+    set_cookies.clear();
     body.clear();
     raw_response.clear();
     bytes_sent = 0;
@@ -345,6 +380,7 @@ bool Client::cgiCreateResponse(){
 
     // 2. Forward CGI headers first (excluding internal CGI status)
     response.headers = cgi.cgi_response.cgi_headers;
+    response.set_cookies = cgi.cgi_response.cgi_set_cookies;
     response.headers.erase("content-length");
     response.headers.erase("connection");
 

@@ -149,6 +149,7 @@ void Server::serve_static_file(Client& cli, const std::string& targetPath)
     else
         cli.response.headers["Connection"] = "close";
 
+    cli.applySessionCookies(targetPath);
     cli.response.serialize(); // Build raw_response from status line, headers, and body
 
     std::cout << "[DEBUG] Prepared static file response for client fd: " << cli._client_fd << std::endl;
