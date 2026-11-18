@@ -78,6 +78,9 @@
     <header>
         <h1>🌐 42 Webserv Controller</h1>
         <p>Interactive test dashboard — HTTP methods, file handling, CGI &amp; routing</p>
+        <div style="margin-top:.75rem;">
+            <span id="cookieMarker" class="badge badge-err">🍪 Cookies: checking…</span>
+        </div>
     </header>
 
     <div class="grid">
@@ -130,6 +133,21 @@
 
 <script>
 const con = document.getElementById('console');
+(function renderCookieMarker() {
+    const marker = document.getElementById('cookieMarker');
+    const cookies = {};
+    document.cookie.split(';').forEach(part => {
+        const idx = part.indexOf('=');
+        if (idx > 0) cookies[part.slice(0, idx).trim()] = part.slice(idx + 1).trim();
+    });
+    if (cookies.webserv_session === 'active' && cookies.webserv_visits) {
+        marker.className = 'badge badge-ok';
+        marker.textContent = `🍪 Cookies: Active (visits: ${cookies.webserv_visits})`;
+    } else {
+        marker.className = 'badge badge-err';
+        marker.textContent = '🍪 Cookies: None detected';
+    }
+})();
 function log(status, text) {
     const color = status >= 200 && status < 300 ? '#22c55e' : '#ef4444';
     con.innerHTML = `<span style="color:${color};font-weight:700">HTTP ${status}</span>\n\n` + escHtml(text);
