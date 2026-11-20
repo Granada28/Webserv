@@ -563,9 +563,11 @@ void Server::timeoutMonitor(time_t now){
 		//Check cgi if client has active cgi
 		if (cli.cgi.state == CGI_RUNNING) {
 			cgiCheckTimeout(cli);
+			std::cout << "[DEBUG] CHECKING CGI TIMEOUT" << std::endl;
 			continue; // Skip the regular idle socket check while CGI executes
 		}
 		else if(cli.cgi.state == CGI_ZOMBIE){ //Force Kill after eof (All fds are already unregistered)
+			std::cout << "[DEBUG] Cleaning up Zombie" << std::endl; 
 			cli.cgiKillProcess(cli);
 			cli.cgi.state = CGI_COMPLETE;
 		}

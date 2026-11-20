@@ -289,16 +289,18 @@ bool CgiHandler::splitHeadersBody(const std::string& raw_output, CgiResponse& cg
 bool CgiHandler::parseCgiOutput(CgiResponse& cgi_response, const std::string& raw_output){
 
     // std::cout << "[DEBUG CGI Parsing] Raw Output:" << std::endl << raw_output << std::endl;
-    if (raw_output.empty())
+    if (raw_output.empty()){
+        // std::cout << "[DEBUG CGI Parsing] Raw Output EMPTY" << std::endl;
         return false;
+    }
     
     if(!CgiHandler::splitHeadersBody(raw_output, cgi_response))  
         return false; //invalid CGI output, send 502 Bad Gateway
-    std::cout << "[DEBUG CGI Parsing] Raw Headers: " << cgi_response.raw_headers << std::endl;
-
+        
     //Parse and validate HeaderBlock from cgi output
     if(!CgiHandler::parseHeaders(cgi_response, cgi_response.raw_headers))
         return false;
+    std::cout << "[DEBUG CGI Parsing] headers OK"<< std::endl;
 
     return true;
 }

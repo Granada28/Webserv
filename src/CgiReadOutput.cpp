@@ -120,6 +120,7 @@ void Server::readCgi(Client& cli)
                 std::cout << "[ERROR] Failed to create HTTP response from CGI output." << std::endl;
                 cli.cgiFail(502, _cgi_map);  //This will Kill the Zombie Process if not dead already and overwrite CGI State with ERROR
             }
+            return;
         }
         this->cgiComplete(cli);
         return;
