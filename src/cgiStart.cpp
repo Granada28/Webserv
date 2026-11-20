@@ -15,7 +15,7 @@ void Server::writeCgi(Client& cli) {
 	return;
 	
     size_t left = body.size() - cli.cgi.total_bytes_written;
-    size_t chunk = (left < 65536) ? left : 65536;       // cap per event to not overload write call
+    size_t chunk = (left < 1048576) ? left : 1048576;       // cap per event to not overload write call
 	
     ssize_t n = write(
 		cli.cgi.cgi_stdin,
@@ -122,6 +122,7 @@ void Server::serve_Cgi(Client& cli)
     cli.mute_socket(); // muting means: stop triggering epoll if you receive a Request. NOTE: The HTTP Request wont get lost. Once unmuted, the buffer will hold the waiting request
     cli.cgi.state = CGI_RUNNING;
     cli.cgi.start_time = time(NULL);
+    cli._last_activity = timestamp();
     
     //Always register the cgi STDOUT to be received/read (Child writes to Server/Parent)
     if(!cgiAddToEpoll(cli._client_fd, cli.cgi.cgi_stdout, EPOLLIN)){

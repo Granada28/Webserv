@@ -30,7 +30,7 @@ int main(int argc, char* argv[])
 		std::cerr << "Config error: " << e.what() << std::endl;
 		return (1);
 	}
-
+	// config.printConfig();
 	if (config.getServers().empty())
 	{
 		std::cerr << "Config error: no server blocks found in " << argv[1] << std::endl;
@@ -38,6 +38,7 @@ int main(int argc, char* argv[])
 	}
 
 	signal(SIGINT, signal_handler);
+	signal(SIGPIPE, SIG_IGN);   // writing to a closed CGI pipe / socket must not kill the server
 
 	// ── 2. Build server socket from first server block ────────────────────
 	// TODO: iterate all server blocks and create one Server per unique host:port.

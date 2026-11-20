@@ -53,6 +53,7 @@ void CgiResponse::clear()
     raw_headers.clear();
     cgi_statusMessage.clear();
     cgi_body.clear();
+    body_offset = 0;
     cgi_headers.clear();
 }
 
@@ -93,8 +94,7 @@ void Server::cgiCheckTimeout(Client& cli){
     if (cgi.state != CGI_RUNNING)
         return;
 
-    //Check for timeout
-    if (time(NULL) - cli.cgi.start_time >= CGI_CLIENT_TIMEOUT_SEC)
+    if (timestamp().tv_sec - cli._last_activity.tv_sec >= CGI_CLIENT_TIMEOUT_SEC)
     {
         cli.cgiFail(504, _cgi_map); //Sets state to CGI_ERROR //504 for gateway timeout. The Server did not receive a timely response from the CGI process (Gateway) = 504 Gateway Timeout
         return;
@@ -241,7 +241,10 @@ void Client::buildEnvMap()
     cgi.env["SCRIPT_NAME"]       = req.path;
     cgi.env["SCRIPT_FILENAME"]   = cgi.script_path; // Absolute filesystem path
     cgi.env["PATH"]              = "/usr/local/bin:/usr/bin:/bin";
-    cgi.env["PATH_INFO"]         = ""; //need to reasearch more
+    cgi.env["PATH_INFO"]         = req.path;
+    cgi.env["REQUEST_URI"]       = req.path;
+    if (!req.query.empty())
+        cgi.env["REQUEST_URI"] += "?" + req.query;
 
     cgi.env["QUERY_STRING"]      = req.query; // Empty if no query string is present. Need to ensure req is clear, otherwise it may contain garbage data. This is set in HttpParser::parseRequestLine().
     if(req.method == "POST"){
@@ -258,16 +261,27 @@ void Client::buildEnvMap()
         }
     }
 
-    //optional, look for common headers and set them if they exist
-    if (req.headers.find("cookie") != req.headers.end()) { 
-        cgi.env["HTTP_COOKIE"] = req.headers.at("cookie");
+    // Pass every request header as HTTP_<NAME> (RFC 3875 4.1.18), e.g. X-Secret-Header -> HTTP_X_SECRET_HEADER
+    for (std::map<std::string, std::string>::const_iterator it = req.headers.begin();
+         it != req.headers.end(); ++it)
+    {
+        std::string name = "HTTP_";
+        for (size_t i = 0; i < it->first.size(); ++i) {
+            char c = it->first[i];
+            name += (c == '-') ? '_' : static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        }
+        cgi.env[name] = it->second;
     }
+    std::map<std::string, std::string>::const_iterator ct = req.headers.find("content-type");
+    if (req.method == "POST" && ct != req.headers.end() && !ct->second.empty())
+        cgi.env["CONTENT_TYPE"] = ct->second;
 
 }
 
 CgiResponse::CgiResponse() 
     :   cgi_keep_alive(true),
-        cgi_statusCode(0)
+        cgi_statusCode(0),
+        body_offset(0)
     {}
 
 CgiProcess::CgiProcess() 

@@ -66,6 +66,8 @@ webserv_test
 webserv
 *.pdf
 Readme
+tester
+cgi_tester
 
 #subject
 *.pdf

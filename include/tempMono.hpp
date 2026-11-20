@@ -35,9 +35,9 @@ extern volatile __sig_atomic_t man_interrupt;
 # define TEST_FILE "config/test_htmls/index_test.html"
 # define TEST_RESPONSE "HTTP/1.1 200 OK\r\n\r\n"
 
-# define MAX_CLIENT_AMOUNT 100
+# define MAX_CLIENT_AMOUNT 1024
 
-# define CLIENT_TIMEOUT_SEC 10
+# define CLIENT_TIMEOUT_SEC 60
 # define SWEEP_INTERVAL_SEC 1
 # define TIMEOUT_M_SEC (CLIENT_TIMEOUT_SEC*1000)
 # define TIMEOUT_N_SEC (CLIENT_TIMEOUT_SEC*1000000000L)

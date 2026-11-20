@@ -3,12 +3,15 @@ ConfigParser
 
 * Was passiert, wenn location in Config definiert, aber der Ordner effektiv gar nicht existiert.
 	- Bestatigen: soll da sein, wenn nicht dann direkt Config error!
+-- ist eingefuegt. Dateipfade werden im ConfigParser geprueft
 
 * Was ist wenn sich ein Server Block wiederholt, im Sinne von Port:8080 und SrvName (example.comn) gleich?
+-- invalid. Wird nun im Configparser als Fehler erkannt
 
 * Bestatigen: 
 	Selber Port, verschiedene Servernamen VALID?
 	Selber Servername, verschiedene Ports VALID?
+	-- Ja, beides valid. Ist beides gleich kommt nun ein Config Error
 
 
 * Http Request Parsing weiter testen

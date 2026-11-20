@@ -1,14 +1,3 @@
-/* ************************************************************************** */
-/*                                                                            */
-/*                                                        :::      ::::::::   */
-/*   Client.hpp                                         :+:      :+:    :+:   */
-/*                                                    +:+ +:+         +:+     */
-/*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
-/*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2026/08/23 11:47:39 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/11/03 16:39:05 by jpaselt          ###   ########.fr       */
-/*                                                                            */
-/* ************************************************************************** */
 
 #ifndef CLIENT_HPP
 # define CLIENT_HPP
@@ -26,7 +15,7 @@
 #include "Responder.hpp"
 #include "Cgi.hpp"
 
-# define CLIENT_BUFFER_SIZE 4096
+# define CLIENT_BUFFER_SIZE 65536
 
 enum ClientState
 {
@@ -56,6 +45,7 @@ public:
 	int					_client_fd;
     const int&          epoll_fd; // reference to the epoll fd in Server, needed for epoll_ctl in cgiAddToEpoll
 	bool                keep_alive;
+	bool                discard_request_body;
 	// need IP address for builing envMap for CGI
 	
 	char				out_buffer[CLIENT_BUFFER_SIZE];
@@ -72,6 +62,7 @@ public:
     // -------------------------
 
     void sendErrorResponse(int statusCode);
+    void sendRedirect(int code, const std::string& location);
     bool cgiCreateResponse();
     bool registerEpoll(uint32_t event);
     bool mute_socket();
