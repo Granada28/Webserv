@@ -566,8 +566,8 @@ void Server::timeoutMonitor(time_t now){
 			continue; // Skip the regular idle socket check while CGI executes
 		}
 		else if(cli.cgi.state == CGI_ZOMBIE){ //Force Kill after eof (All fds are already unregistered)
-			cgiKillProcess(cli);
-			cli.cgi.state = CGI_COMPLETE
+			cli.cgiKillProcess(cli);
+			cli.cgi.state = CGI_COMPLETE;
 		}
 		else if(now - cli._last_activity.tv_sec > CLIENT_TIMEOUT_SEC)
         {

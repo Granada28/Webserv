@@ -114,7 +114,7 @@ void Server::readCgi(Client& cli)
         if (!cli.cgi.child_exited) {
             // Output is complete (EOF), but the child has not been reaped yet.
             // Do not wait for it: answer now and reap the process later (non-blocking) in timeoutMonitor().
-            cli.cgi.state == CGI_ZOMBIE;
+            cli.cgi.state = CGI_ZOMBIE;
             // Parse the _cgi.raw_output and send the 200 OK response.
             if(!cli.cgiCreateResponse()){ 
                 std::cout << "[ERROR] Failed to create HTTP response from CGI output." << std::endl;

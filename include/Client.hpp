@@ -82,6 +82,8 @@ public:
     void buildEnvMap();
     void cgiFail(int status, std::map<int, int>& cgi_client_map);
     void cgiUnregisterFd(int& fd, std::map<int, int>& cgi_client_map);
+    void cgiKillProcess(Client& cli);
+ 
 	
 	// -------------------------
     // Accessors

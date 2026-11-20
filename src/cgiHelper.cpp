@@ -62,7 +62,7 @@ void Client::cgiFail(int status, std::map<int, int>& cgi_client_map)
    if(cgi.state != CGI_COMPLETE){
     cgiUnregisterFd(cgi.cgi_stdin, cgi_client_map);     // epoll DEL, close, erase alias, set fd to -1 (safe to call twice)
     cgiUnregisterFd(cgi.cgi_stdout, cgi_client_map);    //
-    cgiKillProcess(*this);                              // kill if still running, waitpid
+    Client::cgiKillProcess(*this);                              // kill if still running, waitpid
    }
    cgi.state = CGI_ERROR;
    this->sendErrorResponse(status);                      // queue the response, enable EPOLLOUT on the client socket
