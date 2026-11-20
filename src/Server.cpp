@@ -441,11 +441,6 @@ bool Server::epollLoop()
 
 void Server::timeoutMonitor(time_t now){
 
-
-	std::cout << "checking connections" << std::endl;
-	
-	_last_sweep.tv_sec = now;
-	
 	std::map<int, Client*>::iterator it = _client_map.begin();
 	//Iterate Client map
     while (it != _client_map.end())
@@ -460,6 +455,10 @@ void Server::timeoutMonitor(time_t now){
 			cgiCheckTimeout(cli);
 			continue; // Skip the regular idle socket check while CGI executes
 		}
+		else if(cli.cgi.state == CGI_ZOMBIE){ //Force Kill after eof (All fds are already unregistered)
+			cgiKillProcess(cli);
+			cli.cgi.state = CGI_COMPLETE
+		}
 		else if(now - cli._last_activity.tv_sec > CLIENT_TIMEOUT_SEC)
         {
             std::cout << "[TIMEOUT] Client fd:" << fd << " timed out after "
@@ -469,9 +468,6 @@ void Server::timeoutMonitor(time_t now){
             remove_client(fd);
         }
 	}
-	check_and_rm_stale();
-
-	
 }
 
 

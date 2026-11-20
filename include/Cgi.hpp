@@ -28,6 +28,7 @@ enum CgiState
     CGI_NOT_STARTED,
     CGI_RUNNING,
     CGI_COMPLETE,
+    CGI_ZOMBIE,
     CGI_ERROR
 };
 

@@ -43,6 +43,7 @@ void Server::cgi_check_child_exit(Client& cli) {
     CgiProcess& cgi = cli.cgi;
 
     pid_t r;
+
     r = waitpid(cgi.pid, &cgi.exit_status, WNOHANG);   //does not wait, it checks the childs status and returns immediately.
     
     if(r > 0){
@@ -91,18 +92,41 @@ void Server::readCgi(Client& cli)
         if (cli.cgi.total_bytes_read > MAX_CGI_OUTPUT){ // CGI OUTPUT IS TOO LARGE
             std::cerr << "[ERROR] CGI output exceeded maximum allowed size of " << MAX_CGI_OUTPUT << " bytes." << std::endl;
             cli.cgiFail(500, _cgi_map);
-        }
-    }
-    else if (bytes_read == 0){
-        std::cout << "[DEBUG] CGI EOF reached. Unregister cgi.stdout" << std::endl;   
-        cli.cgi.eof_reached = true;
-        cli.cgiUnregisterFd(cli.cgi.cgi_stdout, _cgi_map);
-
-        cgi_check_child_exit(cli);
-        if (cli.cgi.child_exited) {
-            this->cgiComplete(cli);
             return;
         }
     }
+    else if (bytes_read == 0){
+        std::cout << "[DEBUG] CGI EOF reached. Unregister all cgi fds" << std::endl;   
+        cli.cgi.eof_reached = true;
+        cli.cgiUnregisterFd(cli.cgi.cgi_stdout, _cgi_map);
+        cli.cgiUnregisterFd(cli.cgi.cgi_stdin, _cgi_map); // This is HTTP Protocol. If stdout eof, you are allowed to close stdin
+
+        cgi_check_child_exit(cli);
+        if (cli.cgi.state == CGI_ERROR) //if so, response was already sent in function above
+            return;
+        if (!cli.cgi.child_exited) {
+            // Output is complete (EOF), but the child has not been reaped yet.
+            // Do not wait for it: answer now and reap the process later (non-blocking) in timeoutMonitor().
+            cli.cgi.state == CGI_ZOMBIE;
+            // Parse the _cgi.raw_output and send the 200 OK response.
+            if(!cli.cgiCreateResponse()){ 
+                std::cout << "[ERROR] Failed to create HTTP response from CGI output." << std::endl;
+                cli.cgiFail(502, _cgi_map);  //This will Kill the Zombie Process if not dead already and overwrite CGI State with ERROR
+            }
+        }
+        this->cgiComplete(cli);
+        return;
+    }
     std::cout << "[DEBUG] CGI bytes read: " << bytes_read << std::endl;
 }
+
+/*
+Why (cli.cgi.eof_reached = true ) but (cli.cgi.child_exited == false) does NOT always mean sth went wrong:
+
+*** How the kernel sequentually tears down a Child Process 
+    1. Closes open file descriptors first - which immediately sends EOF / EPOLLHUP to your server's epoll loop
+    2. Releases memory, signals parent (SIGCHLD)
+    ! This race condition with epoll getting triggered by eof  before 2. happens quite commonly
+Example: A script intentionally closes stdout early to finish writing a database log before exiting.
+        -> waiting ensures the transaction finishes before telling the user "Done".
+*/

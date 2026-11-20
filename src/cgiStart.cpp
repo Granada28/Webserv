@@ -4,8 +4,8 @@
 /*
  * Writes the HTTP request body to the CGI child process via the parent output pipe.
  * This function is called when the client sends a POST request with a body.
- * This function can be called from the epoll event loop when the pipe is ready for writing (EPOLLOUT).
- * write function closes fd if body is empty or fully written.
+ * This function gets called from the epoll event loop when the parent pipe is ready for writing (EPOLLOUT).
+ * This function closes fd if bodyis fully written.
 */
 void Server::writeCgi(Client& cli) {
 
@@ -26,6 +26,10 @@ void Server::writeCgi(Client& cli) {
 		cli._last_activity.tv_sec = timestamp().tv_sec;
 		cli.cgi.total_bytes_written += static_cast<size_t>(n);  
 	}
+    else if (n < 0){
+        cli.cgiUnregisterFd(cli.cgi.cgi_stdin, _cgi_map);    // reader is gone (EPIPE) -> stop writing
+        return;
+    }
 
     if (cli.cgi.total_bytes_written >= body.size())
         cli.cgiUnregisterFd(cli.cgi.cgi_stdin, _cgi_map);                    // closing gives the script EOF
@@ -33,27 +37,26 @@ void Server::writeCgi(Client& cli) {
 
 
 // setup pipes, execute child process, store cgi pipe fds inside Client struct, return.
-//pipes are uni-directional => Either child OR parent writes to it.
-//Get: Only Child writes Script result to parent. Parent does not write to child. (Parent passed Query to Child via argv[), not via pipe]
-//POST: Both need to write to each other (Parent writes Body to Child, Child writes result back to Parent)
-//I always setup both pipes, because its not much complexity to close unnecesary pipes.
+// pipes are uni-directional => Either child OR parent writes to it.
 bool CgiHandler::execCgi(CgiProcess& cgi)
 {
-    
-    int parent_to_child[2]; // Parent writes -- child reads HTTP Body // only needed for POST but always setup for simplicity
+    // open pipe that Server=/Parent write sto (only needed for POST but always setup for simplicity
+    int parent_to_child[2];
     if (pipe(parent_to_child) < 0) {
         std::cerr << "[ERROR] Failed to create pipe for CGI stdin." << std::endl;
         return false;
     }
 
-    int child_to_parent[2];  // Child writes -- parent reads CGI Response result //always needed
+    // open pipe that child can write its outpput to (needed for any kind of cgi request)
+    int child_to_parent[2];
     if (pipe(child_to_parent) < 0) {
-        close(parent_to_child[0]); // Closes read end of first pipe
-        close(parent_to_child[1]); // Closes write end of first pipe
         std::cerr << "[ERROR] Failed to create pipe for CGI stdout." << std::endl;
+        close(parent_to_child[0]);
+        close(parent_to_child[1]);
         return false;
     }
-    //Always set nonblocking
+
+    //Always set cgi fds nonblocking
     if(!set_nonblocking(parent_to_child[1]) || !set_nonblocking(child_to_parent[0])){
         std::cerr << "[ERROR] Failed to set CGI pipes to non-blocking mode." << std::endl;
         return false;
@@ -61,27 +64,24 @@ bool CgiHandler::execCgi(CgiProcess& cgi)
 
     pid_t pid = fork();
     if (pid < 0) {
+        std::cerr << "[ERROR] Failed to fork CGI process." << std::endl;
         close(parent_to_child[0]); close(parent_to_child[1]);
         close(child_to_parent[0]); close(child_to_parent[1]);
-        std::cerr << "[ERROR] Failed to fork CGI process." << std::endl;
         return false;
     }
     //std::cout << "[DEBUG CHILD] Forked CGI child process with PID: " << _cgi.pid << std::endl;
     if(pid == 0){//this is the child process. Parent has pid > 0
 
-        
-        dup2(child_to_parent[1], STDOUT_FILENO);    //child must always write to pipe
-        dup2(parent_to_child[0], STDIN_FILENO);     //direct child stdin to read from parent, in case of GET, stdin will be "ignored": parent closes write end immediatly, does not affect child
+        // dup2(fd1, fd2) makes fd2 point to the same file description as fd1 == Creating an additional reference
+        dup2(child_to_parent[1], STDOUT_FILENO);    // make STDOUT point to write end of childs pipe.
+        dup2(parent_to_child[0], STDIN_FILENO);     // make STDIN point to read end of parents pipe.
 
-        //close all fds the Child will not use anymore
-        close(parent_to_child[0]); close(parent_to_child[1]);
-        close(child_to_parent[0]); close(child_to_parent[1]);
+        //close evrything Child will not use anymore
+        close(child_to_parent[1]); close(parent_to_child[0]); // Close redundant references. Leaves STDOUT_FILENO and STDIN_FILENO as the only references in this child process
+        close(child_to_parent[0]); close(parent_to_child[1]); // definite close, because child does not use these ends of the pipes
 
-        //std::cerr << "[DEBUG CHILD] builing envMap executing CGI script..." << std::endl;
-
-        //std::cerr << "[DEBUG CHILD] CGI Environment Variables built successfully." << std::endl;
         char** env  = CgiHandler::envMapToChar(cgi.env); //execve expects c style
-        char** argv = CgiHandler::buildArgv(cgi); // e.g. "/usr/bin/python3" or ""
+        char** argv = CgiHandler::buildArgv(cgi);       // e.g. "/usr/bin/python3" or ""
 
         const char* binaryToExec    = cgi.interpreter_path.empty() 
                                     ? cgi.script_path.c_str() 
@@ -92,19 +92,21 @@ bool CgiHandler::execCgi(CgiProcess& cgi)
 
     }
     //Parent Process
-    close(child_to_parent[1]); 
-    close(parent_to_child[0]); //close fds the parent doesnt need (it will not write to childs pipe, it will not read from its own pipe)    
+    close(parent_to_child[0]); // This FD only used by child to read/stdin from Parent. Parent uses other end of that pipe (write)
+    close(child_to_parent[1]); // This FD only used by child to write/stdout to Parent. Parent uses other end of that pipe (reads)
     
     // Safe pipe fds for epollsetup before returning
     cgi.cgi_stdout = child_to_parent[0];   //parent always reads from child
-    cgi.cgi_stdin = parent_to_child[1];   // Safe fds for epollsetup before returning
+    cgi.cgi_stdin = parent_to_child[1];   // parnent might write to child (Post)
 
     cgi.pid = pid;
     
     return true; //all good in parent process
 }
 
-
+// Start CGI execution. Register child STDOUT to epoll so Server can read CGI Output.
+// If POST: Just register child STDIN to epoll too == meaning both STDOUT and STDIN get registered.
+// -> This enables writing to stdin AND reading from stdout simultanesly. (Some scripts require this functionality: Processing Input from stdin while writing to stdout)
 void Server::serve_Cgi(Client& cli)
 { 
     cli.buildEnvMap();
@@ -115,11 +117,14 @@ void Server::serve_Cgi(Client& cli)
         return;
     }
 
-    cli.mute_socket(); //stop reading from client socket, because we are now in CGI mode and will read from the CGI pipe instead. Client socket will be re-registered for EPOLLOUT when CGI output is ready to send back to client.
+    // Muting the Client is needed IF we implement receiving multiple requests on SAME Client fd.
+    // Because of pipelining (std Ngnix behaviour) we need to finish cgi BEFORE handeling/answering the next request.
+    cli.mute_socket(); // muting means: stop triggering epoll if you receive a Request. NOTE: The HTTP Request wont get lost. Once unmuted, the buffer will hold the waiting request
     cli.cgi.state = CGI_RUNNING;
     cli.cgi.start_time = time(NULL);
     
-    if(!cgiAddToEpoll(cli._client_fd, cli.cgi.cgi_stdout, EPOLLIN)){    //Setup epoll for READING output
+    //Always register the cgi STDOUT to be received/read (Child writes to Server/Parent)
+    if(!cgiAddToEpoll(cli._client_fd, cli.cgi.cgi_stdout, EPOLLIN)){
         std::cout << "[ERROR] Failed to add CGI stdout to epoll for reading: " << cli.cgi.script_path << std::endl;
         cli.cgiFail(500, _cgi_map);
         return;
@@ -128,26 +133,26 @@ void Server::serve_Cgi(Client& cli)
     
     if(cli.parser.request.method == "GET"){
         std::cout << "[DEBUG] GET request, closing CGI stdin pipe" << std::endl;
-        Server::closeFd(cli.cgi.cgi_stdin); // Parent does not write to child
+        Server::closeFd(cli.cgi.cgi_stdin); // if GET, Server does not write to child
     }
+    // if POST Server must write HTTP Request Body to child
     else if (cli.parser.request.method == "POST"){
         const std::string& body = cli.parser.request.body;
         if (body.empty())
         {
             std::cout << "[DEBUG] POST request with empty body, closing CGI stdin pipe" << std::endl;
-            Server::closeFd(cli.cgi.cgi_stdin);          // close now: script sees EOF
+            Server::closeFd(cli.cgi.cgi_stdin); // close now: script sees EOF
             return;
         }
         cli.cgi.total_bytes_written = 0;
-        if(!cgiAddToEpoll(cli._client_fd, cli.cgi.cgi_stdin, EPOLLOUT)){    //Setup epoll for READING output
+        if(!cgiAddToEpoll(cli._client_fd, cli.cgi.cgi_stdin, EPOLLOUT)){    //Register the cgi STDIN for epollout, Meaning Parent can write to child
             std::cout << "[ERROR] Failed to add CGI stdin to epoll for writing: " << cli.cgi.script_path << std::endl;
             cli.cgiFail(500, _cgi_map);
             return;
         }
         
-        std::cout << "[DEBUG] Added CGI stdin to epoll" << std::endl;
+        std::cout << "[DEBUG] CGI POST request: Added CGI stdin to epoll" << std::endl;
     }
-    //sleep(7); // for testing timeout
     std::cout << "[DEBUG] CGI process started with PID: " << cli.cgi.pid << std::endl;
     return;        
 }
