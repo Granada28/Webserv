@@ -154,11 +154,16 @@ bool Client::virtual_hosting(){
 
     std::string hostname = parser.validHostname();
     if(hostname.empty()){
-        std::cout << "HOST HEADER ERROR" << std::endl;
+        std::cout << "HOST HEADER EMPTY" << std::endl;
         return false;
     }
 
     const ServerBlock* matching =  _config.matchServer(hostname, _server_port);
+
+    if (matching == NULL){ // Port is not definded in any Server Block
+        
+        return false;
+    }
 
     if (matching != NULL){
         std::cout << "[DEBUG] Found matching server block for hostname: " << hostname << std::endl;
