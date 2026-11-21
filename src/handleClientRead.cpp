@@ -204,9 +204,10 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
       this->handlePost(cli, loc);
       break;
 
-    case RES_DELETE
+    case RES_DELETE:
       std::cout << "[DEBUG] DELETE Request: " << cli.targetPath() << std::endl;
       this->handleDelete(cli);
+      break;
 
     case RES_ERROR:
       std::cout << "[ERROR] Requested Path was not valid in inspecr_target(). Status: " << cli.statusCode() << " " << std::endl;
@@ -225,7 +226,7 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
     // Default state
     _type = RES_ERROR;
 
-    if (method == "DELETE"){
+    if (parser.request.method == "DELETE"){
         std::cout << "[DEBUG] DELETE request received" << std::endl;
         _type = RES_DELETE;
         return;
@@ -341,7 +342,7 @@ void Server::handle_request(Client& cli)
 
     // 2. Resolve filesystem object
     cli.inspect_target(loc, cli.targetPath()); 
-    std::cout << "[DEBUG] Request type: " << cli.getResourceType() << ". (0 Static,1 CGI, 2 Directory,3 Handeled||Error" << std::endl;
+    std::cout << "[DEBUG] Request type: " << cli.getResourceType() << ". (0 Static,1 CGI, 2 Directory, 3 Upload 4 Delete ||5 Error" << std::endl;
     
     this->serve_target(cli, cli.getResourceType(), loc);
 }
