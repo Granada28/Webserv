@@ -56,7 +56,10 @@ struct LocationBlock
     std::string              cgi_ext; 
     std::string              redirect_url;         
     int                      redirect_code;         
-    size_t                   client_max_body_size;  
+    size_t                   client_max_body_size;
+    bool                     has_max_body_size;
+
+    LocationBlock() : has_max_body_size(false){};
 };
 
 // ─────────────────────────────────────────────────────────────────────────────

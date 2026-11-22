@@ -42,6 +42,7 @@ enum ResourceType
     RES_DIRECTORY,
     RES_UPLOAD,
     RES_DELETE,
+    RES_POST_PLAIN,
     RES_ERROR
 };
 

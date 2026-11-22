@@ -383,6 +383,16 @@ void	Server::handleDelete(Client& cli)
 	cli.registerEpoll(EPOLLOUT);
 }
 
+void	Server::handlePlainPost(Client& cli)
+{
+	cli.response.reset();
+	cli.response.statusCode = "200";
+	cli.response.statusMessage = "OK";
+	cli.response.headers["Content-Length"] = "0";
+	cli.response.serialize();
+	cli.registerEpoll(EPOLLOUT);
+}
+
 /*
 bool Server::respond(Client& cli, int fd)
 {

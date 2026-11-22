@@ -208,6 +208,12 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
       std::cout << "[DEBUG] DELETE Request: " << cli.targetPath() << std::endl;
       this->handleDelete(cli);
       break;
+    
+    case RES_POST_PLAIN:
+      std::cout << "[DEBUG] SIMPLE Post Request: " << cli.targetPath() << std::endl;
+      this->handlePlainPost(cli);
+      break;
+
 
     case RES_ERROR:
       std::cout << "[ERROR] Requested Path was not valid in inspecr_target(). Status: " << cli.statusCode() << " " << std::endl;
@@ -250,6 +256,13 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
     // Route-level CGI handler (e.g., .bla -> ./cgi_tester, .py -> /usr/bin/python3)
     if (check_cgi(loc)) //if true _type is either cgi or error
         return;
+
+    if (parser.request.method == "POST")
+    {
+        _statusCode = 200;
+        _type = RES_POST_PLAIN; //just send back 200 OK, do nothing else. "The client sent data to this endpoint; I received and validated the body (including checking client_max_body_size), and I accept it."
+        return;
+    }
 
     struct stat st;
 
@@ -371,16 +384,11 @@ void Server::process_input_buffer(Client& cli){
         if (cli.parser.parseState() == PS_HEADERS_COMPLETE)
         {
             if(!cli.virtual_hosting()){
-                std::cout << cli.parser.errorCodeParser() << '\n';
+                //std::cout << cli.parser.errorCodeParser() << '\n';
                 std::cerr << "[ERROR] HTTP Request Parsing Failed at Virtual Hosting" << std::endl;
                 cli.sendErrorResponse(400); // Bad Request
                 return;
             }
-            // {
-            //     const LocationBlock* loc = ConfigParser::findLocation(cli.getServerBlock(), cli.parser.request.path);
-            //     if (loc != NULL && loc->client_max_body_size > 0)
-            //         cli.parser.setMaxBodySize(loc->client_max_body_size);
-            // }
             cli.parser.chunked_or_length();
             if (cli.parser.parseState() == PS_ERROR){
                 std::cerr << "[ERROR] HTTP Request Parsing Failed at Chunked or Length" << std::endl;
