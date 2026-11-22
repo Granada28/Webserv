@@ -217,7 +217,6 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
   }
 }
 
-
 // ────────────────────────────────────────────────────────────────────────
 //  Get Type of requested Resource and validate file properties
 // ────────────────────────────────────────────────────────────────────────
@@ -249,18 +248,16 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
         return;
     }
 
-    // POST to CGI (by extension) or plain POST endpoint (e.g. /post_body)
+    // Check CGI (e.g. .py GET/POST, .bla POST, .cgi binary) before stat/POST fallback
+    _targetPath = target_path;
+    if (this->check_cgi(loc))
+        return;
+
+    // Plain POST endpoint without upload_store (e.g. /post_body)
     if (parser.request.method == "POST")
     {
         _targetPath = target_path;
         _statusCode = 200;
-        this->static_or_cgi(loc);
-        if (_type == RES_CGI_SCRIPT || _statusCode != 200)
-        {
-            if (_type != RES_CGI_SCRIPT)
-                _type = RES_ERROR;
-            return;
-        }
         _type = RES_UPLOAD;
         return;
     }
@@ -302,19 +299,15 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
     // --------------------------------------------------
     if (S_ISREG(st.st_mode))
     {
-        _statusCode = 200;
-
-        this->static_or_cgi(loc); //check uri extension for .py
-        std::cout << "[DEBUG] File is  of type [0 static, 1 cgi] :" << _type << std::endl;
-        if (_statusCode != 200) {
-            _type = RES_ERROR;
+        if (access(target_path.c_str(), R_OK) != 0)
+        {
+            _statusCode = 403;
+            std::cout << "[DEBUG] File is not accesible 403: " << target_path << std::endl;
             return;
         }
-        if(_type != RES_CGI_SCRIPT){
-          // need to add logic here to check if file is readable, if not, send 403 forbidden
-          _type = RES_STATIC_FILE;
-        }
-        return; //with PS ERROR Code
+        _statusCode = 200;
+        _type = RES_STATIC_FILE;
+        return;
     }
 
     // --------------------------------------------------
@@ -413,6 +406,9 @@ void Server::process_input_buffer(Client& cli){
         
         if (cli.parser.parseState() == PS_COMPLETE)
         {
+            std::cout << "[DEBUG] Fully Received and parsed a new request: " << std::endl;
+            // cli.parser.print_result();
+            std::cout << std::endl;
             this->handle_request(cli);
             // Do not reset parser here: CGI / HEAD responses still need request data until respond() finishes.
             return;

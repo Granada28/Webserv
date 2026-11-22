@@ -264,7 +264,7 @@ ServerBlock ConfigParser::parseServer()
     ServerBlock srv;
     srv.port               = 80;
     srv.host               = "0.0.0.0";
-    srv.client_max_body_size = 1048576; // 1 MB
+    srv.client_max_body_size = MAX_BODY_SIZE; // 1 MB
     bool hasListen = false;
 
     consume(TOK_OPEN_BRACE);
