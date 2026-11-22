@@ -335,6 +335,10 @@ bool Client::cgiCreateResponse(){
         std::cerr << "[ERROR] Failed to parse CGI output." << std::endl;
         return false; //invalid CGI output, send 502 Bad Gateway  // 502 for gateway/process communication failures. The Server could not communicate with the CGI process (Gateway) properly. = 502 Bad Gateway
     }
+    std::cout << "[DEBUG] Request body size: " << parser.request.body.size()
+          << " | Bytes written to CGI stdin: " << cgi.total_bytes_written
+          << " | CGI response body size: " << cgi.cgi_response.cgi_body.size()
+          << " | First 20 chars: [" << cgi.cgi_response.cgi_body.substr(0, 20) << "]" << std::endl;
     response.reset();
 
     // 1. Set status line details

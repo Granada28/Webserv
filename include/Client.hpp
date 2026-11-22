@@ -76,13 +76,15 @@ public:
     bool get_target_path(const LocationBlock* loc);
 	bool is_method_allowed(const LocationBlock* loc, const std::string& method);
 	void inspect_target(const LocationBlock* loc, const std::string& target_path);
-	void static_or_cgi(const LocationBlock* loc);
+	bool check_cgi(const LocationBlock* loc);
 	
     //Cgi 
     void buildEnvMap();
     void cgiFail(int status, std::map<int, int>& cgi_client_map);
     void cgiUnregisterFd(int& fd, std::map<int, int>& cgi_client_map);
     void cgiKillProcess(Client& cli);
+    bool checkextension(const std::string& path, const std::string& ext);
+
  
 	
 	// -------------------------

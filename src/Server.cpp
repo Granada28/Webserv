@@ -340,6 +340,7 @@ void	Server::handlePost(Client& cli, const LocationBlock* loc)
 		cli.response.statusMessage = "OK";
 		cli.response.body = "POST received: " + sizeToString(body.size()) + " bytes\n";
 	}
+	std::cout << "[DEBUG] End of Upload funtcion. Client fd: "<< cli._client_fd << std::endl;
 	cli.response.headers["Content-Type"] = "text/plain";
 	cli.response.headers["Content-Length"] = sizeToString(cli.response.body.size());
 	cli.response.headers["Connection"] = cli.keep_alive ? "keep-alive" : "close";

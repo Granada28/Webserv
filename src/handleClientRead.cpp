@@ -216,7 +216,6 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
   }
 }
 
-
 // ────────────────────────────────────────────────────────────────────────
 //  Get Type of requested Resource and validate file properties
 // ────────────────────────────────────────────────────────────────────────
@@ -247,6 +246,10 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
         _type = RES_UPLOAD;
         return;
     }
+
+    // Route-level CGI handler (e.g., .bla -> ./cgi_tester, .py -> /usr/bin/python3)
+    if (check_cgi(loc)) //if true _type is either cgi or error
+        return;
 
     struct stat st;
 
@@ -285,19 +288,15 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
     // --------------------------------------------------
     if (S_ISREG(st.st_mode))
     {
-        _statusCode = 200;
-
-        this->static_or_cgi(loc); //check uri extension for .py
-        std::cout << "[DEBUG] File is  of type [0 static, 1 cgi] :" << _type << std::endl;
-        if (_statusCode != 200) {
-            _type = RES_ERROR;
+        if (access(target_path.c_str(), R_OK) != 0)
+        {
+            _statusCode = 403;
+            std::cout << "[DEBUG] File is not accesible 403: " << target_path << std::endl;
             return;
         }
-        if(_type != RES_CGI_SCRIPT){
-          // need to add logic here to check if file is readable, if not, send 403 forbidden
-          _type = RES_STATIC_FILE;
-        }
-        return; //with PS ERROR Code
+        _statusCode = 200;
+        _type = RES_STATIC_FILE;
+        return;
     }
 
     // --------------------------------------------------
@@ -377,11 +376,11 @@ void Server::process_input_buffer(Client& cli){
                 cli.sendErrorResponse(400); // Bad Request
                 return;
             }
-            {
-                const LocationBlock* loc = ConfigParser::findLocation(cli.getServerBlock(), cli.parser.request.path);
-                if (loc != NULL && loc->client_max_body_size > 0)
-                    cli.parser.setMaxBodySize(loc->client_max_body_size);
-            }
+            // {
+            //     const LocationBlock* loc = ConfigParser::findLocation(cli.getServerBlock(), cli.parser.request.path);
+            //     if (loc != NULL && loc->client_max_body_size > 0)
+            //         cli.parser.setMaxBodySize(loc->client_max_body_size);
+            // }
             cli.parser.chunked_or_length();
             if (cli.parser.parseState() == PS_ERROR){
                 std::cerr << "[ERROR] HTTP Request Parsing Failed at Chunked or Length" << std::endl;
@@ -396,6 +395,9 @@ void Server::process_input_buffer(Client& cli){
         
         if (cli.parser.parseState() == PS_COMPLETE)
         {
+            std::cout << "[DEBUG] Fully Received and parsed a new request: " << std::endl;
+            cli.parser.print_result();
+            std::cout << std::endl;
             this->handle_request(cli);
             // Do not reset parser here: CGI / HEAD responses still need request data until respond() finishes.
             return;
@@ -421,10 +423,10 @@ bool Server::handleClientRead(Client& cli)
         if (cli.discard_request_body) {
             return true; // Drain mode: drop incoming bytes, connection will be closed
         }
-        if (cli.cgi.state == CGI_RUNNING || !cli.response.raw_response.empty()) {
-            cli.parser.feed(buf, static_cast<size_t>(rval)); // pipelined data, processed after the current response
-            return true;
-        }
+        // if (cli.cgi.state == CGI_RUNNING || !cli.response.raw_response.empty()) {
+        //     cli.parser.feed(buf, static_cast<size_t>(rval)); // pipelined data, processed after the current response
+        //     return true;
+        // }
         cli.parser.feed(buf, static_cast<size_t>(rval));
         this->process_input_buffer(cli);
 		return true;

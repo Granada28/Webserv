@@ -18,7 +18,7 @@ int main(int argc, char* argv[])
 		return (1);
 	}
 	
-	std::string configPath = "config/default.conf";
+	std::string configPath = "config/tester.conf";
 	if(argc == 2){
 		configPath = argv[1];
 	}

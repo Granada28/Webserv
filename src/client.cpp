@@ -34,63 +34,94 @@ static const std::string cleanLocationRoot(const LocationBlock& loc, const std::
 }
 
 /// no class assigned yet
-static bool checkextension(const std::string& path, const std::string& ext){
+bool Client::checkextension(const std::string& path, const std::string& ext){
 
-    std::cout << ext << std::endl;
-    if (path.length() >= ext.length())
+    if (ext.empty() || path.length() < ext.length())
+        return false;
+    
+    std::cout << "Request with Extension: " << ext << std::endl;
+    if (path.compare(path.length() - ext.length(), ext.length(), ext) == 0)
     {
-        if(path.compare(path.length() - ext.length(), ext.length(), ext) == 0){
-            std::cout << "[DEBUG] Http Request identified as CGI file" << std::endl;
-            return true;
-        }
+        std::cout << "[DEBUG] Http Request identified as CGI file (" << ext << ")" << std::endl;
+        return true;
     }
-    return false;       
+    return false; 
 }
 
 // Checks if Interpreter is needed, Interpreter exists with -xpermission, if Script has -r(or -x) persmissions
 // Populates cli.CgiProcess.script_path and cli.CgiProcess.interpreter_path.
 // return 200 on success, or an HTTP error status code (403, 404, 500)
 // called from respond() to check extensions
-void Client::static_or_cgi(const LocationBlock* loc){
+bool Client::check_cgi(const LocationBlock* loc){
     
-    cgi.script_path = _targetPath; //resolved by get_target_path() and resolve_target() before this function is called
-    
-    if (checkextension(cgi.script_path, ".py")){
-        
-        std::cout << "[DEBUG] Http Request identified as CGI file" << std::endl;
-        if(loc->cgi_pass.empty()){                               // Interpreter Path MUST be specified in locBLock for .py scripts
-            std::cout << "[ERROR] No interpreter path specified in location block for .py script: " << cgi.script_path << std::endl;
-            std::cout << " [DEBUG] Fall back to treat .py as static file" << std::endl;
-            _type = RES_STATIC_FILE;                                //send 500 Internal Server Error to client because the CGI process could not be started
-        }
-        else if (access(loc->cgi_pass.c_str(), X_OK) != 0){           // Interpreter File MUST exist and be executable                            
-            std::cout << "[ERROR] Interpreter path specified in location block is not executable: " << loc->cgi_pass << std::endl;
-            _statusCode = 500;                                  // host fault (Misconfiguration)
-        }
-        else if (access(cgi.script_path.c_str(), R_OK) != 0){       // The script File only needs read (-r) permissions because the interpreter reads it                  
-            std::cout << "[ERROR] CGI script is not readable: " << cgi.script_path << std::endl;
-            _statusCode = 403;// Forbidden: script cannot be read
-        }
-        else{
-            _type = RES_CGI_SCRIPT; //set resource type to CGI
-            cgi.interpreter_path = loc->cgi_pass;                   // overwrites save for exec, otherwise empty string
-        }                              
-    }
-    else if (checkextension(cgi.script_path, ".cgi")){
-        if (access(cgi.script_path.c_str(),R_OK | X_OK) != 0){ // Binary script must have read and execute permissions
-            std::cout << "[ERROR] CGI script .cgi is not readable or executable: " << cgi.script_path << std::endl;
-            _statusCode = 403;                                  // Forbidden, server understands, but refuses request
-        }
-        else{
-            _type = RES_CGI_SCRIPT;
-            cgi.interpreter_path = "";                             //no interpreter needed                                 //success, script is valid and can be executed
-        }
-    }
-    else
-        _type = RES_STATIC_FILE;
-    return;
+    cgi.script_path = _targetPath;
 
+    if (!loc)
+    {
+        _statusCode = 500;
+        _type = RES_ERROR;
+        return true;
+    }
+
+    // 1. Location-configured CGI extension (".py" or ".bla")
+    if (!loc->cgi_ext.empty() && checkextension(cgi.script_path, loc->cgi_ext))
+    {
+        if (loc->cgi_pass.empty() || access(loc->cgi_pass.c_str(), X_OK) != 0)
+        {
+            _statusCode = 500;
+            _type = RES_ERROR;
+            return true;
+        }
+
+        if (loc->cgi_ext == ".py")
+        {
+            struct stat st;
+            if (stat(cgi.script_path.c_str(), &st) != 0)
+            {
+                _statusCode = (errno == EACCES) ? 403 : 404;
+                _type = RES_ERROR;
+                return true;
+            }
+            if (!S_ISREG(st.st_mode) || access(cgi.script_path.c_str(), R_OK) != 0)
+            {
+                _statusCode = 403;
+                _type = RES_ERROR;
+                return true;
+            }
+        }
+
+        _statusCode = 200;
+        _type = RES_CGI_SCRIPT;
+        cgi.interpreter_path = loc->cgi_pass;
+        return true;
+    }
+
+    // 2. Direct executable CGI (.cgi)
+    if (checkextension(cgi.script_path, ".cgi"))
+    {
+        struct stat st;
+        if (stat(cgi.script_path.c_str(), &st) != 0)
+        {
+            _statusCode = (errno == EACCES) ? 403 : 404;
+            _type = RES_ERROR;
+            return true;
+        }
+        if (!S_ISREG(st.st_mode) || access(cgi.script_path.c_str(), R_OK | X_OK) != 0)
+        {
+            _statusCode = 403;
+            _type = RES_ERROR;
+            return true;
+        }
+
+        _statusCode = 200;
+        _type = RES_CGI_SCRIPT;
+        cgi.interpreter_path = "";
+        return true;
+    }
+
+    return false; // Not a CGI request and no error
 }
+
 
 // ════════════════════════════════════════════════════════════════════════
 // This function resolves the full disk path of the requested resource based on the location block and server block configuration.
@@ -161,18 +192,18 @@ bool Client::virtual_hosting(){
     const ServerBlock* matching =  _config.matchServer(hostname, _server_port);
 
     if (matching == NULL){ // Port is not definded in any Server Block
-        
+        std::cout << "[DEBUG VIRTUAL HOSTING] No Port bound to this IP. Port: " << _server_port << std::endl;
         return false;
     }
 
     if (matching != NULL){
-        std::cout << "[DEBUG] Found matching server block for hostname: " << hostname << std::endl;
+        std::cout << "[DEBUG VIRTUAL HOSTING] Found matching server block for hostname: " << hostname << std::endl;
         _serverBlock = matching;
     }
     else
-        std::cout << "[DEBUG] No matching server block for hostname: " << hostname << ". Using default server block for port: " << _server_port << std::endl;
+        std::cout << "[DEBUG VIRTUAL HOSTING]  No matching server block for hostname: " << hostname << ". Using default server block for port: " << _server_port << std::endl;
   
-    parser.setMaxBodySize(_serverBlock->client_max_body_size); //overwrite default
+    parser.setMaxBodySize(_serverBlock->client_max_body_size); 
     return true;
 }
 
