@@ -25,19 +25,20 @@ class Server
 		~Server();
 		//make copy (=) and copy assignment constructor(Server(Server))
 		bool	createServer();
+		bool	addListener(const std::string& host, int port);
 		bool	epollLoop();
 		bool	epollSetup();
 		bool	respond(Client& cli);
 		
 		//epoll loop
-		int		acceptClient();
+		int		acceptClient(int listen_fd, int port);
 		Client* findOwner(int fd);
 		bool	handleClientRead(Client& cli);
 		void    readCgi(Client& cli);
 		void	writeCgi(Client& cli);
 		void	handleClientWrite(Client& client);
 
-		void	new_client(int fd);//, Client& client
+		void	new_client(int fd, int port);//, Client& client
 		void	remove_client(int fd);
 		void	remove_all_clients();
 		void	check_and_rm_stale();
@@ -54,6 +55,7 @@ class Server
 		int						_server_fd;
 		int						_epoll_fd;
 		sockaddr_in				_server_address;
+		std::map<int, int>		_listen_ports; // listen_fd -> port
 
 		std::map<int, Client*>	_client_map;
 		std::map<int, int>		_cgi_map;
