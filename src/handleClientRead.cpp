@@ -249,6 +249,22 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
         return;
     }
 
+    // POST to CGI (by extension) or plain POST endpoint (e.g. /post_body)
+    if (parser.request.method == "POST")
+    {
+        _targetPath = target_path;
+        _statusCode = 200;
+        this->static_or_cgi(loc);
+        if (_type == RES_CGI_SCRIPT || _statusCode != 200)
+        {
+            if (_type != RES_CGI_SCRIPT)
+                _type = RES_ERROR;
+            return;
+        }
+        _type = RES_UPLOAD;
+        return;
+    }
+
     struct stat st;
 
     // --------------------------------------------------

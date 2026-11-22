@@ -155,10 +155,10 @@ bool HttpParser::parse_uri(std::string& raw_uri){
 
   std::string decoded_path;
   if(!percent_decode(raw_path, decoded_path))
-    return false;
+    return set_error(ERR_BAD_REQUEST);
   std::cout << "[DEBUG] Decoded path: " << decoded_path << std::endl;
   if(!normalize_path(decoded_path, request.path)){
-      return false;
+      return set_error(ERR_BAD_REQUEST);
   }
   std::cout << "[DEBUG] Normalized path: " << request.path << std::endl;
   //exit(0); // For testing, exit after parsing the request line. In production, you would continue processing.

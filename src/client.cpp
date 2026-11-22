@@ -55,19 +55,19 @@ void Client::static_or_cgi(const LocationBlock* loc){
     
     cgi.script_path = _targetPath; //resolved by get_target_path() and resolve_target() before this function is called
     
-    if (checkextension(cgi.script_path, ".py")){
+    if (loc != NULL && !loc->cgi_ext.empty() && checkextension(cgi.script_path, loc->cgi_ext)
+        && (parser.request.method == "POST" || loc->cgi_ext == ".py")){
         
         std::cout << "[DEBUG] Http Request identified as CGI file" << std::endl;
-        if(loc->cgi_pass.empty()){                               // Interpreter Path MUST be specified in locBLock for .py scripts
-            std::cout << "[ERROR] No interpreter path specified in location block for .py script: " << cgi.script_path << std::endl;
-            std::cout << " [DEBUG] Fall back to treat .py as static file" << std::endl;
-            _type = RES_STATIC_FILE;                                //send 500 Internal Server Error to client because the CGI process could not be started
+        if(loc->cgi_pass.empty()){                               // Interpreter Path MUST be specified in locBLock for CGI scripts
+            std::cout << "[ERROR] No interpreter path specified in location block for CGI script: " << cgi.script_path << std::endl;
+            _type = RES_STATIC_FILE;
         }
         else if (access(loc->cgi_pass.c_str(), X_OK) != 0){           // Interpreter File MUST exist and be executable                            
             std::cout << "[ERROR] Interpreter path specified in location block is not executable: " << loc->cgi_pass << std::endl;
             _statusCode = 500;                                  // host fault (Misconfiguration)
         }
-        else if (access(cgi.script_path.c_str(), R_OK) != 0){       // The script File only needs read (-r) permissions because the interpreter reads it                  
+        else if (access(cgi.script_path.c_str(), R_OK) != 0 && !(parser.request.method == "POST" && errno == ENOENT)){
             std::cout << "[ERROR] CGI script is not readable: " << cgi.script_path << std::endl;
             _statusCode = 403;// Forbidden: script cannot be read
         }

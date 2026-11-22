@@ -197,23 +197,45 @@ void Client::sendErrorResponse(int statusCode) {
     // response.statusMessage = Response::getHttpStatusMessage(statusCode);
     response.statusMessage = reasoner(statusCode);//timo here, I changed this because I needed more status codes that the previous one didnt have and I was too lazy to add them to the previous function, since we have one that has all of them
 
-    // 3. Build default error HTML body
-    response.body.reserve(256);
-    response.body.append("<html>\r\n<head><title>");
-    response.body.append(response.statusCode);
-    response.body.append(" ");
-    response.body.append(response.statusMessage);
-    response.body.append("</title></head>\r\n<body>\r\n<center><h1>"); 
-    response.body.append(response.statusCode);
-    response.body.append(" ");
-    response.body.append(response.statusMessage);
-    if(statusCode == 404){
-        response.body.append("\r\n");
-        response.body.append(this->targetPath());
-        response.body.append("\r\n");
-        response.body.append(" ");
+    // 3. Custom error page from config if provided, otherwise build default HTML body
+    bool custom = false;
+    if (_serverBlock != NULL) {
+        std::map<int, std::string>::const_iterator it = _serverBlock->error_pages.find(statusCode);
+        if (it != _serverBlock->error_pages.end()) {
+            std::string root = _serverBlock->root;
+            while (root.size() > 1 && root[root.size() - 1] == '/')
+                root.erase(root.size() - 1);
+            std::string page = it->second;
+            if (!page.empty() && page[0] != '/')
+                page = "/" + page;
+            std::ifstream file((root + page).c_str(), std::ios::in | std::ios::binary);
+            if (file.is_open()) {
+                std::ostringstream ss;
+                ss << file.rdbuf();
+                response.body = ss.str();
+                custom = true;
+            }
+        }
     }
-    response.body.append("</h1></center>\r\n<hr><center>webserv</center>\r\n</body>\r\n</html>\r\n");
+
+    if (!custom) {
+        response.body.reserve(256);
+        response.body.append("<html>\r\n<head><title>");
+        response.body.append(response.statusCode);
+        response.body.append(" ");
+        response.body.append(response.statusMessage);
+        response.body.append("</title></head>\r\n<body>\r\n<center><h1>"); 
+        response.body.append(response.statusCode);
+        response.body.append(" ");
+        response.body.append(response.statusMessage);
+        if(statusCode == 404){
+            response.body.append("\r\n");
+            response.body.append(this->targetPath());
+            response.body.append("\r\n");
+            response.body.append(" ");
+        }
+        response.body.append("</h1></center>\r\n<hr><center>webserv</center>\r\n</body>\r\n</html>\r\n");
+    }
 
     // 4. Set required headers
     response.headers["Content-Type"] = "text/html";

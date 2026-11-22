@@ -62,6 +62,12 @@ int main(int argc, char* argv[])
 			return (1);
 		std::cout << "Server listening on "
 		          << first.host << ":" << first.port << std::endl;
+		for (size_t i = 1; i < config.getServers().size(); ++i)
+		{
+			const ServerBlock& srv = config.getServers()[i];
+			if (!server.addListener(srv.host, srv.port))
+				return (1);
+		}
 	}
 	catch (const std::exception& e)
 	{

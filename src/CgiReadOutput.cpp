@@ -125,6 +125,12 @@ void Server::readCgi(Client& cli)
         this->cgiComplete(cli);
         return;
     }
+    else
+    {
+        std::cerr << "[ERROR] read() failed on CGI stdout." << std::endl;
+        cli.cgiFail(502, _cgi_map);
+        return;
+    }
     std::cout << "[DEBUG] CGI bytes read: " << bytes_read << std::endl;
 }
 

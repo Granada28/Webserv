@@ -105,6 +105,11 @@ Server::~Server()
 		int status;
 		waitpid(_zombies[i], &status, WNOHANG);
 	}
+	for (std::map<int, int>::iterator it = _listen_ports.begin(); it != _listen_ports.end(); ++it)
+	{
+		if (it->first != -1 && it->first != _server_fd)
+			close(it->first);
+	}
 	if (_server_fd != -1)
 	{
 		close(_server_fd);
@@ -133,6 +138,57 @@ bool	Server::createServer()
 		return (false);
 	}
 	fcntl(_server_fd, F_SETFL, O_NONBLOCK);
+	_listen_ports[_server_fd] = ntohs(_server_address.sin_port);
+	return (true);
+}
+
+bool Server::addListener(const std::string& host, int port)
+{
+	// Skip if this port is already bound by an earlier server block
+	for (std::map<int, int>::const_iterator it = _listen_ports.begin(); it != _listen_ports.end(); ++it)
+	{
+		if (it->second == port)
+			return (true);
+	}
+
+	int fd = socket(AF_INET, SOCK_STREAM, 0);
+	if (fd == -1)
+		return (false);
+
+	int opt = 1;
+	setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+
+	sockaddr_in addr;
+	std::memset(&addr, 0, sizeof(addr));
+	addr.sin_family      = AF_INET;
+	addr.sin_port        = htons(static_cast<uint16_t>(port));
+	addr.sin_addr.s_addr = inet_addr(host.c_str());
+
+	if (bind(fd, (struct sockaddr*)&addr, sizeof(addr)) == -1)
+	{
+		std::cerr << "Bind went wrong for " << host << ":" << port << std::endl;
+		close(fd);
+		return (false);
+	}
+	if (listen(fd, MAX_CLIENT_AMOUNT) != 0)
+	{
+		std::cerr << "Listen went wrong for " << host << ":" << port << std::endl;
+		close(fd);
+		return (false);
+	}
+	fcntl(fd, F_SETFL, O_NONBLOCK);
+
+	epoll_event ev;
+	std::memset(&ev, 0, sizeof(ev));
+	ev.events  = EPOLLIN;
+	ev.data.fd = fd;
+	if (epoll_ctl(_epoll_fd, EPOLL_CTL_ADD, fd, &ev) == -1)
+	{
+		close(fd);
+		return (false);
+	}
+	_listen_ports[fd] = port;
+	std::cout << "Server listening on " << host << ":" << port << std::endl;
 	return (true);
 }
 
@@ -152,26 +208,20 @@ bool Server::epollSetup()
  * @brief in Progress, plan is for it to be an easy insertion function for a new client
  */
 // , Client& client
-void Server::new_client(int fd)
+void Server::new_client(int fd, int port)
 {
 	if (fd == -1)
         return;
-	// Convert the server's port from network byte order back to host int
-    int port = ntohs(this->_server_address.sin_port);
 
-	// std::map<int,Client>
-	//_client_map.insert(std::make_pair(fd, Client(fd, this->_epoll_fd, port, this->config))); // A temporary Client is constructed on the stack, copied into the map and deleted afterwards
-		
-	// std::map<int,Client*> Better use Pointer:
 	_client_map[fd] = new Client(fd, this->_epoll_fd, port, this->config);
 }
 
-int Server::acceptClient()
+int Server::acceptClient(int listen_fd, int port)
 {
 	int client_fd;
 	while (true)
 	{
-		client_fd = accept(this->_server_fd, NULL, NULL);
+		client_fd = accept(listen_fd, NULL, NULL);
 		
 		if (client_fd == -1){
 			// Non-blocking listening sockets break on EAGAIN / EWOULDBLOCK
@@ -197,7 +247,7 @@ int Server::acceptClient()
 			client_fd = -1;
 			return (-1);
 		}
-		new_client(client_fd);
+		new_client(client_fd, port);
 	}
 	return client_fd;
 }
@@ -236,9 +286,9 @@ bool Server::respond(Client& cli)
 			cli._bytes_to_send = cli.response.raw_response.length();
 		}
 		sent = send(cli._client_fd, cli.response.raw_response.c_str() + cli._bytes_sent , cli._bytes_to_send - cli._bytes_sent, MSG_NOSIGNAL);
-		if (sent < 0)
+		if (sent <= 0)
 		{
-			// remove_client(cli._client_fd);//check whether to remove client or not, might be that one shouldnt remove it here even with the erro return
+			remove_client(cli._client_fd);
 			return (false);
 		}
 		else
@@ -403,9 +453,9 @@ bool Server::respond(Client& cli, int fd)
 			cli._bytes_to_send = cli.response.raw_response.length();
 		}
 		sent = send(cli._client_fd, cli.response.raw_response.c_str() + cli._bytes_sent , cli._bytes_to_send - cli._bytes_sent, MSG_NOSIGNAL);
-		if (sent < 0)
+		if (sent <= 0)
 		{
-			// remove_client(cli._client_fd);//check whether to remove client or not, might be that one shouldnt remove it here even with the erro return
+			remove_client(cli._client_fd);
 			return (false);
 		}
 		else
@@ -477,11 +527,12 @@ bool Server::epollLoop()
 			int epoll_notified_fd = events[i].data.fd;
 			uint32_t ev_mask = events[i].events;
 			
-			// LISTENING SOCKET
-			if (epoll_notified_fd == _server_fd)
+			// LISTENING SOCKETS
+			std::map<int, int>::const_iterator lit = _listen_ports.find(epoll_notified_fd);
+			if (lit != _listen_ports.end())
 			{
 				try {
-                	this->acceptClient();
+                	this->acceptClient(lit->first, lit->second);
             	} catch (const std::exception& e) {
                 	std::cerr << "acceptClient error: " << e.what() << std::endl;
 				}

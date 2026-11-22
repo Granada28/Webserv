@@ -26,8 +26,8 @@ void Server::writeCgi(Client& cli) {
 		cli._last_activity.tv_sec = timestamp().tv_sec;
 		cli.cgi.total_bytes_written += static_cast<size_t>(n);  
 	}
-    else if (n < 0){
-        cli.cgiUnregisterFd(cli.cgi.cgi_stdin, _cgi_map);    // reader is gone (EPIPE) -> stop writing
+    else{
+        cli.cgiUnregisterFd(cli.cgi.cgi_stdin, _cgi_map);    // EOF/error on pipe -> stop writing
         return;
     }
 
@@ -80,12 +80,44 @@ bool CgiHandler::execCgi(CgiProcess& cgi)
         close(child_to_parent[1]); close(parent_to_child[0]); // Close redundant references. Leaves STDOUT_FILENO and STDIN_FILENO as the only references in this child process
         close(child_to_parent[0]); close(parent_to_child[1]); // definite close, because child does not use these ends of the pipes
 
-        char** env  = CgiHandler::envMapToChar(cgi.env); //execve expects c style
-        char** argv = CgiHandler::buildArgv(cgi);       // e.g. "/usr/bin/python3" or ""
+        CgiProcess child_cgi = cgi;
+        size_t slash = child_cgi.script_path.find_last_of('/');
+        if (slash != std::string::npos)
+        {
+            std::string dir = child_cgi.script_path.substr(0, slash);
+            std::string base = child_cgi.script_path.substr(slash + 1);
+            if (!dir.empty() && chdir(dir.c_str()) == 0)
+            {
+                if (!child_cgi.interpreter_path.empty() && child_cgi.interpreter_path[0] != '/')
+                {
+                    std::string back;
+                    size_t i = 0;
+                    while (i < dir.size())
+                    {
+                        while (i < dir.size() && dir[i] == '/')
+                            ++i;
+                        size_t start = i;
+                        while (i < dir.size() && dir[i] != '/')
+                            ++i;
+                        std::string seg = dir.substr(start, i - start);
+                        if (!seg.empty() && seg != ".")
+                            back += "../";
+                    }
+                    std::string interp = child_cgi.interpreter_path;
+                    if (interp.compare(0, 2, "./") == 0)
+                        interp.erase(0, 2);
+                    child_cgi.interpreter_path = back + interp;
+                }
+                child_cgi.script_path = base;
+            }
+        }
 
-        const char* binaryToExec    = cgi.interpreter_path.empty() 
-                                    ? cgi.script_path.c_str() 
-                                    : cgi.interpreter_path.c_str();
+        char** env  = CgiHandler::envMapToChar(child_cgi.env); //execve expects c style
+        char** argv = CgiHandler::buildArgv(child_cgi);       // e.g. "/usr/bin/python3" or ""
+
+        const char* binaryToExec    = child_cgi.interpreter_path.empty() 
+                                    ? child_cgi.script_path.c_str() 
+                                    : child_cgi.interpreter_path.c_str();
 
         execve(binaryToExec, argv, env);
         _exit(127); // MUST exit immediately; use _exit instead of exit to avoid flushing parent buffers    

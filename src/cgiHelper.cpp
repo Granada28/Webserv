@@ -95,9 +95,7 @@ void Server::cgiCheckTimeout(Client& cli){
     if (cgi.state != CGI_RUNNING)
         return;
 
-    std::cout << time(NULL) - cli.cgi.start_time << std::endl;
-    //if (timestamp().tv_sec - cli._last_activity.tv_sec >= CGI_CLIENT_TIMEOUT_SEC)
-    if (time(NULL) - cli.cgi.start_time >= CGI_CLIENT_TIMEOUT_SEC)
+    if (timestamp().tv_sec - cli._last_activity.tv_sec >= CGI_CLIENT_TIMEOUT_SEC)
     {
         cli.cgiFail(504, _cgi_map); //Sets state to CGI_ERROR //504 for gateway timeout. The Server did not receive a timely response from the CGI process (Gateway) = 504 Gateway Timeout
         return;
@@ -139,13 +137,7 @@ bool set_nonblocking(const int& fd) {
         return false;
     }
 
-    int flags = fcntl(fd, F_GETFL, 0);
-    if (flags == -1) {
-        std::cerr << "[ERROR] fcntl(F_GETFL) failed on fd " << fd << std::endl;
-        return false;
-    }
-
-    if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) == -1) {
+    if (fcntl(fd, F_SETFL, O_NONBLOCK) == -1) {
         std::cerr << "[ERROR] fcntl(F_SETFL, O_NONBLOCK) failed on fd " << fd << std::endl;
         return false;
     }
