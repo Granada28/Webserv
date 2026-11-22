@@ -13,17 +13,21 @@ void signal_handler(int something)
 
 int main(int argc, char* argv[])
 {
-	if (argc != 2)
-	{
-		std::cerr << "Usage: " << argv[0] << " <config-file>" << std::endl;
+	if (argc > 2){
+		std::cerr << "Usage: " << argv[0] << " <config-file> or leave empty" << std::endl;
 		return (1);
+	}
+	
+	std::string configPath = "config/default.conf";
+	if(argc == 2){
+		configPath = argv[1];
 	}
 
 	// ── 1. Parse config file ──────────────────────────────────────────────
 	ConfigParser config;
 	try
 	{
-		config.parse(argv[1]);
+		config.parse(configPath);
 	}
 	catch (const ConfigParser::ConfigException& e)
 	{

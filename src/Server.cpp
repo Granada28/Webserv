@@ -550,18 +550,7 @@ bool Server::epollLoop()
 }
 
 void Server::timeoutMonitor(time_t now){
-	// Reap finished CGI children that were answered before waitpid() saw them exit
-	for (size_t i = 0; i < _zombies.size(); )
-	{
-		int status;
-		if (waitpid(_zombies[i], &status, WNOHANG) != 0)
-			_zombies.erase(_zombies.begin() + i);
-		else
-			++i;
-	}
-	
-	_last_sweep.tv_sec = now;
-	
+
 	std::map<int, Client*>::iterator it = _client_map.begin();
 	//Iterate Client map
     while (it != _client_map.end())
@@ -574,7 +563,13 @@ void Server::timeoutMonitor(time_t now){
 		//Check cgi if client has active cgi
 		if (cli.cgi.state == CGI_RUNNING) {
 			cgiCheckTimeout(cli);
+			std::cout << "[DEBUG] CHECKING CGI TIMEOUT" << std::endl;
 			continue; // Skip the regular idle socket check while CGI executes
+		}
+		else if(cli.cgi.state == CGI_ZOMBIE){ //Force Kill after eof (All fds are already unregistered)
+			std::cout << "[DEBUG] Cleaning up Zombie" << std::endl; 
+			cli.cgiKillProcess(cli);
+			cli.cgi.state = CGI_COMPLETE;
 		}
 		else if(now - cli._last_activity.tv_sec > CLIENT_TIMEOUT_SEC)
         {

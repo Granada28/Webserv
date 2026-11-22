@@ -556,7 +556,7 @@ const ServerBlock* ConfigParser::matchServer(const std::string& host, int port) 
             continue;
 
         if (fallback == NULL)
-            fallback = &srv;
+            fallback = &srv; //taking the first serverBlock with Matching Port as default fallback
 
         const std::vector<std::string>& names = srv.server_names;
         for (size_t j = 0; j < names.size(); ++j)

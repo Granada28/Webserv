@@ -199,17 +199,21 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
       std::cout << "[DEBUG] Serving directory: " << cli.targetPath() << std::endl;
       this->serve_directory(cli, cli.targetPath(), loc);
       break;
+
     case RES_UPLOAD:
       std::cout << "Handling file upload: " << cli.targetPath() << std::endl;
-    //   handle_upload(cli, target_path, loc);
       this->handlePost(cli, loc);
       break;
 
+    case RES_DELETE:
+      std::cout << "[DEBUG] DELETE Request: " << cli.targetPath() << std::endl;
+      this->handleDelete(cli);
+      break;
+
     case RES_ERROR:
-      std::cout << "[ERROR] Requested Path was not valid in inspecr_target(). Status: " 
-                << cli.statusCode() << " " << std::endl;
-      cli.sendErrorResponse(cli.statusCode());
-      break; // inspect_targetalready set error response (e.g., 404, 405) or redirect
+      std::cout << "[ERROR] Requested Path was not valid in inspecr_target(). Status: " << cli.statusCode() << " " << std::endl;
+      cli.sendErrorResponse(cli.statusCode()); // inspect_target already set respective status code
+      break; 
   }
 }
 
@@ -219,32 +223,33 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
 // ────────────────────────────────────────────────────────────────────────
 void Client::inspect_target(const LocationBlock* loc, const std::string& target_path)
 {
-    // decide what fiile type target is
-   // check if rules in loc block are sufficient to allow the request to be processed
-   // if not, set Resourcetype to Err and send response 
-
-    struct stat st; //very usefullinux 
-
+    
     // Default state
     _type = RES_ERROR;
 
-    // --------------------------------------------------
-    // 0. POST: CGI (by extension) or upload / plain body
-    // --------------------------------------------------
-    if (parser.request.method == "POST")
+    if (parser.request.method == "DELETE"){
+        std::cout << "[DEBUG] DELETE request received" << std::endl;
+        _type = RES_DELETE;
+        return;
+    }
+
+    //Do not check for Upload with if file exists on disk. Decide based only on POST method and loc == upload_store
+    if (parser.request.method == "POST" && loc != NULL && !loc->upload_store.empty())
     {
-        _targetPath = target_path;
-        _statusCode = 200;
-        this->static_or_cgi(loc);
-        if (_type == RES_CGI_SCRIPT || _statusCode != 200)
+        std::cout << "[DEBUG] UPLOAD request received" << std::endl;
+        // Verify the upload_store directory itself exists and is writable
+        struct stat dir_st;
+        if (stat(loc->upload_store.c_str(), &dir_st) != 0 || !S_ISDIR(dir_st.st_mode))
         {
-            if (_type != RES_CGI_SCRIPT)
-                _type = RES_ERROR;
+            _statusCode = 500; // Misconfigured upload_store directory
             return;
         }
+        _targetPath = target_path;
         _type = RES_UPLOAD;
         return;
     }
+
+    struct stat st;
 
     // --------------------------------------------------
     // 1. Check that the target exists / is accessible
@@ -252,29 +257,13 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
     if (stat(target_path.c_str(), &st) != 0)
     {
         std::cout << "[DEBUG] stat() failed for target path: " << target_path << std::endl;
-        
-        if (errno == ENOENT){           // File or directory does not exist
-            // === UPLOAD HANDLING ===
-            // If the target doesn't exist, but it's a POST/PUT and upload is permitted
-            // (e.g. loc->upload_enable or non-empty loc->upload_store)
-            if ((parser.request.method == "POST" || parser.request.method == "PUT") 
-                && loc != NULL && !loc->upload_store.empty()) // adjust to your LocationBlock member
-            {
-                // _statusCode = 201;
-                _targetPath = target_path;
-                _type = RES_UPLOAD;
-                return;
-            }
-            else
-              _statusCode = 404;
-        }
-        else if (errno == EACCES){      // Permission denied
+        if (errno == ENOENT)        // File or directory does not exist
+            _statusCode = 404;
+        else if (errno == EACCES)   // Permission denied
             _statusCode = 403;
-        }
-        else{ // Unexpected filesystem error
+        else                        // Unexpected filesystem error
             _statusCode = 500;
-        }
-        return; //with PS ERROR Code
+        return;
     }
     // --------------------------------------------------
     // 2. Target is a directory
@@ -298,6 +287,7 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
     if (S_ISREG(st.st_mode))
     {
         _statusCode = 200;
+
         this->static_or_cgi(loc); //check uri extension for .py
         std::cout << "[DEBUG] File is  of type [0 static, 1 cgi] :" << _type << std::endl;
         if (_statusCode != 200) {
@@ -351,15 +341,9 @@ void Server::handle_request(Client& cli)
     }
     std::cout << "[DEBUG] Resolved target path: " << cli.targetPath() << std::endl;
 
-    if (method == "DELETE"){
-        std::cout << "[DEBUG] DELETE request received" << std::endl;
-        this->handleDelete(cli);
-        return;
-    }
-
     // 2. Resolve filesystem object
     cli.inspect_target(loc, cli.targetPath()); 
-    std::cout << "[DEBUG] Request type: " << cli.getResourceType() << ". (0 Static,1 CGI, 2 Directory,3 Handeled||Error" << std::endl;
+    std::cout << "[DEBUG] Request type: " << cli.getResourceType() << ". (0 Static,1 CGI, 2 Directory, 3 Upload 4 Delete ||5 Error" << std::endl;
     
     this->serve_target(cli, cli.getResourceType(), loc);
 }

@@ -21,7 +21,7 @@
 #include <ctime>
 
 #define MAX_CGI_OUTPUT (128 * 1024 * 1024) // 128 MB
-#define CGI_CLIENT_TIMEOUT_SEC 30 // seconds without any CGI pipe activity
+#define CGI_CLIENT_TIMEOUT_SEC 5 // seconds without any CGI pipe activity
 
 //int test_waitpid(Client& cli); //for testing
 enum CgiState
@@ -29,6 +29,7 @@ enum CgiState
     CGI_NOT_STARTED,
     CGI_RUNNING,
     CGI_COMPLETE,
+    CGI_ZOMBIE,
     CGI_ERROR
 };
 

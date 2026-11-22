@@ -36,10 +36,13 @@ static const std::string cleanLocationRoot(const LocationBlock& loc, const std::
 /// no class assigned yet
 static bool checkextension(const std::string& path, const std::string& ext){
 
+    std::cout << ext << std::endl;
     if (path.length() >= ext.length())
     {
-        if(path.compare(path.length() - ext.length(), ext.length(), ext) == 0)
+        if(path.compare(path.length() - ext.length(), ext.length(), ext) == 0){
+            std::cout << "[DEBUG] Http Request identified as CGI file" << std::endl;
             return true;
+        }
     }
     return false;       
 }
@@ -52,19 +55,19 @@ void Client::static_or_cgi(const LocationBlock* loc){
     
     cgi.script_path = _targetPath; //resolved by get_target_path() and resolve_target() before this function is called
     
-    if (loc != NULL && parser.request.method == "POST"
-        && !loc->cgi_ext.empty() && checkextension(cgi.script_path, loc->cgi_ext)){
+    if (checkextension(cgi.script_path, ".py")){
         
         std::cout << "[DEBUG] Http Request identified as CGI file" << std::endl;
-        if(loc->cgi_pass.empty()){                               // Interpreter Path MUST be specified in locBLock for CGI scripts
-            std::cout << "[ERROR] No interpreter path specified in location block for CGI script: " << cgi.script_path << std::endl;
-            _type = RES_STATIC_FILE;
+        if(loc->cgi_pass.empty()){                               // Interpreter Path MUST be specified in locBLock for .py scripts
+            std::cout << "[ERROR] No interpreter path specified in location block for .py script: " << cgi.script_path << std::endl;
+            std::cout << " [DEBUG] Fall back to treat .py as static file" << std::endl;
+            _type = RES_STATIC_FILE;                                //send 500 Internal Server Error to client because the CGI process could not be started
         }
         else if (access(loc->cgi_pass.c_str(), X_OK) != 0){           // Interpreter File MUST exist and be executable                            
             std::cout << "[ERROR] Interpreter path specified in location block is not executable: " << loc->cgi_pass << std::endl;
             _statusCode = 500;                                  // host fault (Misconfiguration)
         }
-        else if (access(cgi.script_path.c_str(), R_OK) != 0 && errno != ENOENT){ // Missing script is left to the interpreter (e.g. cgi_tester)
+        else if (access(cgi.script_path.c_str(), R_OK) != 0){       // The script File only needs read (-r) permissions because the interpreter reads it                  
             std::cout << "[ERROR] CGI script is not readable: " << cgi.script_path << std::endl;
             _statusCode = 403;// Forbidden: script cannot be read
         }
@@ -151,11 +154,16 @@ bool Client::virtual_hosting(){
 
     std::string hostname = parser.validHostname();
     if(hostname.empty()){
-        std::cout << "HOST HEADER ERROR" << std::endl;
+        std::cout << "HOST HEADER EMPTY" << std::endl;
         return false;
     }
 
     const ServerBlock* matching =  _config.matchServer(hostname, _server_port);
+
+    if (matching == NULL){ // Port is not definded in any Server Block
+        
+        return false;
+    }
 
     if (matching != NULL){
         std::cout << "[DEBUG] Found matching server block for hostname: " << hostname << std::endl;
