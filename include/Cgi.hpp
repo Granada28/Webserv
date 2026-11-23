@@ -20,7 +20,7 @@
 #include <ctime>
 
 #define MAX_CGI_OUTPUT (128 * 1024 * 1024) // 128 MB
-#define CGI_CLIENT_TIMEOUT_SEC 5 // seconds without any CGI pipe activity
+#define CGI_CLIENT_TIMEOUT_SEC 30 // seconds without any CGI pipe activity
 
 //int test_waitpid(Client& cli); //for testing
 enum CgiState
@@ -38,10 +38,9 @@ struct CgiResponse
     void                                clear();
     bool                                cgi_keep_alive;
     int                                 cgi_statusCode;
-    std::string                         raw_headers; // Raw output from the CGI script, including headers and body
+    std::string                         cgi_headers_raw;
     std::string                         cgi_statusMessage;
     std::string                         cgi_body;
-    size_t                              body_offset;
     std::map<std::string, std::string>  cgi_headers;
 };
 
@@ -58,9 +57,9 @@ struct CgiProcess
     size_t      total_bytes_written;  //to childs  stdin
     size_t      total_bytes_read;     //from child stdout
 
-    bool        eof_reached;   // Set to true when read() == 0
-    bool        child_exited;  // Set to true when waitpid() > 0
-    std::string raw_output;
+    bool        eof_reached;	// Set to true when read() == 0
+    bool        child_exited;	// Set to true when waitpid() > 0
+    std::string raw_output;		// Raw output from the CGI script, including headers and body
     CgiResponse cgi_response;
 
     std::string script_path;

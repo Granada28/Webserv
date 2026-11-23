@@ -230,6 +230,7 @@ bool CgiHandler::parseHeaders(CgiResponse& cgi_response, const std::string& Head
     }
     std::cout << "[DEBUG] map size=" << cgi_response.cgi_headers.size() << std::endl;
     CgiHandler::parseKeepAlive(cgi_response.cgi_keep_alive, cgi_response.cgi_headers);
+	
     // RFC 3875 check: Must have at least Content-Type OR Location
     bool hasContentType = cgi_response.cgi_headers.find("content-type") != cgi_response.cgi_headers.end();
     bool hasLocation    = cgi_response.cgi_headers.find("location") != cgi_response.cgi_headers.end();
@@ -265,7 +266,6 @@ bool CgiHandler::parseHeaders(CgiResponse& cgi_response, const std::string& Head
 
 bool CgiHandler::splitHeadersBody(const std::string& raw_output, CgiResponse& cgi_response){
 
-    // std::cout << "[DEBUG] Raw CGI Output received from script:\n" << cli.cgi.raw_output << std::endl;
     // Find the end of header (== find the empty line). Scripts use \r\n or \n as line delimiter => "\r\n\r\n" or "\n\n" as empty line
     size_t header_end = raw_output.find("\r\n\r\n");
     size_t delim_len = 4;
@@ -279,9 +279,17 @@ bool CgiHandler::splitHeadersBody(const std::string& raw_output, CgiResponse& cg
         return false;
 
     std::cout << "[DEBUG CGI Parsing] CGI Output Header Block found. Header length: " << header_end << " bytes." << std::endl;
-    cgi_response.raw_headers = raw_output.substr(0, header_end);
+    cgi_response.cgi_headers_raw = raw_output.substr(0, header_end);
 
-    cgi_response.body_offset = header_end + delim_len;
+    size_t body_offset = header_end + delim_len;
+
+	if (body_offset <= raw_output.size()) {
+		cgi_response.cgi_body = raw_output.substr(body_offset);
+		std::cout << "[DEBUG CGI Parsing] CGI Output Body found. body.size():" << cgi_response.cgi_body.size() << std::endl;
+	} else {
+	    cgi_response.cgi_body.clear();
+	}
+
     return true;
 }
 
@@ -290,7 +298,7 @@ bool CgiHandler::parseCgiOutput(CgiResponse& cgi_response, const std::string& ra
 
     // std::cout << "[DEBUG CGI Parsing] Raw Output:" << std::endl << raw_output << std::endl;
     if (raw_output.empty()){
-        // std::cout << "[DEBUG CGI Parsing] Raw Output EMPTY" << std::endl;
+        std::cout << "[DEBUG CGI Parsing] Raw Output EMPTY" << std::endl;
         return false;
     }
     
@@ -298,7 +306,7 @@ bool CgiHandler::parseCgiOutput(CgiResponse& cgi_response, const std::string& ra
         return false; //invalid CGI output, send 502 Bad Gateway
         
     //Parse and validate HeaderBlock from cgi output
-    if(!CgiHandler::parseHeaders(cgi_response, cgi_response.raw_headers))
+    if(!CgiHandler::parseHeaders(cgi_response, cgi_response.cgi_headers_raw))
         return false;
     std::cout << "[DEBUG CGI Parsing] headers OK"<< std::endl;
 

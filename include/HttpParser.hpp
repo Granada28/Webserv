@@ -73,7 +73,7 @@ public:
     ~HttpParser();
 
     void                feed(const char* data, size_t len);
-    void                process();
+    void                process(int fd);
     void                reset();
 
     bool                chunked_or_length();
@@ -116,7 +116,7 @@ public:
 
     //body
     bool                parse_body_content_length();
-    bool                parse_body_chunked();
+    bool                parse_body_chunked(int fd);
 };
 
 #endif

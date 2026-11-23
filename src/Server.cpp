@@ -236,9 +236,9 @@ bool Server::respond(Client& cli)
 			cli._bytes_to_send = cli.response.raw_response.length();
 		}
 		sent = send(cli._client_fd, cli.response.raw_response.c_str() + cli._bytes_sent , cli._bytes_to_send - cli._bytes_sent, MSG_NOSIGNAL);
-		if (sent < 0)
+		if (sent <= 0)
 		{
-			// remove_client(cli._client_fd);//check whether to remove client or not, might be that one shouldnt remove it here even with the erro return
+			//remove_client(cli._client_fd);
 			return (false);
 		}
 		else
@@ -248,15 +248,16 @@ bool Server::respond(Client& cli)
 		}
 		if (cli._bytes_sent == cli._bytes_to_send)
 		{
+			std::cout << "[DEBUG] Finished sending response with status code:" << cli.response.statusCode << std::endl;
 			if (cli.keep_alive != true)
 			{
-				if (cli.discard_request_body)
-				{
-					shutdown(cli._client_fd, SHUT_WR);
-					cli.resetAfterResponding();
-					cli.registerEpoll(EPOLLIN);
-					return (true);
-				}
+				// if (cli.discard_request_body)
+				// {
+				// 	shutdown(cli._client_fd, SHUT_WR);
+				cli.resetAfterResponding();
+				// 	cli.registerEpoll(EPOLLIN);
+				// 	return (true);
+				// }
 				remove_client(cli._client_fd);
 				return (true);
 			}
@@ -265,13 +266,14 @@ bool Server::respond(Client& cli)
 				cli.resetAfterResponding();
 				cli.registerEpoll(EPOLLIN);
 				cli._last_activity = timestamp();
-				if (!cli.parser.InputBuffer().empty())
-					process_input_buffer(cli);
+				// if (!cli.parser.InputBuffer().empty())
+				// 	process_input_buffer(cli);
 				return (true);
 			}
 		}
 		return (true);
 	}
+	
 	// else if (!cli.response.is_ready)
 	// {
 	// 	std::cout << "Response is not ready" << std::endl;
@@ -574,7 +576,7 @@ void Server::timeoutMonitor(time_t now){
 		//Check cgi if client has active cgi
 		if (cli.cgi.state == CGI_RUNNING) {
 			cgiCheckTimeout(cli);
-			std::cout << "[DEBUG] CHECKING CGI TIMEOUT" << std::endl;
+			//std::cout << "[DEBUG] CHECKING CGI TIMEOUT" << std::endl;
 			continue; // Skip the regular idle socket check while CGI executes
 		}
 		else if(cli.cgi.state == CGI_ZOMBIE){ //Force Kill after eof (All fds are already unregistered)
