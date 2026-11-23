@@ -106,11 +106,28 @@
 
         <!-- CGI -->
         <div class="card">
-            <h2>⚙️ CGI Script</h2>
+            <h2>⚙️ CGI Scripts (Multi-CGI)</h2>
             <p style="color:var(--muted);font-size:.85rem;margin-bottom:1rem;">
-                Calls <code>/cgi-bin/test.py</code> via GET request.
+                Calls <code>/cgi-bin/test.py</code> (Python) or <code>/cgi-php/hello.php</code> (PHP).
             </p>
-            <button id="btnCgi">Run CGI</button>
+            <div style="display:flex;gap:.6rem;flex-wrap:wrap;">
+                <button id="btnCgi">Run Python CGI</button>
+                <button id="btnPhpCgi">Run PHP CGI</button>
+            </div>
+        </div>
+
+        <!-- Session & Cookies -->
+        <div class="card">
+            <h2>🍪 Session &amp; Cookies</h2>
+            <form id="sessionForm">
+                <label for="sessionUser">Session Username:</label>
+                <input type="text" id="sessionUser" placeholder="e.g. max" required>
+                <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
+                    <button type="submit">Save Name</button>
+                    <button type="button" id="btnCheckSession">Check</button>
+                    <button type="button" id="btnClearSession" class="btn-danger">Clear</button>
+                </div>
+            </form>
         </div>
 
         <!-- Quick links -->
@@ -118,7 +135,7 @@
             <h2>🔗 Routes &amp; Dirs</h2>
             <div class="links">
                 <a href="/uploads">📁 /uploads — Autoindex</a>
-                <a href="/old-page">↪️ /old-page — 301 Redirect</a>
+                <a href="/old">↪️ /old — 301 Redirect</a>
                 <a href="/notfound">❌ /notfound — 404 Test</a>
             </div>
         </div>
@@ -133,8 +150,17 @@
 
 <script>
 const con = document.getElementById('console');
-(function renderCookieMarker() {
+async function refreshSessionMarker() {
     const marker = document.getElementById('cookieMarker');
+    try {
+        const res = await fetch('/session');
+        if (res.ok) {
+            const s = await res.json();
+            marker.className = 'badge badge-ok';
+            marker.textContent = `🍪 Session: ${s.username} (${s.session_id}, visits: ${s.visits})`;
+            return s;
+        }
+    } catch (_) {}
     const cookies = {};
     document.cookie.split(';').forEach(part => {
         const idx = part.indexOf('=');
@@ -147,7 +173,9 @@ const con = document.getElementById('console');
         marker.className = 'badge badge-err';
         marker.textContent = '🍪 Cookies: None detected';
     }
-})();
+    return null;
+}
+refreshSessionMarker();
 function log(status, text) {
     const color = status >= 200 && status < 300 ? '#22c55e' : '#ef4444';
     con.innerHTML = `<span style="color:${color};font-weight:700">HTTP ${status}</span>\n\n` + escHtml(text);
@@ -179,6 +207,41 @@ document.getElementById('btnCgi').addEventListener('click', async () => {
     try {
         const res = await fetch('/cgi-bin/test.py');
         log(res.status, await res.text());
+    } catch(err) { con.textContent = 'Network error: ' + err.message; }
+});
+
+document.getElementById('btnPhpCgi').addEventListener('click', async () => {
+    try {
+        const res = await fetch('/cgi-php/hello.php?from=dashboard');
+        log(res.status, await res.text());
+    } catch(err) { con.textContent = 'Network error: ' + err.message; }
+});
+
+document.getElementById('sessionForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = document.getElementById('sessionUser').value.trim();
+    if (!name) return;
+    try {
+        const res = await fetch('/session', { method: 'POST', body: name });
+        log(res.status, await res.text());
+        refreshSessionMarker();
+    } catch(err) { con.textContent = 'Network error: ' + err.message; }
+});
+
+document.getElementById('btnCheckSession').addEventListener('click', async () => {
+    try {
+        const res = await fetch('/session');
+        log(res.status, await res.text());
+    } catch(err) { con.textContent = 'Network error: ' + err.message; }
+});
+
+document.getElementById('btnClearSession').addEventListener('click', async () => {
+    try {
+        const res = await fetch('/session', { method: 'DELETE' });
+        log(res.status, await res.text());
+        const marker = document.getElementById('cookieMarker');
+        marker.className = 'badge badge-err';
+        marker.textContent = '🍪 Session cleared';
     } catch(err) { con.textContent = 'Network error: ' + err.message; }
 });
 </script>
