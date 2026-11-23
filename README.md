@@ -147,8 +147,9 @@ server {
   curl -i http://127.0.0.1:8080/
   curl -i http://127.0.0.1:8080/files/
 
-  # Upload & delete
+  # Upload, retrieve & delete
   curl -i -X POST --data "hello 42" http://127.0.0.1:8080/uploads/demo.txt
+  curl -i http://127.0.0.1:8080/uploads/demo.txt
   curl -i -X DELETE http://127.0.0.1:8080/uploads/demo.txt
 
   # Multi-CGI (Python & PHP)
@@ -168,9 +169,9 @@ server {
   ```
 - **Chunked & large CGI Python test suites** (against `config/default.conf` on port `8080`):
   ```bash
-  python3 Jtest_chunked.py
-  python3 Jtest_large_cgi.py
-  python3 big_request_body_CGI.py
+  python3 tests/judith_tests/Jtest_chunked.py
+  python3 tests/judith_tests/Jtest_large_cgi.py
+  python3 tests/judith_tests/big_request_body_CGI.py
   ```
 - **Stress test with Siege**:
   ```bash
@@ -180,3 +181,22 @@ server {
   ```bash
   ulimit -n 1024 && valgrind --leak-check=full --track-fds=yes ./webserv config/default.conf
   ```
+
+---
+
+## Resources
+
+### References
+
+- [RFC 9110 / RFC 7230 — HTTP/1.1 Semantics, Message Syntax, and Routing](https://datatracker.ietf.org/doc/html/rfc7230)
+- [RFC 3875 — The Common Gateway Interface (CGI/1.1)](https://datatracker.ietf.org/doc/html/rfc3875)
+- [RFC 6265 — HTTP State Management Mechanism (Cookies)](https://datatracker.ietf.org/doc/html/rfc6265)
+- [Linux `epoll(7)` Manual Page](https://man7.org/linux/man-pages/man7/epoll.7.html)
+- [NGINX Configuration &amp; Directive Reference](https://nginx.org/en/docs/)
+- [Beej&#39;s Guide to Network Programming](https://beej.us/guide/bgnet/)
+
+### AI Usage
+
+AI assistance was used selectively during development, debugging, and documentation for the following specific tasks and modules:
+
+- **Code cleanup, testing & documentation**: Auditing for unused functions and non-allowed symbols, writing Python test scripts (`tests/judith_tests/Jtest_chunked.py`, `tests/judith_tests/Jtest_large_cgi.py`, `tests/judith_tests/big_request_body_CGI.py`), verifying compliance against the 42 subject and evaluation scale, and drafting `README.md`.
