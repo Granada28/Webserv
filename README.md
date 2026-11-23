@@ -4,41 +4,41 @@
 
 ## Description
 
-**Webserv** is a lightweight, non-blocking HTTP/1.1 web server written in **C++98** without external libraries. Inspired by NGINX, its goal is to implement the core mechanics of HTTP server architecture from scratch: socket multiplexing via Linux `epoll`, incremental HTTP request parsing, NGINX-style configuration and route matching, static file serving, file uploads and deletions, directory autoindexing, HTTP redirections, and asynchronous CGI execution.
+**Webserv** is a lightweight, non-blocking HTTP/1.1 web server written in **C++98** without external libraries. Inspired by NGINX, its goal is to implement the core mechanics of an HTTP server from scratch: single-loop socket multiplexing via Linux `epoll`, incremental HTTP request parsing, NGINX-style virtual host and route matching, static file serving, file uploads and deletions, directory autoindexing, HTTP redirections, asynchronous full-duplex CGI execution, and session/cookie management.
 
 ### Features
 
-- **Single-loop non-blocking I/O**: One `epoll_wait()` event loop (`Server::epollLoop()`) monitors all listening sockets, active client connections, and CGI stdin/stdout pipes simultaneously for both read (`EPOLLIN`) and write (`EPOLLOUT`) readiness.
-- **Multi-port & Virtual Hosting**: Listens on multiple `host:port` pairs concurrently and selects matching `server` blocks using the `Host` header (`server_name`).
+- **Single-loop non-blocking I/O**: One `epoll_wait()` event loop (`Server::epollLoop()`) monitors all listening sockets, active client connections, and CGI stdin/stdout pipes simultaneously for both read (`EPOLLIN`) and write (`EPOLLOUT`) readiness, paired with periodic non-blocking sweeps (`Server::timeoutMonitor()`).
+- **Multi-port & Virtual Hosting**: Listens on multiple `host:port` endpoints concurrently and selects matching `server` blocks using the `Host` header (`server_name`), with first-matching-port fallback.
 - **HTTP/1.1 Protocol Support**:
-  - Methods: `GET`, `POST`, `DELETE`, `HEAD` (returns `501 Not Implemented` for unsupported methods and `405 Method Not Allowed` with an `Allow` header when disallowed on a route).
-  - Persistent connections (`Connection: keep-alive` / `close`) and HTTP pipelining.
-  - Incremental `Content-Length` and `Transfer-Encoding: chunked` body parsing (including chunk extensions and split TCP packets).
-  - Accurate HTTP status codes and custom `error_page` files with built-in HTML fallback pages when no custom page is configured.
-- **Routing & Static Content**:
+  - Supports configured route methods `GET`, `POST`, and `DELETE` (plus header-only `HEAD` framing support; returns `501 Not Implemented` for unsupported methods and `405 Method Not Allowed` with an `Allow` header when disallowed on a route).
+  - Persistent connections (`Connection: keep-alive` / `close`), HTTP request pipelining, and graceful drain mode for `413 Payload Too Large` rejections.
+  - Incremental `Content-Length` and `Transfer-Encoding: chunked` body parsing (supporting chunk extensions, overflow protection, and split TCP reads).
+  - Configurable `error_page` files with built-in HTML fallback error responses across HTTP status codes.
+- **Routing, Validation & Static Content**:
   - Longest-prefix `location` matching with per-location `root`, `index`, `autoindex` (`on`/`off`), `allowed_methods`, `client_max_body_size`, `upload_store`, and HTTP `return` redirects (`301`/`302`).
-  - URI percent-decoding and path normalization to reject path traversal (`/../` -> `400 Bad Request`).
-- **Asynchronous Full-Duplex CGI**:
-  - Executes CGI scripts in a child process (`fork()` + `chdir()` into script directory + `execve()`) with non-blocking stdin/stdout pipes registered in `epoll`.
-  - Streams large request and response payloads (tested up to 100 MB+) without deadlocking or blocking other clients, handles CGI timeouts (`504 Gateway Timeout`) and crashes (`502 Bad Gateway`), and reaps finished child processes without zombies.
+  - URI percent-decoding and path normalization rejecting directory traversal (`/../` -> `400 Bad Request`).
+  - Strict dotted-decimal IPv4 (`isValidIPv4()`) and port range (`1–65535`) validation on `listen` directives.
+- **Asynchronous Full-Duplex CGI & Memory Efficiency**:
+  - Executes CGI programs in forked child processes (`fork()` + `chdir()` into the script directory + `execve()`) using non-blocking stdin/stdout pipes registered in `epoll`.
+  - Streams large request and response payloads (100 MB+) using zero-copy CGI body offsets (`body_offset`), eager request-body release during `writeCgi()`, and C++98 `swap-to-shrink` above 64 KiB on keep-alive buffers.
+  - Enforces activity-based CGI timeouts (`504 Gateway Timeout`), handles crashes or malformed CGI headers (`502 Bad Gateway`), and reaps finished child processes without zombies.
 - **Bonus Features**:
-  - **Cookies & Session Management**: Parses incoming `Cookie` headers into `HttpRequest::cookies`, sets multiple `Set-Cookie` headers via `Response::addCookie()`, forwards CGI `Set-Cookie` headers, and tracks browser visit counts with a live indicator in `www/index.html`.
-  - **Multiple CGI Systems**: Supports interpreted CGI scripts (Python `/usr/bin/python3` for `.py`), compiled CGI test binaries (`./cgi_tester` for `.bla`), and directly executable `.cgi` binaries.
+  - **Cookies & Server-Side Session Management**: Parses incoming `Cookie` headers into `HttpRequest::cookies`, emits multiple `Set-Cookie` headers via `Response::addCookie()`, forwards CGI `Set-Cookie` headers, and serves an in-memory `/session` endpoint (`GET`, `POST`, `DELETE`) backed by `Server::_sessions` with an `HttpOnly` session cookie (`webserv_sid`), automatic 1-hour expiry, interactive controls in `www/index.html`, and a PHP cookie counter demo in `www/cgi-php/cookie_session.php`.
+  - **Multiple CGI Systems**: Supports Python CGI (`/usr/bin/python3`, `.py`), PHP CGI (`/usr/bin/php-cgi`, `.php`), compiled CGI test binaries (`./cgi_tester`, `.bla`), and directly executable `.cgi` binaries.
 
----
+### Technical Choices & Architecture
 
-## Technical Choices & Architecture
-
-| Component                     | Files                                                                                                                     | Responsibility                                                                                                                                                           |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Entrypoint**          | `src/main.cpp`                                                                                                          | Parses CLI config path (defaults to `config/tester.conf`), validates config, configures `SIGINT`/`SIGPIPE`, binds listeners, runs main loop                        |
-| **Config Parser**       | `src/ConfigParser.cpp`, `include/ConfigParser.hpp`                                                                    | Tokenizes and validates `server { }` and `location { }` blocks, checks duplicate `host:port` + `server_name`, resolves best-matching server/location             |
-| **Event Loop & Server** | `src/Server.cpp`, `include/Server.hpp`                                                                                | Manages `_epoll_fd`, `_listen_ports`, `_client_map`, `_cgi_map`, `_zombies`, idle/CGI timeouts, partial `send()` responses, `POST` uploads, and `DELETE` |
-| **HTTP Parser**         | `src/httpParser.cpp`, `include/HttpParser.hpp`                                                                        | Non-blocking state machine (`PS_REQUEST_LINE` -> `PS_HEADERS` -> `PS_BODY_*` -> `PS_COMPLETE`), URI decoding/normalization, cookie parsing, chunked decoding     |
-| **Request Dispatch**    | `src/handleClientRead.cpp`, `src/client.cpp`                                                                          | Enforces allowed methods, redirects, per-location `client_max_body_size`, static/CGI/directory/upload classification                                                   |
-| **Autoindex & Index**   | `src/Autoindex.cpp`, `include/Autoindex.hpp`                                                                          | Serves directory `index` files or generates sorted, XSS-escaped HTML directory listings                                                                                |
-| **Response & Errors**   | `src/Responder.cpp`, `include/Responder.hpp`                                                                          | Serializes status lines, headers, `Set-Cookie` headers, redirects, custom/default error pages, and CGI outputs                                                         |
-| **CGI Handler**         | `src/cgiStart.cpp`, `src/CgiReadOutput.cpp`, `src/cgiHelper.cpp`, `src/cgiOutputParsing.cpp`, `include/Cgi.hpp` | Builds RFC 3875 environment (`PATH_INFO`, `QUERY_STRING`, `HTTP_*`), forks/execs in script dir, streams stdin/stdout via `epoll`, parses CGI headers             |
+| Component                               | Files                                                                                                                     | Responsibility                                                                                                                                                                     |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Entrypoint & Shared Constants** | `src/main.cpp`, `include/tempMono.hpp`                                                                                | Parses CLI config path (defaults to `config/tester.conf`), validates configuration, sets `SIGINT`/`SIGPIPE`, binds listeners, defines shared limits/globals, runs event loop |
+| **Config Parser**                 | `src/ConfigParser.cpp`, `include/ConfigParser.hpp`                                                                    | Tokenizes and validates `server { }` and `location { }` blocks, enforces strict IPv4/port syntax and duplicate `server_name` checks, resolves matching servers and locations |
+| **Event Loop & Server**           | `src/Server.cpp`, `include/Server.hpp`                                                                                | Manages `_epoll_fd`, `_listen_ports`, `_client_map`, `_cgi_map`, `_zombies`, `_sessions`, partial `send()`, timeouts, `POST` uploads, `DELETE`, and `/session` |
+| **HTTP Parser**                   | `src/httpParser.cpp`, `include/HttpParser.hpp`                                                                        | Non-blocking state machine (`PS_REQUEST_LINE` -> `PS_HEADERS` -> `PS_BODY_*` -> `PS_COMPLETE`), URI decoding/normalization, cookie parsing, direct hex chunked decoding    |
+| **Client State & Dispatch**       | `src/handleClientRead.cpp`, `src/client.cpp`, `include/Client.hpp`                                                  | Holds per-connection state, selects virtual host and `client_max_body_size`, checks allowed methods and redirects, classifies static/CGI/directory/upload/delete targets         |
+| **Autoindex & Index**             | `src/Autoindex.cpp`, `include/Autoindex.hpp`                                                                          | Serves configured `index` files or generates sorted, HTML-escaped directory listings                                                                                             |
+| **Response & Errors**             | `src/Responder.cpp`, `include/Responder.hpp`                                                                          | Serializes HTTP status lines, headers, `Set-Cookie` headers, redirects, custom/default error pages, and zero-copy CGI responses                                                  |
+| **CGI Handler**                   | `src/cgiStart.cpp`, `src/CgiReadOutput.cpp`, `src/cgiHelper.cpp`, `src/cgiOutputParsing.cpp`, `include/Cgi.hpp` | Builds RFC 3875 environment (`SCRIPT_FILENAME`, `PATH_INFO`, `QUERY_STRING`, `HTTP_*`), forks/execs in script dir, streams pipes via `epoll`, parses CGI headers         |
 
 ---
 
@@ -46,9 +46,10 @@
 
 ### Prerequisites
 
-- Linux with `c++` (GCC/Clang supporting `-std=c++98`) and `make`
+- Linux with `c++` (GCC or Clang supporting `-std=c++98`) and `make`
 - `python3` (for `.py` CGI scripts)
-- Optional testing tools: `curl`, `siege`, `valgrind`, and 42's `./tester` / `./cgi_tester`
+- `php-cgi` (optional, for `/cgi-php` PHP CGI bonus scripts)
+- Optional testing tools: `curl`, `siege`, `valgrind`, and 42's `./tester` / `./cgi_tester` binaries
 
 ### Compilation
 
@@ -56,12 +57,12 @@
 make
 ```
 
-Available `Makefile` targets:
+Available `Makefile` targets (compiled with `-Wall -Wextra -Werror -std=c++98 -Iinclude -g`):
 
-- `all` / `webserv`: Build the `webserv` executable (`-Wall -Wextra -Werror -std=c++98`)
+- `all` / `webserv`: Build the `webserv` executable
 - `clean`: Remove object files (`obj/`)
 - `fclean`: Remove object files and `webserv`
-- `re`: Clean rebuild
+- `re`: Full clean rebuild
 
 ### Execution
 
@@ -71,7 +72,7 @@ Run with a specific configuration file:
 ./webserv config/default.conf
 ```
 
-Or run without arguments (uses the default configuration path in `src/main.cpp`):
+Or run without arguments (defaults to `config/tester.conf` in `src/main.cpp`):
 
 ```bash
 ./webserv
@@ -79,14 +80,18 @@ Or run without arguments (uses the default configuration path in `src/main.cpp`)
 
 Stop the server cleanly at any time with `Ctrl+C` (`SIGINT`).
 
-### Configuration Example
+### Configuration
+
+`webserv` uses an NGINX-inspired block syntax (`server { ... }` and `location <path> { ... }`). `listen` directives accept either a bare port (`8080`) or a strict dotted-decimal IPv4 address and port (`127.0.0.1:8080`); hostnames such as `localhost` are rejected in `listen`.
+
+Example based on `config/default.conf`:
 
 ```nginx
 server {
-    listen       127.0.0.1:8080;
-    server_name  localhost;
-    root         ./www;
-    client_max_body_size 100M;
+    listen               127.0.0.1:8080;
+    server_name          localhost webserv.local;
+    root                 ./www;
+    client_max_body_size 101M;
 
     error_page 404 /errors/404.html;
 
@@ -96,10 +101,17 @@ server {
         autoindex       off;
     }
 
+    location /files {
+        allowed_methods GET;
+        autoindex       on;
+    }
+
     location /uploads {
-        allowed_methods POST DELETE;
-        root            ./www/uploads;
-        upload_store    ./www/uploads;
+        allowed_methods      GET POST DELETE;
+        root                 ./www/uploads;
+        upload_store         ./www/uploads;
+        autoindex            on;
+        client_max_body_size 50M;
     }
 
     location /cgi-bin {
@@ -108,25 +120,53 @@ server {
         cgi_pass        /usr/bin/python3;
         cgi_ext         .py;
     }
+
+    location /cgi-php {
+        allowed_methods GET POST;
+        root            ./www/cgi-php;
+        cgi_pass        /usr/bin/php-cgi;
+        cgi_ext         .php;
+    }
+
+    location /session {
+        allowed_methods GET POST DELETE;
+    }
+
+    location /old {
+        return 301 /;
+    }
 }
 ```
 
 ### Testing
 
-- **Browser dashboard** (with `config/default.conf`): open `http://127.0.0.1:8080/` to test file upload (`POST`), deletion (`DELETE`), Python CGI, directory listing, redirects, error pages, and the cookie visit counter.
-- **Basic `curl` checks**:
+- **Browser dashboard** (with `config/default.conf`): open `http://127.0.0.1:8080/` to interactively test file uploads (`POST`), deletions (`DELETE`), Python CGI, PHP CGI, server-side sessions and cookies, routes, redirects, and custom error pages.
+- **Basic & bonus `curl` checks**:
   ```bash
+  # Static file & autoindex
   curl -i http://127.0.0.1:8080/
+  curl -i http://127.0.0.1:8080/files/
+
+  # Upload & delete
   curl -i -X POST --data "hello 42" http://127.0.0.1:8080/uploads/demo.txt
   curl -i -X DELETE http://127.0.0.1:8080/uploads/demo.txt
+
+  # Multi-CGI (Python & PHP)
   curl -i "http://127.0.0.1:8080/cgi-bin/test.py?user=42"
+  curl -i "http://127.0.0.1:8080/cgi-php/hello.php?from=curl"
+
+  # Server-side sessions & cookies
+  curl -i -c cookies.txt -X POST --data "max" http://127.0.0.1:8080/session
+  curl -i -b cookies.txt http://127.0.0.1:8080/session
+  curl -i -b cookies.txt -X DELETE http://127.0.0.1:8080/session
+  curl -i -c cookies.txt -b cookies.txt http://127.0.0.1:8080/cgi-php/cookie_session.php
   ```
 - **Official 42 tester**:
   ```bash
   ./webserv config/tester.conf
   ./tester http://localhost:8080
   ```
-- **Chunked & large CGI Python test suites** (with `config/default.conf` on port `8080`):
+- **Chunked & large CGI Python test suites** (against `config/default.conf` on port `8080`):
   ```bash
   python3 Jtest_chunked.py
   python3 Jtest_large_cgi.py
@@ -136,26 +176,7 @@ server {
   ```bash
   siege -b -t 30s -c 50 http://127.0.0.1:8080/files/sample.txt
   ```
-- **Memory & FD leak check**:
+- **Memory & FD leak check** (`ulimit -n 1024` avoids Valgrind FD-table overhead on systems with high default limits):
   ```bash
-  valgrind --leak-check=full --track-fds=yes ./webserv config/default.conf
+  ulimit -n 1024 && valgrind --leak-check=full --track-fds=yes ./webserv config/default.conf
   ```
-
----
-
-## Resources
-
-### References
-
-- [RFC 9110 / RFC 7230 — HTTP/1.1 Message Syntax and Routing](https://datatracker.ietf.org/doc/html/rfc7230)
-- [RFC 3875 — The Common Gateway Interface (CGI/1.1)](https://datatracker.ietf.org/doc/html/rfc3875)
-- [RFC 6265 — HTTP State Management Mechanism (Cookies)](https://datatracker.ietf.org/doc/html/rfc6265)
-- [Linux `epoll(7)` Manual Page](https://man7.org/linux/man-pages/man7/epoll.7.html)
-- [NGINX Configuration &amp; Directive Reference](https://nginx.org/en/docs/)
-- [Beej&#39;s Guide to Network Programming](https://beej.us/guide/bgnet/)
-
-### AI Usage
-
-AI assistance was used selectively during development and review for the following tasks and modules:
-
-- **Testing & documentation**: Writing Python verification scripts (`Jtest_chunked.py`, `Jtest_large_cgi.py`, `big_request_body_CGI.py`), auditing compliance against `Webserv_subject.pdf` and `webserv.pdf`, and drafting documentation (`README.md`, `EVALUATION_WALKTHROUGH.md`, `COOKIES_EXPLANATION.txt`).
