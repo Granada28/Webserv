@@ -64,7 +64,7 @@ void Server::cgi_check_child_exit(Client& cli) {
     }
     else if (r == 0)
     { 
-        std::cout << "[DEBUG] CGI child process is still running." << std::endl;
+        //std::cout << "[DEBUG] CGI child process is still running." << std::endl;
         cgi.child_exited = false;
     }
 }
@@ -131,7 +131,7 @@ void Server::readCgi(Client& cli)
         cli.cgiFail(502, _cgi_map);
         return;
     }
-    std::cout << "[DEBUG] CGI bytes read: " << bytes_read << std::endl;
+    // std::cout << "[DEBUG] CGI bytes read: " << bytes_read << std::endl;
 }
 
 /*

@@ -130,7 +130,7 @@ bool Responder::send_response(HttpRequest& req)
 	(void) req;
 	// std::cout << "URI PATH IS:" << req.uri.path << "<END" << std::endl;
 	make_response();
-	std::cout << _http_time << std::endl;
+	//std::cout << _http_time << std::endl;
 	return (false);
 }
 
@@ -393,8 +393,7 @@ bool Client::cgiCreateResponse(){
         return false; //invalid CGI output, send 502 Bad Gateway  // 502 for gateway/process communication failures. The Server could not communicate with the CGI process (Gateway) properly. = 502 Bad Gateway
     }
     std::cout << "[DEBUG] Request body size: " << parser.request.body.size()
-          << " | Bytes written to CGI stdin: " << cgi.total_bytes_written
-          << " | CGI response body size: " << cgi.cgi_response.cgi_body.size()
+          << " | CGI response body size (Headers not included): " << cgi.cgi_response.cgi_body.size()
           << " | First 20 chars: [" << cgi.cgi_response.cgi_body.substr(0, 20) << "]" << std::endl;
     response.reset();
 
@@ -414,20 +413,25 @@ bool Client::cgiCreateResponse(){
         response.headers["content-type"] = "text/html";}
 
     // 3. Body = everything after the CGI header block (avoid copying big outputs)
-    size_t body_start = cgi.cgi_response.body_offset;
-    size_t body_size = cgi.raw_output.size() - body_start;
-    response.headers["content-length"] = intoToString(body_size);
+    //size_t body_start = cgi.cgi_response.body_offset;
+    //size_t body_size = cgi.raw_output.size() - body_start;
+    response.headers["content-length"] = intoToString(cgi.cgi_response.cgi_body.size());
     if (!cgi.cgi_response.cgi_keep_alive)
         keep_alive = false;
     response.headers["connection"] = keep_alive ? "keep-alive" : "close";
 
     response.serialize(); // status line + headers (body is empty)
-    response.raw_response.append(cgi.raw_output, body_start, std::string::npos);
+    //response.raw_response.append(cgi.raw_output, body_start, std::string::npos);
+	response.raw_response.append(cgi.cgi_response.cgi_body);
     std::string().swap(cgi.raw_output);
     std::string().swap(parser.request.body);
 
-    std::cout << "[DEBUG] Ready to send http response from cgi output (" << response.raw_response.size() << " bytes)" << std::endl;
-    this->registerEpoll(EPOLLOUT);
+
+    std::cout << "[DEBUG] Ready to send http response from cgi output." 
+	<< "Raw response size:" << response.raw_response.size() << " bytes)" << std::endl
+    << "Cgi response status code: "<< response.statusCode << std::endl
+	<< "Cgi response keep alive:  "<< this->keep_alive << std::endl;
+	this->registerEpoll(EPOLLOUT);
     return true;
 }
 

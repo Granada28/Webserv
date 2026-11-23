@@ -190,21 +190,23 @@ bool Client::virtual_hosting(){
         return false;
     }
 
-    if (matching != NULL){
-        std::cout << "[DEBUG VIRTUAL HOSTING] Found matching server block for hostname: " << hostname << std::endl;
-        _serverBlock = matching;
-    }
-    else
-        std::cout << "[DEBUG VIRTUAL HOSTING]  No matching server block for hostname: " << hostname << ". Using default server block for port: " << _server_port << std::endl;
-  
-    parser.setMaxBodySize(_serverBlock->client_max_body_size); 
+   _serverBlock = matching;
+   
+   const LocationBlock* loc = ConfigParser::findLocation(*matching, parser.request.path);
+
+   if (loc != NULL && loc->has_max_body_size == true){
+       parser.setMaxBodySize(loc->client_max_body_size);
+   }else{
+       parser.setMaxBodySize(_serverBlock->client_max_body_size); //get the ServerBlocks maxBody Size
+   }
     return true;
 }
 
 static timespec timestamp()
 {
     timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
+    ts.tv_sec = std::time(NULL);
+    ts.tv_nsec = 0;
     return ts;
 }
 

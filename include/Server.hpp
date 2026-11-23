@@ -77,6 +77,7 @@ class Server
 
 		void	handlePost(Client& cli, const LocationBlock* loc);
 		void	handleDelete(Client& cli);
+		void	handlePlainPost(Client& cli);
 
 		//Monitor CGi Process
 		bool cgiAddToEpoll(const int& client_fd, const int& pipe_fd, uint32_t events);

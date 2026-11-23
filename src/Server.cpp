@@ -6,16 +6,17 @@
 
 
 /**
- * @brief Util function that returns "timespec" struct with safe to use time unlike gettimeofday()
+ * @brief Util function that returns a "timespec" struct populated via std::time()
 */
 timespec timestamp()
 {
 	timespec	ts;
 
-	if (clock_gettime(CLOCK_MONOTONIC, &ts) == -1)
-		throw std::runtime_error("Clock gettime error in timestamp()");
-	else
-		return (ts);
+	ts.tv_sec = std::time(NULL);
+	ts.tv_nsec = 0;
+	if (ts.tv_sec == static_cast<time_t>(-1))
+		throw std::runtime_error("time error in timestamp()");
+	return (ts);
 }
 
 /**
@@ -298,15 +299,16 @@ bool Server::respond(Client& cli)
 		}
 		if (cli._bytes_sent == cli._bytes_to_send)
 		{
+			std::cout << "[DEBUG] Finished sending response with status code:" << cli.response.statusCode << std::endl;
 			if (cli.keep_alive != true)
 			{
-				if (cli.discard_request_body)
-				{
-					shutdown(cli._client_fd, SHUT_WR);
-					cli.resetAfterResponding();
-					cli.registerEpoll(EPOLLIN);
-					return (true);
-				}
+				// if (cli.discard_request_body)
+				// {
+				// 	shutdown(cli._client_fd, SHUT_WR);
+				cli.resetAfterResponding();
+				// 	cli.registerEpoll(EPOLLIN);
+				// 	return (true);
+				// }
 				remove_client(cli._client_fd);
 				return (true);
 			}
@@ -315,13 +317,14 @@ bool Server::respond(Client& cli)
 				cli.resetAfterResponding();
 				cli.registerEpoll(EPOLLIN);
 				cli._last_activity = timestamp();
-				if (!cli.parser.InputBuffer().empty())
-					process_input_buffer(cli);
+				// if (!cli.parser.InputBuffer().empty())
+				// 	process_input_buffer(cli);
 				return (true);
 			}
 		}
 		return (true);
 	}
+	
 	// else if (!cli.response.is_ready)
 	// {
 	// 	std::cout << "Response is not ready" << std::endl;
@@ -428,6 +431,16 @@ void	Server::handleDelete(Client& cli)
 	cli.response.reset();
 	cli.response.statusCode = "204";
 	cli.response.statusMessage = "No Content";
+	cli.response.headers["Content-Length"] = "0";
+	cli.response.serialize();
+	cli.registerEpoll(EPOLLOUT);
+}
+
+void	Server::handlePlainPost(Client& cli)
+{
+	cli.response.reset();
+	cli.response.statusCode = "200";
+	cli.response.statusMessage = "OK";
 	cli.response.headers["Content-Length"] = "0";
 	cli.response.serialize();
 	cli.registerEpoll(EPOLLOUT);
@@ -615,7 +628,7 @@ void Server::timeoutMonitor(time_t now){
 		//Check cgi if client has active cgi
 		if (cli.cgi.state == CGI_RUNNING) {
 			cgiCheckTimeout(cli);
-			std::cout << "[DEBUG] CHECKING CGI TIMEOUT" << std::endl;
+			//std::cout << "[DEBUG] CHECKING CGI TIMEOUT" << std::endl;
 			continue; // Skip the regular idle socket check while CGI executes
 		}
 		else if(cli.cgi.state == CGI_ZOMBIE){ //Force Kill after eof (All fds are already unregistered)

@@ -65,46 +65,8 @@ void Server::serve_directory(Client& cli, const std::string& targetPath, const L
     (void)loc;
     Autoindex::autoindex_response(cli, loc);
 
-    // 1. Hardcoded HTML body
-    // std::string body = 
-    //     "<!DOCTYPE html>\n"
-    //     "<html>\n"
-    //     "<head>\n"
-    //     "  <title>Webserv Test</title>\n"
-    //     "  <link rel=\"icon\" href=\"data:,\">\n"
-    //     "</head>\n" 
-    //     "<body>\n"
-    //     "  <h1>Hello from webserv serve_directory!</h1>\n"
-    //     "  <p>Path requested: " + cli.parser.request.path + "</p>\n"
-    //     "  <p>Target path on disk: " + cli.targetPath() + "</p>\n"
-    //     "</body>\n"
-    //     "</html>\n";
-
-    // 2. Build HTTP/1.1 response string
-    // std::ostringstream response;
-    // response << "HTTP/1.1 200 OK\r\n";
-    // response << "Content-Type: text/html\r\n";
-    // response << "Content-Length: " << body.size() << "\r\n"; //response << "Connection: keep-alive\r\n";
-    // response << "Connection: close\r\n";// Closes connection so the browser renders immediately
-    // response << "\r\n";
-    // response << body;
-
-    // std::string res_str = response.str();
-    // cli.response.raw_response = res_str;
-    // cli.response.is_ready = true; //this is just here as an example to test respond
-    // this->respond(cli);
-
-    // 3. Send raw response to the client socket (using cli.fd or whatever your socket member is named)
-    // this->respond(cli);
-
-    // send(cli._client_fd, res_str.c_str(), res_str.size(), 0);
     std::cout << "[DEBUG] Sent directory response to client fd: " << cli._client_fd << std::endl;
-    
-    // 4. Clean up connection for testing
-    // Remove from epoll and close socket so the browser stops its loading spinner
-    //epoll_ctl(this->_epoll_fd, EPOLL_CTL_DEL, cli._client_fd, NULL);
-    // close(cli._client_fd);
-    // this->_client_map.erase(cli._client_fd);
+
 }
 
 // ────────────────────────────────────────────────────────────────────────
@@ -154,25 +116,7 @@ void Server::serve_static_file(Client& cli, const std::string& targetPath)
 
     std::cout << "[DEBUG] Prepared static file response for client fd: " << cli._client_fd << std::endl;
     std::cout << "[DEBUG] Response size: " << cli.response.raw_response.size() << " bytes" << std::endl;
-    // std::cout << "[DEBUG] Raw response: " << cli.response.raw_response << std::endl;
 
-    //exit(0); // For testing, exit after sending the response. In production, you would return to the event loop.
-    
-    // this->respond(cli);
-    //replaced send with respond, static file isnt implemented yet so test whether it actualyl properly works
-    // send(cli._client_fd, cli.response.raw_response.c_str(), cli.response.raw_response.size(), 0);
-
-    // // In an event-driven server (epoll/kqueue/select):
-    // // Append to client's send buffer rather than blocking on send() directly:
-    // epoll_event event;
-    // event.events = EPOLLOUT | EPOLLET; // Edge-triggered write
-    // event.data.fd = cli._client_fd;
-    // // Add the client to the epoll set
-    // epoll_ctl(this->_epoll_fd, EPOLL_CTL_ADD, cli._client_fd, &event);
-    // Turn on EPOLLOUT for this client so your main loop sends it when writable
-    
-    // return to epoll event loop with client fd registered for EPOLLOUT to send the response
-    // at this point, we dont want to recv any more data from the client! only serve epollout events
     cli.registerEpoll(EPOLLOUT);
 
 }
@@ -209,6 +153,12 @@ void Server::serve_target(Client& cli, ResourceType type, const LocationBlock* l
       std::cout << "[DEBUG] DELETE Request: " << cli.targetPath() << std::endl;
       this->handleDelete(cli);
       break;
+    
+    case RES_POST_PLAIN:
+      std::cout << "[DEBUG] SIMPLE Post Request: " << cli.targetPath() << std::endl;
+      this->handlePlainPost(cli);
+      break;
+
 
     case RES_ERROR:
       std::cout << "[ERROR] Requested Path was not valid in inspecr_target(). Status: " << cli.statusCode() << " " << std::endl;
@@ -253,12 +203,10 @@ void Client::inspect_target(const LocationBlock* loc, const std::string& target_
     if (this->check_cgi(loc))
         return;
 
-    // Plain POST endpoint without upload_store (e.g. /post_body)
     if (parser.request.method == "POST")
     {
-        _targetPath = target_path;
         _statusCode = 200;
-        _type = RES_UPLOAD;
+        _type = RES_POST_PLAIN; //just send back 200 OK, do nothing else. "The client sent data to this endpoint; I received and validated the body (including checking client_max_body_size), and I accept it."
         return;
     }
 
@@ -366,15 +314,15 @@ void Server::process_input_buffer(Client& cli){
 
 	while (true)
     {
-        cli.parser.process();
+		cli.parser.process(cli._client_fd);
 
         if (cli.parser.parseState() == PS_ERROR)
         {
             std::cerr << "[ERROR] HTTP Request Parsing Failed at Request Line" << std::endl;
             std::cout << "[ERROR] Send error response\n";
-            if (cli.parser.errorCodeParser() == 413) {
-                cli.discard_request_body = true;
-            }
+            // if (cli.parser.errorCodeParser() == 413) {
+            //     cli.discard_request_body = true;
+            // }
             cli.sendErrorResponse(cli.parser.errorCodeParser());
             return;
         }
@@ -382,22 +330,17 @@ void Server::process_input_buffer(Client& cli){
         if (cli.parser.parseState() == PS_HEADERS_COMPLETE)
         {
             if(!cli.virtual_hosting()){
-                std::cout << cli.parser.errorCodeParser() << '\n';
+                //std::cout << cli.parser.errorCodeParser() << '\n';
                 std::cerr << "[ERROR] HTTP Request Parsing Failed at Virtual Hosting" << std::endl;
                 cli.sendErrorResponse(400); // Bad Request
                 return;
             }
-            {
-                const LocationBlock* loc = ConfigParser::findLocation(cli.getServerBlock(), cli.parser.request.path);
-                if (loc != NULL && loc->client_max_body_size > 0)
-                    cli.parser.setMaxBodySize(loc->client_max_body_size);
-            }
             cli.parser.chunked_or_length();
             if (cli.parser.parseState() == PS_ERROR){
                 std::cerr << "[ERROR] HTTP Request Parsing Failed at Chunked or Length" << std::endl;
-                if (cli.parser.errorCodeParser() == 413) {
-                    cli.discard_request_body = true;
-                }
+                // if (cli.parser.errorCodeParser() == 413) {
+                //     cli.discard_request_body = true;
+                // }
                 cli.sendErrorResponse(cli.parser.errorCodeParser() ); // Bad Request
                 return;
             }

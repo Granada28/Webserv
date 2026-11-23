@@ -50,10 +50,9 @@ void CgiResponse::clear()
 {
     cgi_keep_alive = true;
     cgi_statusCode = 0;
-    raw_headers.clear();
+    cgi_headers_raw.clear();
     cgi_statusMessage.clear();
     cgi_body.clear();
-    body_offset = 0;
     cgi_headers.clear();
     cgi_set_cookies.clear();
 }
@@ -95,7 +94,9 @@ void Server::cgiCheckTimeout(Client& cli){
     if (cgi.state != CGI_RUNNING)
         return;
 
-    if (timestamp().tv_sec - cli._last_activity.tv_sec >= CGI_CLIENT_TIMEOUT_SEC)
+    //std::cout << time(NULL) - cli.cgi.start_time << std::endl;
+    //if (timestamp().tv_sec - cli._last_activity.tv_sec >= CGI_CLIENT_TIMEOUT_SEC)
+    if (time(NULL) - cli.cgi.start_time >= CGI_CLIENT_TIMEOUT_SEC)
     {
         cli.cgiFail(504, _cgi_map); //Sets state to CGI_ERROR //504 for gateway timeout. The Server did not receive a timely response from the CGI process (Gateway) = 504 Gateway Timeout
         return;
@@ -275,8 +276,7 @@ void Client::buildEnvMap()
 
 CgiResponse::CgiResponse() 
     :   cgi_keep_alive(true),
-        cgi_statusCode(0),
-        body_offset(0)
+        cgi_statusCode(0)
     {}
 
 CgiProcess::CgiProcess() 

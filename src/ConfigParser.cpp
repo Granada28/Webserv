@@ -370,11 +370,12 @@ ServerBlock ConfigParser::parseServer()
 
 LocationBlock ConfigParser::parseLocation(const std::string& path)
 {
+    // hier sollte man einen constructor rufen mit den werten
     LocationBlock loc;
     loc.path               = path;
     loc.autoindex           = false;
     loc.redirect_code       = 0;
-    loc.client_max_body_size = 0;
+    // loc.client_max_body_size = 0;
 
     consume(TOK_OPEN_BRACE);
 
@@ -464,6 +465,7 @@ LocationBlock ConfigParser::parseLocation(const std::string& path)
             if (args.empty())
                 throw ConfigException(makeError("'client_max_body_size' requires a value", key.line));
             loc.client_max_body_size = parseSizeValue(args[0], key.line);
+            loc.has_max_body_size = true;
             break;
         }
         case DIR_RETURN:
@@ -555,16 +557,21 @@ const ServerBlock* ConfigParser::matchServer(const std::string& host, int port) 
         if (srv.port != port)
             continue;
 
+        // found Server Block that matches the port
         if (fallback == NULL)
             fallback = &srv; //taking the first serverBlock with Matching Port as default fallback
 
+        //Check if the serverBlock names match the requested host name, that would be extra good
         const std::vector<std::string>& names = srv.server_names;
         for (size_t j = 0; j < names.size(); ++j)
         {
-            if (names[j] == host)
+            if (names[j] == host){
+                std::cout << "[DEBUG VIRTUAL HOSTING] Found exact matching server block for hostname: " << host << std::endl;
                 return &srv;
+            }
         }
     }
+    std::cout << "[DEBUG VIRTUAL HOSTING] Choosing default ServerBlock for this Port and Host:" << host << std::endl;
     return fallback;
 }
 

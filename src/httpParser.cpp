@@ -29,7 +29,7 @@ static std::string trim(const std::string &s)
 // ────────────────────────────────────────────────────────────────────────
 
 
-void HttpParser::process() 
+void HttpParser::process(int fd) 
 {
   //std::cout << "Inside Process" << std::endl;
   while (true)
@@ -65,7 +65,7 @@ void HttpParser::process()
 
       case PS_BODY_CHUNKED:
       {
-        if (!parse_body_chunked())
+		if (!parse_body_chunked(fd))
           return;
         break; //_state should be COMPLETE
       }
@@ -467,70 +467,72 @@ bool HttpParser::is_valid_key(const std::string& name)
 // Prefer Transfer-Encoding over Content-Length if both are present, but parse both!. If neither is present, treat as no body and clear the body.
 bool HttpParser::chunked_or_length(){
     
-  //find Transfer header
-  std::map<std::string, std::string>::iterator te = request.headers.find("transfer-encoding");
-
-  // find Content-Length
-  std::map<std::string, std::string>::iterator cl = request.headers.find("content-length");
-
-  if(te == request.headers.end() && cl == request.headers.end()){ // If Neither ContentLength nor Transfer encoding is given, proceed as if there is no body. 
-    _state = PS_COMPLETE;
-    return true;
-  }
-
-  //parse content Length
-  if (cl != request.headers.end()) {
-    const std::string& value = cl->second;
-
-    if (value.empty()){
-      std::cout << "[DEBUG  HTTP PARSER] Content-Length is empty" << std::endl;
-      return set_error(ERR_BAD_REQUEST);
-    }
-
-    size_t len = 0;
-
-    for (size_t i = 0; i < value.size(); ++i)
-    {
-      if (value[i] < '0' || value[i] > '9'){
-        std::cout << "[DEBUG  HTTP PARSER] Content-Length contains non-numeric characters" << std::endl;
-        return set_error(ERR_BAD_REQUEST);
-      }
-
-      size_t digit = value[i] - '0';
-
-      // Prevent size_t overflow / values above maxBodySize.
-      if (len > _maxBodySize / 10 || (len == _maxBodySize / 10 
-        && digit > _maxBodySize % 10)){
-          std::cout << "[DEBUG  HTTP PARSER] Content-Length is too large. Max allowed: " << _maxBodySize << std::endl;
-          return set_error(ERR_TOO_LARGE);
-        }
-      len = len * 10 + digit;
-    }
-    request.content_length = len;
-    if (len == 0) {
-        _state = PS_COMPLETE;
-    } 
-    else {
-        //bytes_remaining_ = len;     //to decide
-        _state = PS_BODY_CONTENT_LENGTH;
-    }
-  }
-
-  //Overwrite the previos if transfer Encoding is found. Parse Transfer Encoding
-  if (te != request.headers.end()) {
-
-    if(te->second.empty())
-        return set_error(ERR_BAD_REQUEST);
-
-    std::string encoding = to_lower(trim(te->second));
-
-    // Deliberately only support "chunked".
-    if (encoding != "chunked")
-        return set_error(ERR_BAD_REQUEST);
-
-    _state = PS_BODY_CHUNKED;
-  }
-  return true;
+	//find Transfer header
+	std::map<std::string, std::string>::iterator te = request.headers.find("transfer-encoding");
+	
+	// find Content-Length
+	std::map<std::string, std::string>::iterator cl = request.headers.find("content-length");
+	
+	if(te == request.headers.end() && cl == request.headers.end()){ // If Neither ContentLength nor Transfer encoding is given, proceed as if there is no body. 
+		std::cout << "[DEBUG HTTP PARSER] No Body given. Parsing Complete" << std::endl;
+		_state = PS_COMPLETE;
+		return true;
+	}
+	
+	// Parse content Length even if te is also found and content Length gets overriden
+	if (cl != request.headers.end()) {
+		const std::string& value = cl->second;
+		
+	    if (value.empty()){
+			std::cout << "[DEBUG  HTTP PARSER] Content-Length is empty" << std::endl;
+			return set_error(ERR_BAD_REQUEST);
+	    }
+		
+	    size_t len = 0;
+		
+	    for (size_t i = 0; i < value.size(); ++i)
+	    {
+			if (value[i] < '0' || value[i] > '9'){
+				std::cout << "[DEBUG  HTTP PARSER] Content-Length contains non-numeric characters" << std::endl;
+				return set_error(ERR_BAD_REQUEST);
+			}
+			
+			size_t digit = value[i] - '0';
+			
+			// Prevent size_t overflow / values above maxBodySize.
+			if (len > _maxBodySize / 10 || (len == _maxBodySize / 10 && digit > _maxBodySize % 10)){
+				std::cout << "[DEBUG  HTTP PARSER] Content-Length is too large. Max allowed: " << _maxBodySize << std::endl;
+				return set_error(ERR_TOO_LARGE);
+			}
+			len = len * 10 + digit;
+		}
+		
+		request.content_length = len;
+		if (len == 0) {
+			std::cout << "[DEBUG HTTP PARSER] Body of size 0. Parsing Complete " << std::endl;
+			_state = PS_COMPLETE;
+		} 
+		else {
+			std::cout << "[DEBUG HTTP PARSER] Body with Content Length: " << len << std::endl;
+			_state = PS_BODY_CONTENT_LENGTH;
+		}
+	}
+	
+	//Overwrite the previos if transfer Encoding is found. Parse Transfer Encoding
+	if (te != request.headers.end()) {
+		
+		if(te->second.empty())
+		return set_error(ERR_BAD_REQUEST);
+		
+    	std::string encoding = to_lower(trim(te->second));
+		
+	    // Deliberately only support "chunked".
+	    if (encoding != "chunked")
+			return set_error(ERR_BAD_REQUEST);
+		std::cout << "[DEBUG HTTP PARSER] Transfer Encoding Chunked" << std::endl;
+		_state = PS_BODY_CHUNKED;
+	}
+	return true;
 }
 
 // ────────────────────────────────────────────────────────────────────────
@@ -539,7 +541,8 @@ bool HttpParser::chunked_or_length(){
 
 bool HttpParser::parse_body_content_length()
 {
-  if (request.content_length > _maxBodySize) 
+	std::cout << "Max Body size check: " << _maxBodySize << std::endl;
+	if (request.content_length > _maxBodySize) 
     return set_error(ERR_TOO_LARGE);// 413 Payload Too Large
   
   size_t needed = request.content_length - request.body.size();
@@ -565,15 +568,19 @@ bool HttpParser::parse_body_content_length()
 // ────────────────────────────────────────────────────────────────────────
 // Body: "5;ext=foo\r\nHello\r\n0;last=true\r\n\r\n"
   
-bool HttpParser::parse_body_chunked()
+bool HttpParser::parse_body_chunked(int fd)
 {
-    // std::cout << "[DEBUG HTTP PARSER] Parsing Body chunked" << std::endl;
-
+    static size_t s_chunk_log_counter = 0;
     size_t offset = 0;
-    // std::cout << "[DEBUG CHUNK STALL] buf.size()=" << _input_buffer.size()
-    //       << " bytes_rem=" << _bytes_remaining
-    //       << " zero_seen=" << _chunked_zero_seen
-    //       << " head=[" << _input_buffer.substr(0, 40) << "]" << std::endl;
+
+    std::cout << "[CHUNK ENTER] fd=" << fd
+              << " parser=" << this
+              << " buf=" << _input_buffer.size()
+              << " offset=" << offset
+              << " rem=" << _bytes_remaining
+              << " zero=" << _chunked_zero_seen
+              << " body=" << request.body.size()
+              << " max=" << _maxBodySize << std::endl;
 
     while (true)
     {
@@ -581,17 +588,25 @@ bool HttpParser::parse_body_chunked()
         {
             if (_input_buffer.size() - offset < 2)
             {
+                std::cout << "[CHUNK WAIT_FINAL_CRLF] fd=" << fd
+                          << " parser=" << this
+                          << " avail=" << (_input_buffer.size() - offset) << std::endl;
                 _input_buffer.erase(0, offset);
                 return false;
             }
             if (_input_buffer.compare(offset, 2, "\r\n") != 0)
             {
+                std::cout << "[CHUNK BAD_FINAL_CRLF] fd=" << fd
+                          << " parser=" << this
+                          << " buf=" << _input_buffer.size()
+                          << " offset=" << offset << std::endl;
                 _input_buffer.erase(0, offset);
                 return set_error(ERR_BAD_REQUEST);
             }
             _input_buffer.erase(0, offset + 2);
             _state = PS_COMPLETE;
-            std::cout << "[DEBUG HTTP PARSER] Completed parsing the chunked Body " << std::endl;
+            std::cout << "[DEBUG HTTP PARSER] Completed parsing the chunked Body on fd: " << fd
+                      << " total_body=" << request.body.size() << std::endl;
             return true;
         }
 
@@ -600,6 +615,10 @@ bool HttpParser::parse_body_chunked()
             size_t pos = _input_buffer.find("\r\n", offset);
             if (pos == std::string::npos)
             {
+                std::cout << "[CHUNK WAIT_SIZE] fd=" << fd
+                          << " parser=" << this
+                          << " buf=" << _input_buffer.size()
+                          << " offset=" << offset << std::endl;
                 _input_buffer.erase(0, offset);
                 return false;
             }
@@ -613,6 +632,7 @@ bool HttpParser::parse_body_chunked()
             size_t end = chunkSize.find_last_not_of(" \t");
             if (end == std::string::npos)
             {
+                std::cout << "[CHUNK ERR] fd=" << fd << " reason=empty_hex" << std::endl;
                 _input_buffer.erase(0, offset);
                 return set_error(ERR_BAD_REQUEST);
             }
@@ -624,8 +644,19 @@ bool HttpParser::parse_body_chunked()
 
             if (ss.fail() || !ss.eof())
             {
+                std::cout << "[CHUNK ERR] fd=" << fd << " reason=bad_hex raw=[" << chunkSize << "]" << std::endl;
                 _input_buffer.erase(0, offset);
                 return set_error(ERR_BAD_REQUEST);
+            }
+
+            if (++s_chunk_log_counter % 200 == 0 || _bytes_remaining == 0)
+            {
+                std::cout << "[CHUNK SIZE] fd=" << fd
+                          << " parser=" << this
+                          << " raw_hex=[" << chunkSize << "]"
+                          << " rem=" << _bytes_remaining
+                          << " body=" << request.body.size()
+                          << " max=" << _maxBodySize << std::endl;
             }
 
             offset = pos + 2;
@@ -639,6 +670,10 @@ bool HttpParser::parse_body_chunked()
             if (_bytes_remaining > _maxBodySize ||
                 request.body.size() + _bytes_remaining > _maxBodySize)
             {
+                std::cout << "[CHUNK ERR] fd=" << fd
+                          << " reason=too_large rem=" << _bytes_remaining
+                          << " body=" << request.body.size()
+                          << " max=" << _maxBodySize << std::endl;
                 _input_buffer.erase(0, offset);
                 return set_error(ERR_TOO_LARGE);
             }
@@ -652,6 +687,9 @@ bool HttpParser::parse_body_chunked()
 
         if (_input_buffer.compare(offset + _bytes_remaining, 2, "\r\n") != 0)
         {
+            std::cout << "[CHUNK ERR] fd=" << fd
+                      << " reason=missing_chunk_crlf rem=" << _bytes_remaining
+                      << " body=" << request.body.size() << std::endl;
             _input_buffer.erase(0, offset);
             return set_error(ERR_BAD_REQUEST);
         }
@@ -705,6 +743,7 @@ bool HttpParser::parse_body_chunked()
 
 //         _input_buffer.erase(0, pos + 4);
 //         _state = PS_COMPLETE;
+// 		std::cout << "[DEBUG HTTP PARSER] Completed parsing the chunked Body " << std::endl;
 //         return true;
 //       }
 
@@ -727,7 +766,7 @@ bool HttpParser::parse_body_chunked()
 //     _input_buffer.erase(0, _chunk_bytes_remaining + 2);
 //     _chunk_bytes_remaining = 0;
 //   }
-// }
+//}
 
 
 //useful helper for http request 
