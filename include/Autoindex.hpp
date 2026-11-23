@@ -11,52 +11,43 @@
 /* ************************************************************************** */
 
 #ifndef AUTOINDEX_HPP
-# define AUTOINDEX_HPP
+#define AUTOINDEX_HPP
 
-#include <vector>
-#include <dirent.h>
-#include <string>
-#include <sys/stat.h>
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
+#include <dirent.h>
 #include <fstream>
 #include <sstream>
-#include <algorithm>
+#include <string>
+#include <sys/stat.h>
+#include <vector>
+
 #include "Client.hpp"
 #include "tempMono.hpp"
 
 struct DirEntry
 {
-    std::string name;   // raw filename from readdir
-    bool        isDir;  // from stat()
+    std::string name;
+    bool        isDir;
 
     bool operator<(const DirEntry& other) const { return name < other.name; }
 };
 
 class Autoindex
 {
-    public:
-        // Full chain: index -> autoindex listing -> 403.
-        // Fills cli.response and registers EPOLLOUT, exactly like servestaticfile does.
-        static bool autoindex_response(Client& cli, const LocationBlock* loc);
+public:
+    // Full chain: index -> autoindex listing -> 403.
+    // Fills cli.response and registers EPOLLOUT, exactly like servestaticfile does.
+    static bool autoindex_response(Client& cli, const LocationBlock* loc);
 
-    private:
-        Autoindex();    // never instantiated, static utility only
+private:
+    Autoindex();
 
-        static std::string make_http_line(std::string const& entryShown, std::string dirName, std::string const& host, int port);
-        static bool         serialize_Autoindex(Client& cli, const std::vector<DirEntry>& entries);
-        static bool         serve_index_file(Client& cli, const std::string& path);
+    static std::string make_http_line(const std::string& entryShown, std::string dirName,
+                                      const std::string& host, int port);
+    static bool        serialize_Autoindex(Client& cli, const std::vector<DirEntry>& entries);
+    static bool        serve_index_file(Client& cli, const std::string& path);
 };
 
 #endif
-// class Autoindex
-// {
-// 	public:
-// 		bool autoindex_response(Client& cli);
-// 	private:
-// 		// virtual ~IAutoindex();
-// 		bool serialize_Autoindex(Client& cli);
-// 		std::string make_http_line(std::string const &dirEntry, std::string const &dirName, std::string const &host, int port);
-// };
-
-// #endif AUTOINDEX_HPP

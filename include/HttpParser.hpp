@@ -1,19 +1,15 @@
 #ifndef HTTP_PARSER_HPP
 #define HTTP_PARSER_HPP
 
-#include <iostream>
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <iostream>
 #include <map>
 #include <sstream>
 #include <string>
 #include <vector>
 
-#define MAX_EVENTS 64
-#define BACKLOG 10
-#define RECV_BUF 4096
-#define TIMEOUT_MS 30000
 #define MAX_HEADER_SIZE 8192
 
 enum ParseError
@@ -48,79 +44,65 @@ enum ResourceType
 
 struct HttpRequest
 {
-    HttpRequest();    // Definition now inside httpParser.cpp
-    
-    void clear();     // Definition now inside httpParser.cpp
-    
-    std::string method;
-    std::string path;
-    std::string query;
-    std::string version;
+    HttpRequest();
 
-    std::map<std::string, std::string> headers;
-    std::map<std::string, std::string> cookies;
-    std::string body;
-    size_t      content_length;
-    std::string content_type;
-
+    void clear();
     std::string getCookie(const std::string& name) const;
 
+    std::string                        method;
+    std::string                        path;
+    std::string                        query;
+    std::string                        version;
+    std::map<std::string, std::string> headers;
+    std::map<std::string, std::string> cookies;
+    std::string                        body;
+    size_t                             content_length;
+    std::string                        content_type;
 };
 
-class HttpParser{
-
+class HttpParser
+{
 public:
     HttpParser();
     HttpParser(const HttpParser& src);
     HttpParser& operator=(const HttpParser& src);
     ~HttpParser();
 
-    void                feed(const char* data, size_t len);
-    void                process(int fd);
-    void                reset();
+    void               feed(const char* data, size_t len);
+    void               process(int fd);
+    void               reset();
 
-    bool                chunked_or_length();
-    static void         parseKeepAlive(bool& keep_alive, const std::map<std::string, std::string>& headers);
-    std::string         validHostname();
-    
-    int                 errorCodeParser() const;
-    void                setMaxBodySize(size_t size);
-    const std::string&  InputBuffer() const;
-    const ParseState&   parseState() const;
-    //HttpRequest&        request();
-    
-    HttpRequest         request;
-    
-    void                print_result();//testing
-    
-    private:
-    ParseState          _state;
-    ParseError          _error;
-    std::string         _input_buffer;
-    size_t              _bytes_remaining;
-    bool                _chunked_zero_seen;
-    size_t              _chunk_bytes_remaining;
-    size_t              _maxBodySize;
+    bool               chunked_or_length();
+    static void        parseKeepAlive(bool& keep_alive, const std::map<std::string, std::string>& headers);
+    std::string        validHostname();
 
-    bool                set_error(ParseError err);
+    int                errorCodeParser() const;
+    void               setMaxBodySize(size_t size);
+    const std::string& InputBuffer() const;
+    const ParseState&  parseState() const;
 
-    //requestline
-    bool                parse_request_line();
-    bool                parse_uri(std::string& raw_uri);
-    static bool         percent_decode(const std::string &src, std::string &dest);
-    static bool         normalize_path(const std::string& src, std::string& dest);
+    HttpRequest        request;
 
-    //parse headers
-    bool                parse_headers();
-    void                parse_cookies();
-    bool                headers_arrived();
-    bool                check_host();
-    static bool         is_valid_key(const std::string& key);
-    static int          hex_val(char c);
+private:
+    ParseState         _state;
+    ParseError         _error;
+    std::string        _input_buffer;
+    size_t             _bytes_remaining;
+    bool               _chunked_zero_seen;
+    size_t             _maxBodySize;
 
-    //body
-    bool                parse_body_content_length();
-    bool                parse_body_chunked(int fd);
+    bool               set_error(ParseError err);
+    bool               parse_request_line();
+    bool               parse_uri(std::string& raw_uri);
+    static bool        percent_decode(const std::string& src, std::string& dest);
+    static bool        normalize_path(const std::string& src, std::string& dest);
+    bool               parse_headers();
+    void               parse_cookies();
+    bool               headers_arrived();
+    static bool        is_valid_key(const std::string& key);
+    static int         hex_val(char c);
+    bool               parse_body_content_length();
+    bool               parse_body_chunked(int fd);
 };
 
 #endif

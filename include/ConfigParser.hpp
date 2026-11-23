@@ -1,16 +1,13 @@
-
-
 #ifndef CONFIGPARSER_HPP
-# define CONFIGPARSER_HPP
+#define CONFIGPARSER_HPP
 
-# include <exception>
-# include <map>
-# include <string>
-# include <vector>
-# include <stdexcept>
+#include <exception>
+#include <map>
+#include <stdexcept>
+#include <string>
+#include <vector>
 
 #define MAX_BODY_SIZE 1048576
-
 
 enum Directive
 {
@@ -31,7 +28,7 @@ enum Directive
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// LocationBlock  — represents a single `location { }` block
+// LocationBlock — represents a single `location { }` block
 //
 // Directive reference (42 subject):
 //   allowed_methods  GET POST DELETE;
@@ -46,24 +43,24 @@ enum Directive
 // ─────────────────────────────────────────────────────────────────────────────
 struct LocationBlock
 {
-    std::string              path;                  
-    std::string              root;                  
-    std::vector<std::string> allowed_methods;       
-    std::string              index;                 
-    bool                     autoindex;             
-    std::string              upload_store;          
-    std::string              cgi_pass;              
-    std::string              cgi_ext; 
-    std::string              redirect_url;         
-    int                      redirect_code;         
+    std::string              path;
+    std::string              root;
+    std::vector<std::string> allowed_methods;
+    std::string              index;
+    bool                     autoindex;
+    std::string              upload_store;
+    std::string              cgi_pass;
+    std::string              cgi_ext;
+    std::string              redirect_url;
+    int                      redirect_code;
     size_t                   client_max_body_size;
     bool                     has_max_body_size;
 
-    LocationBlock() : has_max_body_size(false){};
+    LocationBlock() : has_max_body_size(false) {}
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// ServerBlock  — represents a single `server { }` block (one virtual host)
+// ServerBlock — represents a single `server { }` block (one virtual host)
 //
 // Directive reference (42 subject):
 //   listen           127.0.0.1:8080;   OR just   8080;
@@ -74,31 +71,28 @@ struct LocationBlock
 // ─────────────────────────────────────────────────────────────────────────────
 struct ServerBlock
 {
-    int                        port;                  
-    std::string                host;                  
-    std::vector<std::string>   server_names;          
-    std::string                root;                  
-    std::map<int, std::string> error_pages;           
-    size_t                     client_max_body_size;  
+    int                        port;
+    std::string                host;
+    std::vector<std::string>   server_names;
+    std::string                root;
+    std::map<int, std::string> error_pages;
+    size_t                     client_max_body_size;
     std::vector<LocationBlock> locations;
-    std::vector<std::string>   defaultMethods; //Need this to implement nginx behavior: If no location block is found, use server block's default methods. If no server block methods are found, default to GET only.
+    std::vector<std::string>   defaultMethods;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// ConfigParser  — parses an NGINX-like config file into ServerBlock objects
+// ConfigParser — parses an NGINX-like config file into ServerBlock objects
 //
 // Usage:
 //   ConfigParser cfg;
-//   cfg.parse(argv[1]);                             // throws ConfigException on error
-//   const ServerBlock*   srv = cfg.matchServer("localhost", 8080);
+//   cfg.parse(argv[1]);
+//   const ServerBlock* srv = cfg.matchServer("localhost", 8080);
 //   const LocationBlock* loc = cfg.findLocation(*srv, "/cgi-bin/calc.py");
 // ─────────────────────────────────────────────────────────────────────────────
 class ConfigParser
 {
 public:
-    static const ConfigParser& setup_test(); //Inside config.cpp JUST for testing, hardcoding a configfile, not for real webserv
-
-    // ── Exception type ────────────────────────────────────────────────────
     // Thrown by parse() on any syntax or semantic error.
     class ConfigException : public std::exception
     {
@@ -107,8 +101,6 @@ public:
         virtual ~ConfigException() throw() {}
         virtual const char* what() const throw() { return _msg.c_str(); }
 
-        
-        
     private:
         std::string _msg;
     };
@@ -116,33 +108,25 @@ public:
     ConfigParser();
     ~ConfigParser();
 
-    // Parse the config file at `path`. Throws ConfigException on any error.
-    void parse(const std::string& path);
-
+    // Parse the config file at path. Throws ConfigException on any error.
+    void                            parse(const std::string& path);
     // Read-only access to all parsed server blocks.
     const std::vector<ServerBlock>& getServers() const;
-
-    // ── Routing helpers (used by Server and HTTP layer) ───────────────────
-    //
     // matchServer():
-    //   1. Exact server_name + port match  ->  return that block
-    //   2. Fallback: first block listening on `port`
+    //   1. Exact server_name + port match -> return that block
+    //   2. Fallback: first block listening on port
     //   3. Returns NULL if no block listens on that port at all
-    const ServerBlock*   matchServer(const std::string& host, int port) const;
-
+    const ServerBlock*              matchServer(const std::string& host, int port) const;
     // findLocation():
-    //   Longest-prefix match of `uri_path` against all location paths in `srv`.
+    //   Longest-prefix match of uri_path against all location paths in srv.
     //   Returns NULL if no location matches.
-    static const LocationBlock* findLocation(const ServerBlock& srv,
-                                      const std::string& uri_path);
-    // void printConfig() const; // For testing only
+    static const LocationBlock*     findLocation(const ServerBlock& srv, const std::string& uri_path);
 
 private:
     // Non-copyable
     ConfigParser(const ConfigParser&);
     ConfigParser& operator=(const ConfigParser&);
 
-    // ── Internal token types (used only during parse()) ───────────────────
     enum TokenType
     {
         TOK_WORD,
@@ -162,26 +146,18 @@ private:
             : type(t), value(v), line(l) {}
     };
 
-    // ── Parsed data ───────────────────────────────────────────────────────
     std::vector<ServerBlock> _servers;
+    std::vector<Token>       _tokens;
+    size_t                   _pos;
 
-    // ── Token stream state (used during parse()) ──────────────────────────
-    std::vector<Token> _tokens;
-    size_t             _pos;
-
-    // ── Tokenizer ─────────────────────────────────────────────────────────
-    void tokenize(const std::string& src);
-
-    // ── Token access helpers ──────────────────────────────────────────────
+    void                     tokenize(const std::string& src);
     const Token&             peek() const;
     Token                    nextToken();
     Token                    consume(TokenType expected);
     std::vector<std::string> collectArgs(int& outLine);
-
-    // ── Block parsers ─────────────────────────────────────────────────────
     std::vector<ServerBlock> runParser();
     ServerBlock              parseServer();
     LocationBlock            parseLocation(const std::string& path);
 };
 
-#endif // CONFIGPARSER_HPP
+#endif
