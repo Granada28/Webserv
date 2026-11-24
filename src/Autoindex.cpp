@@ -12,10 +12,6 @@
 
 #include "Autoindex.hpp"
 
-
-
-/* ------------------------- file-local helpers ------------------------- */
-
 static std::string sizeToString(size_t n)
 {
     std::ostringstream ss;
@@ -38,9 +34,10 @@ static std::string percentEncode(const std::string& s)
             out += static_cast<char>(c);
         else
         {
-            char buf[4];
-            std::snprintf(buf, sizeof(buf), "%%%02X", c);
-            out += buf;
+            static const char hex[] = "0123456789ABCDEF";
+            out += '%';
+            out += hex[(c >> 4) & 0x0F];
+            out += hex[c & 0x0F];
         }
     }
     return out;
@@ -73,8 +70,6 @@ static std::string joinPath(const std::string& dir, const std::string& name)
     return dir + "/" + name;
 }
 
-/* ------------------------------ Autoindex ------------------------------ */
-
 bool Autoindex::serve_index_file(Client& cli, const std::string& path)
 {
     struct stat st;
@@ -91,17 +86,17 @@ bool Autoindex::serve_index_file(Client& cli, const std::string& path)
     }
 
     cli.response.reset();
-    cli.response.statusCode    = "200";
+    cli.response.statusCode = "200";
     cli.response.statusMessage = "OK";
     cli.response.body.resize(static_cast<size_t>(st.st_size));
     if (st.st_size > 0)
         file.read(&cli.response.body[0], static_cast<std::streamsize>(st.st_size));
     file.close();
 
-    // index files are html in practice; share getmimetype() via a header once it's not static anymore
-    cli.response.headers["Content-Type"]   = "text/html";
+    cli.response.headers["Content-Type"] = "text/html";
     cli.response.headers["Content-Length"] = sizeToString(cli.response.body.size());
-    cli.response.headers["Connection"]     = cli.keep_alive ? "keep-alive" : "close";
+    cli.response.headers["Connection"] = cli.keep_alive ? "keep-alive" : "close";
+    cli.applySessionCookies(path);
     cli.response.serialize();
     cli.registerEpoll(EPOLLOUT);
     return true;
@@ -110,9 +105,7 @@ bool Autoindex::serve_index_file(Client& cli, const std::string& path)
 bool Autoindex::autoindex_response(Client& cli, const LocationBlock* loc)
 {
     const std::string dirPath = cli.targetPath();
-    const std::string uriPath = cli.getParser().request.path;
 
-    /* 1. index always wins — stat the candidate directly, never scan */
     if (loc != NULL && !loc->index.empty())
     {
         const std::string indexPath = joinPath(dirPath, loc->index);
@@ -121,7 +114,6 @@ bool Autoindex::autoindex_response(Client& cli, const LocationBlock* loc)
             return serve_index_file(cli, indexPath);
     }
 
-    /* 2. no index found: if index was configured, 404; if autoindex off -> 403 */
     if (loc == NULL || !loc->autoindex)
     {
         if (loc != NULL && !loc->index.empty())
@@ -131,7 +123,6 @@ bool Autoindex::autoindex_response(Client& cli, const LocationBlock* loc)
         return false;
     }
 
-    /* 3. collect directory entries */
     DIR* dir = opendir(dirPath.c_str());
     if (dir == NULL)
     {
@@ -143,31 +134,29 @@ bool Autoindex::autoindex_response(Client& cli, const LocationBlock* loc)
     struct dirent* entry;
     while ((entry = readdir(dir)) != NULL)
     {
-        const std::string name = entry->d_name;   // copy out NOW — next readdir() overwrites this
+        const std::string name = entry->d_name;
         if (name == "." || name == "..")
             continue;
 
         DirEntry e;
-        e.name  = name;
+        e.name = name;
         e.isDir = false;
-        struct stat st;                             // fields only valid if stat() succeeds
+        struct stat st;
         if (stat(joinPath(dirPath, name).c_str(), &st) == 0)
             e.isDir = S_ISDIR(st.st_mode);
         entries.push_back(e);
     }
-    closedir(dir);                                  // exactly once, always reached
+    closedir(dir);
 
-    std::sort(entries.begin(), entries.end());      // readdir order is arbitrary
-
-    /* 4. build the page and the response */
+    std::sort(entries.begin(), entries.end());
     return serialize_Autoindex(cli, entries);
 }
 
 bool Autoindex::serialize_Autoindex(Client& cli, const std::vector<DirEntry>& entries)
 {
-    const std::string dirName = cli.getParser().request.path;   // URI, e.g. "/files/"
-    const std::string host    = cli.getParser().validHostname();  // Host header, port stripped
-    const int         port    = cli.getServerPort();
+    const std::string dirName = cli.getParser().request.path;
+    const std::string host = cli.getParser().validHostname();
+    const int port = cli.getServerPort();
 
     std::ostringstream body;
     body << "<!DOCTYPE html>\r\n<html>\r\n<head>\r\n"
@@ -176,7 +165,6 @@ bool Autoindex::serialize_Autoindex(Client& cli, const std::vector<DirEntry>& en
          << "</head>\r\n<body>\r\n"
          << "\t<h1>Index of " << htmlEscape(dirName) << "</h1>\r\n";
 
-    // parent-directory link when not at root
     if (!dirName.empty() && dirName != "/")
     {
         std::string parent = dirName;
@@ -197,13 +185,13 @@ bool Autoindex::serialize_Autoindex(Client& cli, const std::vector<DirEntry>& en
     body << "\t<hr>\r\n\t<p><i>webserv</i></p>\r\n</body>\r\n</html>\r\n";
 
     cli.response.reset();
-    cli.response.body          = body.str();
-    cli.response.statusCode    = "200";
+    cli.response.body = body.str();
+    cli.response.statusCode = "200";
     cli.response.statusMessage = "OK";
-    cli.response.headers["Content-Type"]   = "text/html";
+    cli.response.headers["Content-Type"] = "text/html";
     cli.response.headers["Content-Length"] = sizeToString(cli.response.body.size());
-    cli.response.headers["Connection"]     = cli.keep_alive ? "keep-alive" : "close";
-    cli.response.serialize();      // builds rawresponse, sets isready — then handleClientWrite drains it
+    cli.response.headers["Connection"] = cli.keep_alive ? "keep-alive" : "close";
+    cli.response.serialize();
     cli.registerEpoll(EPOLLOUT);
     return true;
 }
@@ -223,46 +211,3 @@ std::string Autoindex::make_http_line(std::string const& entryShown, std::string
            << "\">" << htmlEscape(entryShown) << "</a></p>\n";
     return stream.str();
 }
-
-// bool Autoindex::autoindex_response(Client& cli)
-// {
-	// struct dirent* entry;
-	// std::vector<struct dirent> entries;
-// 
-	// DIR* dir = opendir(cli.targetPath().c_str());
-	// if (dir == NULL)
-		// return (false);
-	// while ((entry = readdir(dir)) != NULL)
-	// {
-		// entries.push_back(*entry);
-	// }
-	// get contents of directory, look for index, 
-	// if ()//if index exists
-	// {
-		// serve the index file
-	// }
-	// else if ()//if index does not eixst and autoindex is on make autoindex page
-	// {
-		// make the autoindex
-	// }
-	// else//send error that autindex isnt allowed
-	// {
-		// 
-	// }
-	// DIR directory;
-// }
-// 
-// bool Autoindex::serialize_Autoindex(Client& cli)
-// {
-	// input variable directory contents
-	// make start of http file
-	// while loop through the make http line
-	// end http file
-// }
-// 
-// std::string Autoindex::make_http_line(std::string const &dirEntry, std::string const &dirName, std::string const &host, int port)
-// {
-	// std::stringstream stream;
-	// stream << "\t\t<p><a href=\"http://" + host + ":" << port << dirName + "/" + dirEntry + "\">" + dirEntry + "</a></p>\n";
-	// return (stream.str());
-// }

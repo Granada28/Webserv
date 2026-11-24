@@ -1,93 +1,80 @@
-
-
 #ifndef SERVER_HPP
 #define SERVER_HPP
 
-#include "tempMono.hpp"
 #include "Client.hpp"
-#include "Responder.hpp"
 #include "ConfigParser.hpp"
+#include "Responder.hpp"
+#include "Webserv.hpp"
 
-enum FdType { FD_LISTEN, FD_CLIENT, FD_CGI_IN, FD_CGI_OUT };
-
-struct FdInfo
+struct SessionData
 {
-    FdType type;
-    int    client_fd;   // owning client (== fd itself for FD_CLIENT)
+    std::string id;
+    std::string username;
+    long        visits;
+    time_t      created_at;
+    time_t      last_seen;
 };
 
 class Server
 {
-	public:
-		Server();
-		Server(const sockaddr_in& config, const ConfigParser& configParser);
-		Server(const sockaddr_in& config);
-		~Server();
-		//make copy (=) and copy assignment constructor(Server(Server))
-		bool	createServer();
-		bool	epollLoop();
-		bool	epollSetup();
-		bool	respond(Client& cli);
-		
-		//epoll loop
-		int		acceptClient();
-		Client* findOwner(int fd);
-		bool	handleClientRead(Client& cli);
-		void    readCgi(Client& cli);
-		void	writeCgi(Client& cli);
-		void	handleClientWrite(Client& client);
+public:
+    Server(const sockaddr_in& config, const ConfigParser& configParser);
+    ~Server();
 
-		void	new_client(int fd);//, Client& client
-		void	remove_client(int fd);
-		void	remove_all_clients();
-		void	check_and_rm_stale();
-		
-		//cgi Process
-		static void closeFd(int& fd);
-		
-		
-		//getter
-		const int& getEpollFd() const { return _epoll_fd; }		//need it to register CGI
-		
-		const ConfigParser&		config;								//should be const and private
-	private:
-		int						_server_fd;
-		int						_epoll_fd;
-		sockaddr_in				_server_address;
+    bool        createServer();
+    bool        addListener(const std::string& host, int port);
+    bool        epollLoop();
+    bool        epollSetup();
+    bool        respond(Client& cli);
 
-		std::map<int, Client*>	_client_map;
-		std::map<int, int>		_cgi_map;
-		std::vector<pid_t>		_zombies;     // finished CGI children that still need to be reaped
-		std::map<int, FdInfo>   _fd_map;       // every fd epoll knows about
+    int         acceptClient(int listen_fd, int port);
+    Client*     findOwner(int fd);
+    bool        handleClientRead(Client& cli);
+    void        readCgi(Client& cli);
+    void        writeCgi(Client& cli);
 
-		epoll_event				_events[MAX_CLIENT_AMOUNT];
-		timespec				_last_sweep;
+    void        new_client(int fd, int port);
+    void        remove_client(int fd);
+    void        remove_all_clients();
 
-		void timeoutMonitor(time_t now);
+    static void closeFd(int& fd);
 
-		//From inside handleClientRead
-		void	process_input_buffer(Client& cli);
-		void	handle_request(Client& cli);
-		void	serve_target(Client& cli, ResourceType type, const LocationBlock* loc);
-		void	serve_directory(Client& cli, const std::string& targetPath, const LocationBlock* loc);
-		void 	serve_static_file(Client& cli, const std::string& targetPath);
-		void	serve_Cgi(Client& cli);
+    const ConfigParser& config;
 
-		void	handlePost(Client& cli, const LocationBlock* loc);
-		void	handleDelete(Client& cli);
+private:
+    int                                _server_fd;
+    int                                _epoll_fd;
+    sockaddr_in                        _server_address;
+    std::map<int, int>                 _listen_ports;
+    std::vector<std::pair<uint32_t, int> > _bound_addrs;
+    std::map<int, Client*>             _client_map;
+    std::map<int, int>                 _cgi_map;
+    std::vector<pid_t>                 _zombies;
+    std::map<std::string, SessionData> _sessions;
+    unsigned long                      _next_session_id;
+    epoll_event                        _events[MAX_CLIENT_AMOUNT];
+    timespec                           _last_sweep;
 
-		//Monitor CGi Process
-		bool cgiAddToEpoll(const int& client_fd, const int& pipe_fd, uint32_t events);
-		void cgiFail(Client& cli, int status);
-		void cgiOutputToResponse(Client& cli);
-		void cgi_check_child_exit(Client& cli); //could be bool and of CgiHandler or Client.hpp
-		void cgiCheckTimeout(Client& cli);
-		void cgiUnregisterFd(int& fd);
-		void cgiComplete(Client& cli);
+    void        timeoutMonitor(time_t now);
+    void        process_input_buffer(Client& cli);
+    void        handle_request(Client& cli);
+    void        serve_target(Client& cli, ResourceType type, const LocationBlock* loc);
+    void        serve_directory(Client& cli, const std::string& targetPath, const LocationBlock* loc);
+    void        serve_static_file(Client& cli, const std::string& targetPath);
+    void        serve_Cgi(Client& cli);
+    void        handlePost(Client& cli, const LocationBlock* loc);
+    void        handleDelete(Client& cli);
+    void        handlePlainPost(Client& cli);
+    void        handleSession(Client& cli);
+
+    bool        cgiAddToEpoll(const int& client_fd, const int& pipe_fd, uint32_t events);
+    void        cgi_check_child_exit(Client& cli);
+    void        cgiCheckTimeout(Client& cli);
+    void        cgiComplete(Client& cli);
 };
-	
-timespec 	timestamp();
-bool		set_nonblocking(const int& fd);
 
+timespec timestamp();
+bool     set_nonblocking(const int& fd);
+uint32_t ipv4ToNetworkOrder(const std::string& ip);
 
 #endif
