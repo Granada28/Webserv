@@ -31,8 +31,11 @@ void Server::writeCgi(Client& cli) {
         return;
     }
 
-    if (cli.cgi.total_bytes_written >= body.size())
-        cli.cgiUnregisterFd(cli.cgi.cgi_stdin, _cgi_map);                    // closing gives the script EOF
+    if (cli.cgi.total_bytes_written >= body.size()){
+        // J change: Free memory of request body after fully written to child. This is safe because the body is no longer needed after being sent to the CGI script.
+        std::string().swap(body);
+        cli.cgiUnregisterFd(cli.cgi.cgi_stdin, _cgi_map);       // closing gives the script EOF
+    }
 }
 
 

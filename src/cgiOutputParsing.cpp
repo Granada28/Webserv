@@ -310,5 +310,8 @@ bool CgiHandler::parseCgiOutput(CgiResponse& cgi_response, const std::string& ra
         return false;
     std::cout << "[DEBUG CGI Parsing] headers OK"<< std::endl;
 
+    // J Change: All bytes are parsed and live inside cgi_response now. NO need for raw_output anymore
+    std::string().swap(cgi.raw_output);       
+    
     return true;
 }

@@ -814,7 +814,12 @@ void HttpRequest::clear() {
   query.clear();
   version.clear();
   headers.clear();
-  body.clear();
+  // J change: avoid reallocations on small bodies while still freeing huge ones
+  if (body.capacity() > 65536) {
+    std::string().swap(body);
+  } else {
+    body.clear();
+  }
   content_type.clear();
   content_length = 0;
 }

@@ -259,9 +259,18 @@ void Client::sendRedirect(int code, const std::string& location) {
 
 // Build status line + headers + body into one std::string raw_response
 void Response::serialize() {
-    // Set is_ready = true
+    
     raw_response.clear();
-    raw_response.reserve(256 + this->body.size());
+    
+    // J change: raw_response.reserve(256 + this->body.size());
+    // More effiecient memory allocation: reserve enough space for status line + headers + body to avoid multiple reallocations.
+    size_t total_size = 15 + statusCode.size() + statusMessage.size() + this->body.size();
+    for (std::map<std::string, std::string>::const_iterator it = this->headers.begin();
+        it != this->headers.end(); ++it) {
+        total_size += it->first.size() + it->second.size() + 4; // ": " + "\r\n"
+    }
+
+    raw_response.reserve(total_size);
 
     // Status Line
     raw_response.append("HTTP/1.1 ");
@@ -280,6 +289,8 @@ void Response::serialize() {
     }
     raw_response.append("\r\n");
     this->raw_response.append(this->body); //will appen ""if empty body, which is fine  // Optional Memory Optimization: Free this->body's memory now that raw_response owns the bytes.
+    // J change:
+    std::string().swap(this->body); //raw response now owns the response.body bytes
 }
 
 bool Client::mute_socket(){
@@ -355,20 +366,18 @@ bool Client::cgiCreateResponse(){
         response.headers["content-type"] = "text/html";}
 
     // 3. Body = everything after the CGI header block (avoid copying big outputs)
-    //size_t body_start = cgi.cgi_response.body_offset;
-    //size_t body_size = cgi.raw_output.size() - body_start;
     response.headers["content-length"] = intoToString(cgi.cgi_response.cgi_body.size());
     if (!cgi.cgi_response.cgi_keep_alive)
         keep_alive = false;
     response.headers["connection"] = keep_alive ? "keep-alive" : "close";
-
+    
+    // J change: 
+    // Moved freeing cgi.raw_output to cgiOutputParsing.cpp after parsing is complete. No need to free it here anymore.
+    // Moved freeing parser.request.body to cgiStart.cpp after fully written to child. No need to free it here anymore.
+    // Fill response.body with cgi_body before serializing. not the other way around
+    response.body.swap(cgi.cgi_response.cgi_body); //Move CGI body into response.body without copying (swap)
     response.serialize(); // status line + headers (body is empty)
-    //response.raw_response.append(cgi.raw_output, body_start, std::string::npos);
-	response.raw_response.append(cgi.cgi_response.cgi_body);
-    std::string().swap(cgi.raw_output);
-    std::string().swap(parser.request.body);
-
-
+    
     std::cout << "[DEBUG] Ready to send http response from cgi output." 
 	<< "Raw response size:" << response.raw_response.size() << " bytes)" << std::endl
     << "Cgi response status code: "<< response.statusCode << std::endl
