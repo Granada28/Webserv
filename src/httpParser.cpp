@@ -502,6 +502,11 @@ bool HttpParser::chunked_or_length(){
 		std::cout << "[DEBUG HTTP PARSER] Transfer Encoding Chunked" << std::endl;
 		_state = PS_BODY_CHUNKED;
 	}
+
+  // J Change: 
+  if(_state == PS_BODY_CONTENT_LENGTH && request.content_length > 0){
+    request.body.reserve(request.content_length);
+  }
 	return true;
 }
 
@@ -511,9 +516,16 @@ bool HttpParser::chunked_or_length(){
 
 bool HttpParser::parse_body_content_length()
 {
-	std::cout << "Max Body size check: " << _maxBodySize << std::endl;
-	if (request.content_length > _maxBodySize) 
-    return set_error(ERR_TOO_LARGE);// 413 Payload Too Large
+  // J Change: Both commented out section, moved them to chunked_or_length() to avoid double checking and double reserving the body size.
+  
+  //Already checked in chunked_or_length() that content_length is not larger than maxBodySize
+  // std::cout << "Max Body size check: " << _maxBodySize << std::endl;
+	// if (request.content_length > _maxBodySize) 
+  //   return set_error(ERR_TOO_LARGE);// 413 Payload Too Large
+  
+  //better put this inside  chunked_or_length()
+  // if (request.body.empty() && request.content_length > 0)
+  //   request.body.reserve(request.content_length);
   
   size_t needed = request.content_length - request.body.size();
   size_t to_take = std::min(_input_buffer.size(), needed);
@@ -528,6 +540,8 @@ bool HttpParser::parse_body_content_length()
     _state = PS_COMPLETE;
     return true;
   }
+  if(request.body.size() > request.content_length)
+    return set_error(ERR_BAD_REQUEST);
 
   // Still waiting for the client socket to deliver more bytes
   return false;
