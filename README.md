@@ -31,7 +31,7 @@
 
 | Component                               | Files                                                                                                                     | Responsibility                                                                                                                                                                     |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Entrypoint & Shared Constants** | `src/main.cpp`, `include/tempMono.hpp`                                                                                | Parses CLI config path (defaults to `config/tester.conf`), validates configuration, sets `SIGINT`/`SIGPIPE`, binds listeners, defines shared limits/globals, runs event loop |
+| **Entrypoint & Shared Constants** | `src/main.cpp`, `include/Webserv.hpp`                                                                                 | Parses CLI config path (defaults to `config/tester.conf`), validates configuration, sets `SIGINT`/`SIGPIPE`, binds listeners, defines shared limits/globals, runs event loop |
 | **Config Parser**                 | `src/ConfigParser.cpp`, `include/ConfigParser.hpp`                                                                    | Tokenizes and validates `server { }` and `location { }` blocks, enforces strict IPv4/port syntax and duplicate `server_name` checks, resolves matching servers and locations |
 | **Event Loop & Server**           | `src/Server.cpp`, `include/Server.hpp`                                                                                | Manages `_epoll_fd`, `_listen_ports`, `_client_map`, `_cgi_map`, `_zombies`, `_sessions`, partial `send()`, timeouts, `POST` uploads, `DELETE`, and `/session` |
 | **HTTP Parser**                   | `src/httpParser.cpp`, `include/HttpParser.hpp`                                                                        | Non-blocking state machine (`PS_REQUEST_LINE` -> `PS_HEADERS` -> `PS_BODY_*` -> `PS_COMPLETE`), URI decoding/normalization, cookie parsing, direct hex chunked decoding    |
@@ -151,6 +151,9 @@ server {
   curl -i -X POST --data "hello 42" http://127.0.0.1:8080/uploads/demo.txt
   curl -i http://127.0.0.1:8080/uploads/demo.txt
   curl -i -X DELETE http://127.0.0.1:8080/uploads/demo.txt
+
+  # Multipart form upload (stored under the client's filename)
+  curl -i -F "file=@www/files/sample.txt" http://127.0.0.1:8080/uploads/
 
   # Multi-CGI (Python & PHP)
   curl -i "http://127.0.0.1:8080/cgi-bin/test.py?user=42"

@@ -1,5 +1,6 @@
 #include "Client.hpp"
 #include "ConfigParser.hpp"
+#include "Server.hpp"
 
 static std::string trimTrailingSlashes(std::string s) {
   while (s.size() > 1 && s[s.size() - 1] == '/')
@@ -33,7 +34,6 @@ bool Client::checkextension(const std::string &path, const std::string &ext) {
   if (ext.empty() || path.length() < ext.length())
     return false;
 
-  std::cout << "Request with Extension: " << ext << std::endl;
   if (path.compare(path.length() - ext.length(), ext.length(), ext) == 0) {
     // std::cout << "[DEBUG] Http Request identified as CGI file (" << ext <<
     // ")" << std::endl;
@@ -156,11 +156,11 @@ bool Client::is_method_allowed(const LocationBlock *loc,
 // first server block for that port.
 // ════════════════════════════════════════════════════════════════════════
 bool Client::virtual_hosting() {
+  // Host is mandatory in HTTP/1.1; HTTP/1.0 clients fall back to the
+  // default server block for the port.
   std::string hostname = parser.validHostname();
-  if (hostname.empty()) {
-    std::cout << "HOST HEADER EMPTY" << std::endl;
+  if (hostname.empty() && parser.request.version != "HTTP/1.0")
     return false;
-  }
 
   const ServerBlock *matching = _config.matchServer(hostname, _server_port);
   if (matching == NULL) {
@@ -179,13 +179,6 @@ bool Client::virtual_hosting() {
     parser.setMaxBodySize(_serverBlock->client_max_body_size);
 
   return true;
-}
-
-static timespec timestamp() {
-  timespec ts;
-  ts.tv_sec = std::time(NULL);
-  ts.tv_nsec = 0;
-  return ts;
 }
 
 Client::Client(int fd, const int &epoll_fd, int port,

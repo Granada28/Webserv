@@ -207,7 +207,8 @@ void Client::buildEnvMap() {
   cgi.env["SERVER_SOFTWARE"] = "webserv/1.0";
   cgi.env["REDIRECT_STATUS"] = "200";
 
-  cgi.env["SERVER_NAME"] = parser.request.headers.at("host");
+  std::string server_name = parser.validHostname();
+  cgi.env["SERVER_NAME"] = server_name.empty() ? "localhost" : server_name;
   cgi.env["SERVER_PORT"] = toString(_server_port);
   cgi.env["REMOTE_ADDR"] = "127.0.0.1";
 

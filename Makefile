@@ -35,7 +35,7 @@ HDR         = include/Autoindex.hpp \
               include/HttpParser.hpp \
               include/Responder.hpp \
               include/Server.hpp \
-              include/tempMono.hpp
+              include/Webserv.hpp
 OBJ_DIR     = obj
 OBJ         = $(patsubst src/%.cpp, $(OBJ_DIR)/%.o, $(SRC))
 

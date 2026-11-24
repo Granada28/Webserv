@@ -20,6 +20,7 @@
 
 #define MAX_CGI_OUTPUT (128 * 1024 * 1024)
 #define CGI_CLIENT_TIMEOUT_SEC 30
+#define MAX_INHERITED_FD 4096
 
 enum CgiState
 {

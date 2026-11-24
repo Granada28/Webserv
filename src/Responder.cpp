@@ -152,7 +152,7 @@ bool Client::registerEpoll(uint32_t new_event) {
   struct epoll_event ev;
   std::memset(&ev, 0, sizeof(ev));
 
-  ev.events = new_event | EPOLLRDHUP | EPOLLERR | EPOLLHUP;
+  ev.events = new_event | EPOLLERR | EPOLLHUP;
   ev.data.fd = this->_client_fd;
 
   if (epoll_ctl(this->epoll_fd, EPOLL_CTL_MOD, this->_client_fd, &ev) == -1) {
@@ -203,12 +203,6 @@ void Client::sendErrorResponse(int statusCode) {
     response.body.append(response.statusCode);
     response.body.append(" ");
     response.body.append(response.statusMessage);
-    if (statusCode == 404) {
-      response.body.append("\r\n");
-      response.body.append(this->targetPath());
-      response.body.append("\r\n");
-      response.body.append(" ");
-    }
     response.body.append("</h1></center>\r\n<hr><center>webserv</center>\r\n</"
                          "body>\r\n</html>\r\n");
   }
@@ -317,7 +311,7 @@ bool Client::mute_socket() {
   struct epoll_event ev;
   std::memset(&ev, 0, sizeof(ev));
 
-  ev.events = EPOLLRDHUP | EPOLLERR | EPOLLHUP;
+  ev.events = EPOLLERR | EPOLLHUP;
   ev.data.fd = this->_client_fd;
 
   if (epoll_ctl(this->epoll_fd, EPOLL_CTL_MOD, this->_client_fd, &ev) == -1) {

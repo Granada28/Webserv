@@ -71,3 +71,9 @@ cgi_tester
 
 #subject
 *.pdf
+# runtime uploads (keep the folder + demo file, it is the upload_store)
+www/uploads/*
+!www/uploads/sample.txt
+
+# editor settings
+.vscode/

@@ -238,7 +238,8 @@ void Client::inspect_target(const LocationBlock *loc,
 // Handle one fully parsed Request
 // ────────────────────────────────────────────────────────────────────────
 void Server::handle_request(Client &cli) {
-  HttpParser::parseKeepAlive(cli.keep_alive, cli.parser.request.headers);
+  HttpParser::parseKeepAlive(cli.keep_alive, cli.parser.request.headers,
+                             cli.parser.request.version);
 
   const LocationBlock *loc = ConfigParser::findLocation(
       cli.getServerBlock(), cli.getParser().request.path);

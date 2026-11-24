@@ -56,6 +56,10 @@ bool CgiHandler::execCgi(CgiProcess &cgi) {
       !set_nonblocking(child_to_parent[0])) {
     std::cerr << "[ERROR] Failed to set CGI pipes to non-blocking mode."
               << std::endl;
+    close(parent_to_child[0]);
+    close(parent_to_child[1]);
+    close(child_to_parent[0]);
+    close(child_to_parent[1]);
     return false;
   }
 
@@ -79,6 +83,11 @@ bool CgiHandler::execCgi(CgiProcess &cgi) {
     close(parent_to_child[0]);
     close(child_to_parent[0]);
     close(parent_to_child[1]);
+
+    // Don't leak the server's sockets / epoll fd / other CGI pipes into the
+    // script: a CGI holding a client socket would keep that connection open.
+    for (int fd = STDERR_FILENO + 1; fd < MAX_INHERITED_FD; ++fd)
+      close(fd);
 
     CgiProcess child_cgi = cgi;
     size_t slash = child_cgi.script_path.find_last_of('/');

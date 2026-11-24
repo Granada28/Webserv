@@ -426,7 +426,6 @@ bool HttpParser::chunked_or_length() {
 
 // Parse body when Content-Length is given
 bool HttpParser::parse_body_content_length() {
-  std::cout << "Max Body size check: " << _maxBodySize << std::endl;
   if (request.content_length > _maxBodySize)
     return set_error(ERR_TOO_LARGE);
 
@@ -452,6 +451,7 @@ bool HttpParser::parse_body_content_length() {
 // "5;ext=foo\r\nHello\r\n0;last=true\r\n\r\n")
 bool HttpParser::parse_body_chunked(int fd) {
   size_t offset = 0;
+  (void)fd;
 
   while (true) {
     if (_chunked_zero_seen) {
@@ -460,9 +460,6 @@ bool HttpParser::parse_body_chunked(int fd) {
         return false;
       }
       if (_input_buffer.compare(offset, 2, "\r\n") != 0) {
-        std::cout << "[CHUNK BAD_FINAL_CRLF] fd=" << fd << " parser=" << this
-                  << " buf=" << _input_buffer.size() << " offset=" << offset
-                  << std::endl;
         _input_buffer.erase(0, offset);
         return set_error(ERR_BAD_REQUEST);
       }
@@ -489,8 +486,6 @@ bool HttpParser::parse_body_chunked(int fd) {
 
       size_t end = chunkSize.find_last_not_of(" \t");
       if (end == std::string::npos) {
-        std::cout << "[CHUNK ERR] fd=" << fd << " reason=empty_hex"
-                  << std::endl;
         _input_buffer.erase(0, offset);
         return set_error(ERR_BAD_REQUEST);
       }
@@ -500,8 +495,6 @@ bool HttpParser::parse_body_chunked(int fd) {
       for (size_t i = 0; i < chunkSize.size(); ++i) {
         int digit = hex_val(chunkSize[i]);
         if (digit < 0) {
-          std::cout << "[CHUNK ERR] fd=" << fd << " reason=bad_hex raw=["
-                    << chunkSize << "]" << std::endl;
           _input_buffer.erase(0, offset);
           return set_error(ERR_BAD_REQUEST);
         }
@@ -523,10 +516,6 @@ bool HttpParser::parse_body_chunked(int fd) {
 
       if (_bytes_remaining > _maxBodySize ||
           request.body.size() + _bytes_remaining > _maxBodySize) {
-        std::cout << "[CHUNK ERR] fd=" << fd
-                  << " reason=too_large rem=" << _bytes_remaining
-                  << " body=" << request.body.size() << " max=" << _maxBodySize
-                  << std::endl;
         _input_buffer.erase(0, offset);
         return set_error(ERR_TOO_LARGE);
       }
@@ -538,9 +527,6 @@ bool HttpParser::parse_body_chunked(int fd) {
     }
 
     if (_input_buffer.compare(offset + _bytes_remaining, 2, "\r\n") != 0) {
-      std::cout << "[CHUNK ERR] fd=" << fd
-                << " reason=missing_chunk_crlf rem=" << _bytes_remaining
-                << " body=" << request.body.size() << std::endl;
       _input_buffer.erase(0, offset);
       return set_error(ERR_BAD_REQUEST);
     }
@@ -552,17 +538,19 @@ bool HttpParser::parse_body_chunked(int fd) {
 }
 
 // Parse Connection header to determine keep-alive policy
+// HTTP/1.1 defaults to keep-alive, HTTP/1.0 defaults to close.
 void HttpParser::parseKeepAlive(
-    bool &keep_alive, const std::map<std::string, std::string> &headers) {
+    bool &keep_alive, const std::map<std::string, std::string> &headers,
+    const std::string &version) {
+  keep_alive = (version != "HTTP/1.0");
   std::map<std::string, std::string>::const_iterator it =
       headers.find("connection");
   if (it != headers.end()) {
-    if (it->second == "keep-alive")
+    std::string value = to_lower(trim(it->second));
+    if (value == "keep-alive")
       keep_alive = true;
-    else if (it->second == "close")
+    else if (value == "close")
       keep_alive = false;
-  } else {
-    keep_alive = true;
   }
 }
 

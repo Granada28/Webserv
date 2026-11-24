@@ -99,11 +99,13 @@ bool Server::createServer() {
   setsockopt(_server_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
   if (bind(_server_fd, (struct sockaddr *)&_server_address,
            sizeof(_server_address)) == -1) {
-    std::cerr << "Bind went wrong" << std::endl;
+    std::cerr << "Bind went wrong on port " << ntohs(_server_address.sin_port)
+              << ": " << std::strerror(errno) << std::endl;
     return false;
   }
   if (listen(_server_fd, MAX_CLIENT_AMOUNT) != 0) {
-    std::cerr << "Listen went wrong" << std::endl;
+    std::cerr << "Listen went wrong on port " << ntohs(_server_address.sin_port)
+              << ": " << std::strerror(errno) << std::endl;
     return false;
   }
   fcntl(_server_fd, F_SETFL, O_NONBLOCK);
@@ -117,7 +119,8 @@ bool Server::createServer() {
 bool Server::addListener(const std::string &host, int port) {
   uint32_t ip_net = ipv4ToNetworkOrder(host);
   for (size_t i = 0; i < _bound_addrs.size(); ++i) {
-    if (_bound_addrs[i].first == ip_net && _bound_addrs[i].second == port)
+    if (_bound_addrs[i].second == port &&
+        (_bound_addrs[i].first == ip_net || _bound_addrs[i].first == 0))
       return true;
   }
 
@@ -135,12 +138,14 @@ bool Server::addListener(const std::string &host, int port) {
   addr.sin_addr.s_addr = ip_net;
 
   if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) == -1) {
-    std::cerr << "Bind went wrong for " << host << ":" << port << std::endl;
+    std::cerr << "Bind went wrong for " << host << ":" << port << ": "
+              << std::strerror(errno) << std::endl;
     close(fd);
     return false;
   }
   if (listen(fd, MAX_CLIENT_AMOUNT) != 0) {
-    std::cerr << "Listen went wrong for " << host << ":" << port << std::endl;
+    std::cerr << "Listen went wrong for " << host << ":" << port << ": "
+              << std::strerror(errno) << std::endl;
     close(fd);
     return false;
   }
@@ -184,32 +189,26 @@ void Server::new_client(int fd, int port) {
   _client_map[fd] = new Client(fd, this->_epoll_fd, port, this->config);
 }
 
+// The listening sockets are level-triggered, so one accept() per epoll event is
+// enough: if more connections are pending, epoll_wait() reports the fd again.
 int Server::acceptClient(int listen_fd, int port) {
-  int client_fd;
-  while (true) {
-    client_fd = accept(listen_fd, NULL, NULL);
+  int client_fd = accept(listen_fd, NULL, NULL);
+  if (client_fd == -1)
+    return -1;
 
-    if (client_fd == -1) {
-      if (errno == EAGAIN || errno == EWOULDBLOCK)
-        break;
-      return -1;
-    }
-    // std::cout << "[DEBUG] Accepting new client fd:" << client_fd <<
-    // std::endl;
-    if (fcntl(client_fd, F_SETFL, O_NONBLOCK) == -1) {
-      close(client_fd);
-      return -1;
-    }
-    epoll_event event;
-    std::memset(&event, 0, sizeof(event));
-    event.events = EPOLLIN;
-    event.data.fd = client_fd;
-    if (epoll_ctl(_epoll_fd, EPOLL_CTL_ADD, client_fd, &event) == -1) {
-      close(client_fd);
-      return -1;
-    }
-    new_client(client_fd, port);
+  if (fcntl(client_fd, F_SETFL, O_NONBLOCK) == -1) {
+    close(client_fd);
+    return -1;
   }
+  epoll_event event;
+  std::memset(&event, 0, sizeof(event));
+  event.events = EPOLLIN;
+  event.data.fd = client_fd;
+  if (epoll_ctl(_epoll_fd, EPOLL_CTL_ADD, client_fd, &event) == -1) {
+    close(client_fd);
+    return -1;
+  }
+  new_client(client_fd, port);
   return client_fd;
 }
 
@@ -282,11 +281,98 @@ static std::string sizeToString(size_t n) {
   return ss.str();
 }
 
+// Keeps only the last path component and drops characters that could escape
+// the upload directory or break the filesystem.
+static std::string sanitizeFilename(const std::string &raw) {
+  std::string name = raw;
+  size_t slash = name.find_last_of("/\\");
+  if (slash != std::string::npos)
+    name = name.substr(slash + 1);
+  std::string out;
+  for (size_t i = 0; i < name.size(); ++i) {
+    unsigned char c = static_cast<unsigned char>(name[i]);
+    if (c >= 32 && c != 127 && c != '"')
+      out += static_cast<char>(c);
+  }
+  if (out == "." || out == "..")
+    return "";
+  return out;
+}
+
+// Extracts the first file part of a multipart/form-data body.
+// On success, data_start/data_len describe the file content inside `body`
+// (no copy of a potentially huge body) and filename holds the client name.
+static bool parseMultipart(const std::string &body,
+                           const std::string &content_type,
+                           std::string &filename, size_t &data_start,
+                           size_t &data_len) {
+  size_t bpos = content_type.find("boundary=");
+  if (bpos == std::string::npos)
+    return false;
+  std::string boundary = content_type.substr(bpos + 9);
+  size_t semi = boundary.find(';');
+  if (semi != std::string::npos)
+    boundary = boundary.substr(0, semi);
+  if (boundary.size() >= 2 && boundary[0] == '"' &&
+      boundary[boundary.size() - 1] == '"')
+    boundary = boundary.substr(1, boundary.size() - 2);
+  if (boundary.empty())
+    return false;
+
+  const std::string delim = "--" + boundary;
+  size_t pos = body.find(delim);
+  while (pos != std::string::npos) {
+    size_t part_start = pos + delim.size();
+    if (body.compare(part_start, 2, "--") == 0)
+      break;
+    if (body.compare(part_start, 2, "\r\n") != 0)
+      return false;
+    part_start += 2;
+
+    size_t hdr_end = body.find("\r\n\r\n", part_start);
+    if (hdr_end == std::string::npos)
+      return false;
+    std::string headers = body.substr(part_start, hdr_end - part_start);
+    size_t content_start = hdr_end + 4;
+    size_t next = body.find("\r\n" + delim, content_start);
+    if (next == std::string::npos)
+      return false;
+
+    size_t fn = headers.find("filename=\"");
+    if (fn != std::string::npos) {
+      fn += 10;
+      size_t fn_end = headers.find('"', fn);
+      if (fn_end == std::string::npos)
+        return false;
+      filename = headers.substr(fn, fn_end - fn);
+      data_start = content_start;
+      data_len = next - content_start;
+      return true;
+    }
+    pos = next + 2;
+  }
+  return false;
+}
+
 void Server::handlePost(Client &cli, const LocationBlock *loc) {
   const std::string &body = cli.parser.request.body;
 
   cli.response.reset();
   if (loc != NULL && !loc->upload_store.empty()) {
+    size_t data_start = 0;
+    size_t data_len = body.size();
+    std::string part_filename;
+
+    std::map<std::string, std::string>::const_iterator ct =
+        cli.parser.request.headers.find("content-type");
+    if (ct != cli.parser.request.headers.end() &&
+        ct->second.compare(0, 19, "multipart/form-data") == 0) {
+      if (!parseMultipart(body, ct->second, part_filename, data_start,
+                          data_len))
+        return cli.sendErrorResponse(400);
+      part_filename = sanitizeFilename(part_filename);
+    }
+
     std::string uri = cli.parser.request.path;
     std::string name;
     size_t slash = uri.find_last_of('/');
@@ -294,8 +380,11 @@ void Server::handlePost(Client &cli, const LocationBlock *loc) {
       name = uri.substr(slash + 1);
     if (name.empty() || uri == loc->path || uri == loc->path + "/") {
       static unsigned long counter = 0;
-      name = "upload_" + sizeToString(static_cast<size_t>(time(NULL))) + "_" +
-             sizeToString(counter++);
+      if (!part_filename.empty())
+        name = part_filename;
+      else
+        name = "upload_" + sizeToString(static_cast<size_t>(time(NULL))) +
+               "_" + sizeToString(counter++);
     }
     std::string dir = loc->upload_store;
     if (dir.empty() || dir[dir.size() - 1] != '/')
@@ -313,8 +402,9 @@ void Server::handlePost(Client &cli, const LocationBlock *loc) {
         return cli.sendErrorResponse(404);
       return cli.sendErrorResponse(500);
     }
-    if (!body.empty())
-      out.write(body.data(), static_cast<std::streamsize>(body.size()));
+    if (data_len > 0)
+      out.write(body.data() + data_start,
+                static_cast<std::streamsize>(data_len));
     out.close();
     if (out.fail())
       return cli.sendErrorResponse(500);
@@ -522,7 +612,9 @@ bool Server::epollLoop() {
           if (ev_mask & (EPOLLIN | EPOLLHUP | EPOLLERR))
             readCgi(cli);
         } else if (epoll_notified_fd == cli._client_fd) {
-          if (ev_mask & (EPOLLERR | EPOLLHUP | EPOLLRDHUP)) {
+          // A half-close (EPOLLRDHUP) is not fatal: the peer may still be
+          // waiting for the response. recv() == 0 / send() failure handle it.
+          if (ev_mask & (EPOLLERR | EPOLLHUP)) {
             remove_client(cli._client_fd);
             continue;
           }

@@ -1,7 +1,7 @@
 /* ************************************************************************** */
 /*                                                                            */
 /*                                                        :::      ::::::::   */
-/*   tempMono.hpp                                       :+:      :+:    :+:   */
+/*   Webserv.hpp                                        :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
 /*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
@@ -10,8 +10,8 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-#ifndef TEMPMONO_HPP
-#define TEMPMONO_HPP
+#ifndef WEBSERV_HPP
+#define WEBSERV_HPP
 
 #include <arpa/inet.h>
 #include <cstring>
@@ -27,7 +27,7 @@
 #include <utility>
 #include <vector>
 
-extern volatile __sig_atomic_t man_interrupt;
+extern volatile sig_atomic_t man_interrupt;
 
 #define MAX_CLIENT_AMOUNT 1024
 #define CLIENT_TIMEOUT_SEC 60

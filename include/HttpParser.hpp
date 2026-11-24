@@ -73,7 +73,8 @@ public:
     void               reset();
 
     bool               chunked_or_length();
-    static void        parseKeepAlive(bool& keep_alive, const std::map<std::string, std::string>& headers);
+    static void        parseKeepAlive(bool& keep_alive, const std::map<std::string, std::string>& headers,
+                                      const std::string& version);
     std::string        validHostname();
 
     int                errorCodeParser() const;
