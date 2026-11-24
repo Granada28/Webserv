@@ -164,6 +164,24 @@ server {
   curl -i -b cookies.txt http://127.0.0.1:8080/session
   curl -i -b cookies.txt -X DELETE http://127.0.0.1:8080/session
   curl -i -c cookies.txt -b cookies.txt http://127.0.0.1:8080/cgi-php/cookie_session.php
+
+  # CGI testing
+  duplex_echo
+  curl -i -X POST -d "hello from curl" http://localhost:8080/cgi-bin/duplex_echo.py
+  duplex_echo big
+	head -c 5242880 /dev/urandom > /tmp/test5m.bin
+	curl -s -X POST --data-binary @/tmp/test5m.bin http://127.0.0.1:8080/cgi-bin/duplex_echo.py --output /tmp/out5m.bin
+	wc -c /tmp/out5m.bin
+  
+  #Parsing
+  - Path traversal
+  curl -i --path-as-is http://localhost:8080/../../..
+  curl -i --path-as-is http://localhost:8080/%2e%2e/%2e%2e/etc/passwd
+
+  - Query
+  curl -i "http://localhost:8080/cgi-bin/query.py?name=alice&role=admin"
+
+
   ```
 - **Official 42 tester**:
   ```bash
