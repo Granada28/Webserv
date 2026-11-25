@@ -169,7 +169,7 @@ bool Client::registerEpoll(uint32_t new_event)
 
 void Client::sendErrorResponse(int statusCode)
 {
-    std::cerr << "[ERROR] Generating error response with status code: " << statusCode << std::endl;
+    //std::cerr << "[ERROR] Generating error response with status code: " << statusCode << std::endl;
 
     response.reset();
 

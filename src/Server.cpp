@@ -281,8 +281,8 @@ bool Server::respond(Client& cli)
 
     if (cli._bytes_sent == cli._bytes_to_send)
     {
-        // std::cout << "[DEBUG] Finished sending response with status code:" <<
-        // cli.response.statusCode << std::endl;
+        std::cout << "[STATUS] Finished sending response with status code: " <<
+        cli.response.statusCode << std::endl;
         if (cli.cgi.state == CGI_ZOMBIE && cli.cgi.pid > 0)
         {
             _zombies.push_back(cli.cgi.pid);

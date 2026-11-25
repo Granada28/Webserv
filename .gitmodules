@@ -1,3 +1,0 @@
-[submodule "tests/timo_tests/webserv-tester"]
-	path = tests/timo_tests/webserv-tester
-	url = https://github.com/TIAN3107/webserv-tester.git
