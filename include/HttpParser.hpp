@@ -69,7 +69,7 @@ public:
     ~HttpParser();
 
     void               feed(const char* data, size_t len);
-    void               process(int fd);
+    void               process();
     void               reset();
 
     bool               chunked_or_length();
@@ -103,7 +103,7 @@ private:
     static bool        is_valid_key(const std::string& key);
     static int         hex_val(char c);
     bool               parse_body_content_length();
-    bool               parse_body_chunked(int fd);
+    bool               parse_body_chunked();
 };
 
 #endif

@@ -167,21 +167,24 @@ server {
 
   # CGI only executing inside www/cgi-x
   curl -i "http://localhost:8080/cgi-bin/toDelete.py"
+  
   # CGI testing
-  duplex_echo
-  curl -i -X POST -d "hello from curl" http://localhost:8080/cgi-bin/duplex_echo.py
-  duplex_echo big
+  @duplex_echo
+    curl -i -X POST -d "hello from curl" http://localhost:8080/cgi-bin/duplex_echo.py
+  @duplex_echo big
 	head -c 5242880 /dev/urandom > /tmp/test5m.bin
 	curl -s -X POST --data-binary @/tmp/test5m.bin http://127.0.0.1:8080/cgi-bin/duplex_echo.py --output /tmp/out5m.bin
 	wc -c /tmp/out5m.bin
   
+  @Query
+  curl -i "http://localhost:8080/cgi-bin/query.py?name=alice&role=admin"
+
+
   #Parsing
   - Path traversal
   curl -i --path-as-is http://localhost:8080/../../..
   curl -i --path-as-is http://localhost:8080/%2e%2e/%2e%2e/etc/passwd
 
-  - Query
-  curl -i "http://localhost:8080/cgi-bin/query.py?name=alice&role=admin"
 
 
   ```

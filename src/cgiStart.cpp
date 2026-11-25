@@ -9,29 +9,32 @@
  * fully written.
  */
 void Server::writeCgi(Client &cli) {
-  const std::string &body = cli.parser.request.body;
+	const std::string &body = cli.parser.request.body;
 
-  if (cli.cgi.cgi_stdin == -1)
-    return;
+	if (cli.cgi.cgi_stdin == -1)
+		return;
 
-  size_t left = body.size() - cli.cgi.total_bytes_written;
-  size_t chunk = (left < 1048576) ? left : 1048576;
+	size_t left = body.size() - cli.cgi.total_bytes_written;
+	size_t chunk = (left < 1048576) ? left : 1048576;
 
-  ssize_t n = write(cli.cgi.cgi_stdin,
-                    body.c_str() + cli.cgi.total_bytes_written, chunk);
-  if (n > 0) {
-    cli._last_activity.tv_sec = timestamp().tv_sec;
-    cli.cgi.total_bytes_written += static_cast<size_t>(n);
-  } else {
-    cli.cgiUnregisterFd(cli.cgi.cgi_stdin, _cgi_map);
-    std::string().swap(cli.parser.request.body);
-    return;
-  }
+	ssize_t n = write(cli.cgi.cgi_stdin, body.c_str() + cli.cgi.total_bytes_written, chunk);
+	
+	if (n > 0) {
+		cli._last_activity.tv_sec = timestamp().tv_sec;
+		cli.cgi.total_bytes_written += static_cast<size_t>(n);
+	} 
+	else {
+		//do not abort the CGI if write() to cgi_stdin fails. The script might handle this or reject the input itself
+		cli.cgiUnregisterFd(cli.cgi.cgi_stdin, _cgi_map);
+		std::string().swap(cli.parser.request.body);
+		return;
+	}
+	
+	if (cli.cgi.total_bytes_written >= body.size()) {
+		cli.cgiUnregisterFd(cli.cgi.cgi_stdin, _cgi_map);
+		std::string().swap(cli.parser.request.body);
+	}
 
-  if (cli.cgi.total_bytes_written >= body.size()) {
-    cli.cgiUnregisterFd(cli.cgi.cgi_stdin, _cgi_map);
-    std::string().swap(cli.parser.request.body);
-  }
 }
 
 

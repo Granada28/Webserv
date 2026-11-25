@@ -284,7 +284,7 @@ void Server::handle_request(Client &cli) {
 // ────────────────────────────────────────────────────────────────────────
 void Server::process_input_buffer(Client &cli) {
   while (true) {
-    cli.parser.process(cli._client_fd);
+    cli.parser.process();
 
     if (cli.parser.parseState() == PS_ERROR) {
       std::cerr << "[ERROR] HTTP Request Parsing Failed at Request Line"

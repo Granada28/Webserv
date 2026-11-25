@@ -372,7 +372,6 @@ bool Client::cgiCreateResponse() {
   response.raw_response.reserve(response.raw_response.size() + body_len);
   response.raw_response.append(cgi.raw_output, body_offset, body_len);
   std::string().swap(cgi.raw_output);
-  std::string().swap(parser.request.body);
 
   // std::cout << "[DEBUG] Ready to send http response from cgi output."
   // << "Raw response size:" << response.raw_response.size() << " bytes)"
