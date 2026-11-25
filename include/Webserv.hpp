@@ -29,7 +29,7 @@
 
 extern volatile sig_atomic_t man_interrupt;
 
-#define MAX_CLIENT_AMOUNT 1024
+#define MAX_CLIENT_AMOUNT  1024
 #define CLIENT_TIMEOUT_SEC 60
 #define SWEEP_INTERVAL_SEC 1
 

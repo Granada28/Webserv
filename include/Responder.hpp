@@ -15,9 +15,8 @@ struct Response
 
     void serialize();
     void reset();
-    void addCookie(const std::string& name, const std::string& value,
-                   const std::string& path = "/", int max_age = -1,
-                   bool http_only = false);
+    void addCookie(const std::string& name, const std::string& value, const std::string& path = "/",
+                   int max_age = -1, bool http_only = false);
 
     static std::string getHttpStatusMessage(int statusCode);
 };

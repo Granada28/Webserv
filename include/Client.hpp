@@ -20,45 +20,46 @@ class Client
 {
 public:
     Client(int fd, const int& epoll_fd, int port, const ConfigParser& config);
+    ~Client();
 
-    HttpParser          parser;
-    size_t              _bytes_sent;
-    size_t              _bytes_to_send;
-    int                 _client_fd;
-    const int&          epoll_fd;
-    bool                keep_alive;
-    bool                discard_request_body;
-    timespec            _last_activity;
-    Response            response;
-    CgiProcess          cgi;
+    HttpParser parser;
+    size_t     _bytes_sent;
+    size_t     _bytes_to_send;
+    int        _client_fd;
+    const int& epoll_fd;
+    bool       keep_alive;
+    bool       discard_request_body;
+    timespec   _last_activity;
+    Response   response;
+    CgiProcess cgi;
 
-    void                sendErrorResponse(int statusCode);
-    void                sendRedirect(int code, const std::string& location);
-    void                applySessionCookies(const std::string& targetPath);
-    bool                cgiCreateResponse();
-    bool                registerEpoll(uint32_t event);
-    bool                mute_socket();
-    void                resetAfterResponding();
+    void sendErrorResponse(int statusCode);
+    void sendRedirect(int code, const std::string& location);
+    void applySessionCookies(const std::string& targetPath);
+    bool cgiCreateResponse();
+    bool registerEpoll(uint32_t event);
+    bool mute_socket();
+    void resetAfterResponding();
 
-    bool                virtual_hosting();
-    bool                get_target_path(const LocationBlock* loc);
-    bool                is_method_allowed(const LocationBlock* loc, const std::string& method);
-    void                inspect_target(const LocationBlock* loc, const std::string& target_path);
-    bool                check_cgi(const LocationBlock* loc);
+    bool virtual_hosting();
+    bool get_target_path(const LocationBlock* loc);
+    bool is_method_allowed(const LocationBlock* loc, const std::string& method);
+    void inspect_target(const LocationBlock* loc, const std::string& target_path);
+    bool check_cgi(const LocationBlock* loc);
 
-    void                buildEnvMap();
-    void                cgiFail(int status, std::map<int, int>& cgi_client_map);
-    void                cgiUnregisterFd(int& fd, std::map<int, int>& cgi_client_map);
-    void                cgiKillProcess(Client& cli);
-    bool                checkextension(const std::string& path, const std::string& ext);
+    void buildEnvMap();
+    void cgiFail(int status, std::map<int, int>& cgi_client_map);
+    void cgiUnregisterFd(int& fd, std::map<int, int>& cgi_client_map);
+    void cgiKillProcess(Client& cli);
+    bool checkextension(const std::string& path, const std::string& ext);
 
-    ResourceType        getResourceType() const { return _type; }
-    std::string         targetPath() const { return _targetPath; }
-    int                 statusCode() const { return _statusCode; }
-    const ServerBlock&  getServerBlock() const { return *_serverBlock; }
-    HttpParser&         getParser() { return parser; }
-    const HttpParser&   getParser() const { return parser; }
-    int                 getServerPort() const { return _server_port; }
+    ResourceType       getResourceType() const { return _type; }
+    std::string        targetPath() const { return _targetPath; }
+    int                statusCode() const { return _statusCode; }
+    const ServerBlock& getServerBlock() const { return *_serverBlock; }
+    HttpParser&        getParser() { return parser; }
+    const HttpParser&  getParser() const { return parser; }
+    int                getServerPort() const { return _server_port; }
 
 private:
     int                 _server_port;
@@ -68,6 +69,9 @@ private:
     const ServerBlock*  _serverBlock;
     const ConfigParser& _config;
 
+    // Holds references and owns an fd: not default-constructible / copyable
+    // (declared, not defined)
+    Client();
     Client(const Client& other);
     Client& operator=(const Client& other);
 };
