@@ -172,8 +172,8 @@ server {
   @duplex_echo
     curl -i -X POST -d "hello from curl" http://localhost:8080/cgi-bin/duplex_echo.py
   @duplex_echo big
-	head -c 5242880 /dev/urandom > /tmp/test5m.bin
-	curl -s -X POST --data-binary @/tmp/test5m.bin http://127.0.0.1:8080/cgi-bin/duplex_echo.py --output /tmp/out5m.bin
+	head -c 5242880 /dev/urandom > /tmp/test5m.bin && \
+	curl -s -X POST --data-binary @/tmp/test5m.bin http://127.0.0.1:8080/cgi-bin/duplex_echo.py --output /tmp/out5m.bin && \
 	wc -c /tmp/out5m.bin
   
   @Query

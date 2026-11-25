@@ -255,11 +255,6 @@ bool Server::respond(Client &cli) {
       cli.cgi.pid = -1;
     }
     if (cli.keep_alive != true) {
-      if (cli.discard_request_body) {
-        cli.resetAfterResponding();
-        cli.registerEpoll(EPOLLIN);
-        return true;
-      }
       cli.resetAfterResponding();
       remove_client(cli._client_fd);
       return true;
@@ -669,9 +664,6 @@ void Server::timeoutMonitor(time_t now) {
       // std::cout << "[DEBUG] Cleaning up Zombie" << std::endl;
       cli.cgiKillProcess(cli);
       cli.cgi.state = CGI_COMPLETE;
-    } else if (cli.discard_request_body &&
-               now - cli._last_activity.tv_sec >= 2) {
-      remove_client(fd);
     } else if (now - cli._last_activity.tv_sec > CLIENT_TIMEOUT_SEC) {
       std::cout << "[TIMEOUT] Client fd:" << fd << " timed out after "
                 << (now - cli._last_activity.tv_sec) << "s of inactivity"

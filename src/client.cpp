@@ -190,23 +190,27 @@ bool Client::virtual_hosting() {
   return true;
 }
 
-Client::Client(int fd, const int &epoll_fd, int port,
-               const ConfigParser &ConfigFile)
-    : _bytes_sent(0), _bytes_to_send(0), _client_fd(fd), epoll_fd(epoll_fd),
-      keep_alive(true), discard_request_body(false),
-      _last_activity(timestamp()), _server_port(port), _serverBlock(NULL),
-      _config(ConfigFile) {
-  _statusCode = 200;
-  _type = RES_ERROR;
-  const std::vector<ServerBlock> &servers = ConfigFile.getServers();
-  for (size_t i = 0; i < servers.size(); ++i) {
-    if (servers[i].port == port) {
-      _serverBlock = &servers[i];
-      break;
-    }
-  }
-  if (_serverBlock == NULL && !servers.empty())
-    _serverBlock = &servers[0];
+Client::Client(int fd, const int &epoll_fd, int port, const ConfigParser &ConfigFile)
+    :	_bytes_sent(0), 
+		_bytes_to_send(0), 
+		_client_fd(fd), 
+		epoll_fd(epoll_fd),
+	    keep_alive(true),
+	    _last_activity(timestamp()),
+		_server_port(port),
+		_serverBlock(NULL),
+	    _config(ConfigFile)
+
+	{
+		const std::vector<ServerBlock> &servers = ConfigFile.getServers();
+		for (size_t i = 0; i < servers.size(); ++i) {
+			if (servers[i].port == port) {
+	  			_serverBlock = &servers[i];
+	 			break;
+			}
+		}
+		if (_serverBlock == NULL && !servers.empty())
+		    _serverBlock = &servers[0];
 }
 
 ResourceType Client::getResourceType() const {

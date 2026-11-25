@@ -27,7 +27,6 @@ public:
     int                 _client_fd;
     const int&          epoll_fd;
     bool                keep_alive;
-    bool                discard_request_body;
     timespec            _last_activity;
     Response            response;
     CgiProcess          cgi;

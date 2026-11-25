@@ -84,9 +84,7 @@ bool HttpParser::parse_request_line() {
   if (!(ss >> method >> raw_uri >> version) || (ss >> trailing))
     return set_error(ERR_BAD_REQUEST);
 
-  if (method != "GET" && method != "POST" && method != "DELETE" &&
-      method != "PUT" && method != "HEAD" && method != "OPTIONS" &&
-      method != "PATCH")
+  if (method != "GET" && method != "POST" && method != "DELETE" && method != "HEAD")
     return set_error(ERR_NOT_IMPLEMENTED);
 
   if (version != "HTTP/1.1" && version != "HTTP/1.0")
@@ -492,8 +490,10 @@ bool HttpParser::parse_body_chunked()
       }
 
       if (chunk_len > _maxBodySize ||
-          request.body.size() + chunk_len > _maxBodySize)
-        return set_error(ERR_TOO_LARGE); // 413 Payload Too Large
+          request.body.size() + chunk_len > _maxBodySize){
+				std::string().swap(request.body);
+				return set_error(ERR_TOO_LARGE); // 413 Payload Too Large
+		  }
 
       _bytes_remaining = chunk_len;
       _input_buffer.erase(0, pos + 2);

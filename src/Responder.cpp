@@ -251,30 +251,38 @@ void Client::sendRedirect(int code, const std::string &location) {
 
 // Build status line + headers + body into one std::string raw_response
 void Response::serialize() {
-  raw_response.clear();
-  raw_response.reserve(256 + this->body.size());
+	
+	raw_response.clear();
+    
+    // J change: raw_response.reserve(256 + this->body.size());
+    // More effiecient memory allocation: reserve enough space for status line + headers + body to avoid multiple reallocations.
+    size_t total_size = 15 + statusCode.size() + statusMessage.size() + this->body.size();
+    for (std::map<std::string, std::string>::const_iterator it = this->headers.begin();
+        it != this->headers.end(); ++it) {
+        total_size += it->first.size() + it->second.size() + 4; // ": " + "\r\n"
+    }
 
-  raw_response.append("HTTP/1.1 ");
-  raw_response.append(statusCode);
-  raw_response.append(" ");
-  raw_response.append(statusMessage);
-  raw_response.append("\r\n");
+    raw_response.reserve(total_size);
 
-  for (std::map<std::string, std::string>::const_iterator it =
-           this->headers.begin();
-       it != this->headers.end(); ++it) {
-    raw_response.append(it->first);
-    raw_response.append(": ");
-    raw_response.append(it->second);
-    raw_response.append("\r\n");
-  }
-  for (size_t i = 0; i < this->set_cookies.size(); ++i) {
-    raw_response.append("Set-Cookie: ");
-    raw_response.append(this->set_cookies[i]);
-    raw_response.append("\r\n");
-  }
-  raw_response.append("\r\n");
-  this->raw_response.append(this->body);
+	raw_response.append("HTTP/1.1 ");
+	raw_response.append(statusCode);
+	raw_response.append(" ");
+	raw_response.append(statusMessage);
+	raw_response.append("\r\n");
+
+	for (std::map<std::string, std::string>::const_iterator it = this->headers.begin(); it != this->headers.end(); ++it) {
+		raw_response.append(it->first);
+		raw_response.append(": ");
+		raw_response.append(it->second);
+		raw_response.append("\r\n");
+	}
+	for (size_t i = 0; i < this->set_cookies.size(); ++i) {
+		raw_response.append("Set-Cookie: ");
+		raw_response.append(this->set_cookies[i]);
+		raw_response.append("\r\n");
+	}
+	raw_response.append("\r\n");
+	this->raw_response.append(this->body);
 }
 
 void Response::addCookie(const std::string &name, const std::string &value,
@@ -340,44 +348,57 @@ void Response::reset() {
 }
 
 bool Client::cgiCreateResponse() {
-  if (!CgiHandler::parseCgiOutput(cgi.cgi_response, cgi.raw_output)) {
-    std::cerr << "[ERROR] Failed to parse CGI output." << std::endl;
-    return false;
-  }
-  response.reset();
+	if (!CgiHandler::parseCgiOutput(cgi.cgi_response, cgi.raw_output)) {
+		std::cerr << "[ERROR] Failed to parse CGI output." << std::endl;
+		return false;
+	}
+	response.reset();
 
-  size_t body_offset = cgi.cgi_response.body_offset;
-  size_t body_len = (body_offset <= cgi.raw_output.size()) ? (cgi.raw_output.size() - body_offset) : 0;
+	size_t body_offset = cgi.cgi_response.body_offset;
+	size_t body_len = (body_offset <= cgi.raw_output.size()) ? (cgi.raw_output.size() - body_offset) : 0;
 
-  response.statusCode = intoToString(cgi.cgi_response.cgi_statusCode);
-  response.statusMessage =
-      cgi.cgi_response.cgi_statusMessage.empty()
-          ? Response::getHttpStatusMessage(cgi.cgi_response.cgi_statusCode)
-          : cgi.cgi_response.cgi_statusMessage;
+	response.statusCode = intoToString(cgi.cgi_response.cgi_statusCode);
+	response.statusMessage =
+	  		cgi.cgi_response.cgi_statusMessage.empty()
+	      ? Response::getHttpStatusMessage(cgi.cgi_response.cgi_statusCode)
+	      : cgi.cgi_response.cgi_statusMessage;
 
-  response.headers = cgi.cgi_response.cgi_headers;
-  response.set_cookies = cgi.cgi_response.cgi_set_cookies;
-  response.headers.erase("content-length");
-  response.headers.erase("connection");
+	response.headers = cgi.cgi_response.cgi_headers;
+	response.set_cookies = cgi.cgi_response.cgi_set_cookies;
+	response.headers.erase("content-length");
+	response.headers.erase("connection");
 
-  if (response.headers.find("content-type") == response.headers.end())
-    response.headers["content-type"] = "text/html";
+	if (response.headers.find("content-type") == response.headers.end())
+		response.headers["content-type"] = "text/html";
 
-  response.headers["content-length"] = intoToString(body_len);
-  if (!cgi.cgi_response.cgi_keep_alive)
-    keep_alive = false;
-  response.headers["connection"] = keep_alive ? "keep-alive" : "close";
+	response.headers["content-length"] = intoToString(body_len);
 
-  response.serialize();
-  response.raw_response.reserve(response.raw_response.size() + body_len);
-  response.raw_response.append(cgi.raw_output, body_offset, body_len);
-  std::string().swap(cgi.raw_output);
+	if (!cgi.cgi_response.cgi_keep_alive)
+		keep_alive = false;
+	response.headers["connection"] = keep_alive ? "keep-alive" : "close";
 
-  // std::cout << "[DEBUG] Ready to send http response from cgi output."
-  // << "Raw response size:" << response.raw_response.size() << " bytes)"
-  // << std::endl
-  // << "Cgi response status code: " << response.statusCode << std::endl
-  // << "Cgi response keep alive:  " << this->keep_alive << std::endl;
-  this->registerEpoll(EPOLLOUT);
-  return true;
+	response.serialize(); //serializes the Header variable of response into one string, not including the body yet
+
+	std::string headers;
+	headers.swap(response.raw_response);			//temp store Headers headers here
+
+	response.raw_response.swap(cgi.raw_output);		//Swap the CGI Output to be inside raw_response
+	response.raw_response.reserve(headers.size() + body_len); // Prevents 2x capacity doubling
+	response.raw_response.replace(0, body_offset, headers);
+	response.raw_response.resize(headers.size() + body_len);
+	
+	// 
+	// response.serialize();
+	// response.raw_response.reserve(response.raw_response.size() + body_len);
+	// response.raw_response.append(cgi.raw_output, body_offset, body_len);
+	// std::string().swap(cgi.raw_output);
+
+
+	// std::cout << "[DEBUG] Ready to send http response from cgi output."
+	// << "Raw response size:" << response.raw_response.size() << " bytes)"
+	// << std::endl
+	// << "Cgi response status code: " << response.statusCode << std::endl
+	// << "Cgi response keep alive:  " << this->keep_alive << std::endl;
+	this->registerEpoll(EPOLLOUT);
+	return true;
 }

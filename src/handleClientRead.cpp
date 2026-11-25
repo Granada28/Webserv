@@ -164,74 +164,70 @@ void Server::serve_target(Client &cli, ResourceType type,
 // ────────────────────────────────────────────────────────────────────────
 // Get Type of requested Resource and validate file properties
 // ────────────────────────────────────────────────────────────────────────
-void Client::inspect_target(const LocationBlock *loc,
-                            const std::string &target_path) {
-  _type = RES_ERROR;
+void Client::inspect_target(const LocationBlock *loc, const std::string &target_path) {
+	_type = RES_ERROR;
 
-  if (parser.request.method == "DELETE") {
-    // std::cout << "[DEBUG] DELETE request received" << std::endl;
-    _type = RES_DELETE;
-    return;
-  }
+	if (parser.request.method == "DELETE") {
+		// std::cout << "[DEBUG] DELETE request received" << std::endl;
+		_type = RES_DELETE;
+		return;
+	}
 
-  if (parser.request.method == "POST" && loc != NULL &&
-      !loc->upload_store.empty()) {
-    // std::cout << "[DEBUG] UPLOAD request received" << std::endl;
-    struct stat dir_st;
-    if (stat(loc->upload_store.c_str(), &dir_st) != 0 ||
-        !S_ISDIR(dir_st.st_mode)) {
-      _statusCode = 500;
-      return;
-    }
-    _targetPath = target_path;
-    _type = RES_UPLOAD;
-    return;
-  }
+	if (parser.request.method == "POST" && loc != NULL && !loc->upload_store.empty()) {
+		// std::cout << "[DEBUG] UPLOAD request received" << std::endl;
+		
+		struct stat dir_st;
+		if (stat(loc->upload_store.c_str(), &dir_st) != 0 ||  !S_ISDIR(dir_st.st_mode)) {
+		  	_statusCode = 500;
+		  	return;
+		}
+		_targetPath = target_path;
+		_type = RES_UPLOAD;
+		return;
+	}
 
-  _targetPath = target_path;
-  if (this->check_cgi(loc))
-    return;
+	if (this->check_cgi(loc))
+		return;
 
-  if (parser.request.method == "POST") {
-    _statusCode = 200;
-    _type = RES_POST_PLAIN;
-    return;
-  }
+	if (parser.request.method == "POST") {
+		_statusCode = 200;
+		_type = RES_POST_PLAIN;
+		return;
+	}
 
-  struct stat st;
-  if (stat(target_path.c_str(), &st) != 0) {
-    // std::cout << "[DEBUG] stat() failed for target path: " << target_path <<
-    // std::endl;
-    if (errno == ENOENT)
-      _statusCode = 404;
-    else if (errno == EACCES)
-      _statusCode = 403;
-    else
-      _statusCode = 500;
-    return;
-  }
+	struct stat st;
+	if (stat(target_path.c_str(), &st) != 0) {
+		// std::cout << "[DEBUG] stat() failed for target path: " << target_path << std::endl;
+		if (errno == ENOENT)
+			_statusCode = 404;
+		else if (errno == EACCES)
+			_statusCode = 403;
+		else
+	 	 _statusCode = 500;
+		return;
+	}
 
-  if (S_ISDIR(st.st_mode)) {
-    _statusCode = 200;
-    // std::cout << "[DEBUG] Resolved target is a directory: " << target_path <<
-    // std::endl;
-    _type = RES_DIRECTORY;
-    return;
-  }
+	if (S_ISDIR(st.st_mode)) {
+		_statusCode = 200;
+		// std::cout << "[DEBUG] Resolved target is a directory: " << target_path <<
+		// std::endl;
+		_type = RES_DIRECTORY;
+		return;
+	}
 
-  if (S_ISREG(st.st_mode)) {
-    if (access(target_path.c_str(), R_OK) != 0) {
-      _statusCode = 403;
-      // std::cout << "[DEBUG] File is not accesible 403: " << target_path <<
-      // std::endl;
-      return;
-    }
-    _statusCode = 200;
-    _type = RES_STATIC_FILE;
-    return;
-  }
+	if (S_ISREG(st.st_mode)) {
+		if (access(target_path.c_str(), R_OK) != 0) {
+			_statusCode = 403;
+			// std::cout << "[DEBUG] File is not accesible 403: " << target_path <<
+			// std::endl;
+			return;
+		}
+		_statusCode = 200;
+		_type = RES_STATIC_FILE;
+		return;
+	}
 
-  _statusCode = 403;
+	_statusCode = 403;
 }
 
 // ────────────────────────────────────────────────────────────────────────
@@ -283,46 +279,38 @@ void Server::handle_request(Client &cli) {
 // RECV AND PARSE CLIENT REQUEST
 // ────────────────────────────────────────────────────────────────────────
 void Server::process_input_buffer(Client &cli) {
-  while (true) {
-    cli.parser.process();
+	while (true) {
+		cli.parser.process();
 
-    if (cli.parser.parseState() == PS_ERROR) {
-      std::cerr << "[ERROR] HTTP Request Parsing Failed at Request Line"
-                << std::endl;
-      std::cout << "[ERROR] Send error response\n";
-      if (cli.parser.errorCodeParser() == 413)
-        cli.discard_request_body = true;
-      cli.sendErrorResponse(cli.parser.errorCodeParser());
-      return;
-    }
+		if (cli.parser.parseState() == PS_ERROR) {
+			std::cerr << "[ERROR] HTTP Request Parsing Failed at Request Line" << std::endl;
+		 	std::cout << "[ERROR] Send error response\n";
+		  	cli.sendErrorResponse(cli.parser.errorCodeParser());
+		  	return;
+		}
 
-    if (cli.parser.parseState() == PS_HEADERS_COMPLETE) {
-      if (!cli.virtual_hosting()) {
-        std::cerr << "[ERROR] HTTP Request Parsing Failed at Virtual Hosting"
-                  << std::endl;
-        cli.sendErrorResponse(400);
-        return;
-      }
-      cli.parser.chunked_or_length();
-      if (cli.parser.parseState() == PS_ERROR) {
-        std::cerr << "[ERROR] HTTP Request Parsing Failed at Chunked or Length"
-                  << std::endl;
-        if (cli.parser.errorCodeParser() == 413)
-          cli.discard_request_body = true;
-        cli.sendErrorResponse(cli.parser.errorCodeParser());
-        return;
-      }
-      continue;
-    }
+		if (cli.parser.parseState() == PS_HEADERS_COMPLETE) {
+			if (!cli.virtual_hosting()) {
+		    	std::cerr << "[ERROR] HTTP Request Parsing Failed at Virtual Hosting" << std::endl;
+		    	cli.sendErrorResponse(400);
+		    	return;
+		  	}
+		  	cli.parser.chunked_or_length();
+		  	if (cli.parser.parseState() == PS_ERROR) {
+		    	std::cerr << "[ERROR] HTTP Request Parsing Failed at Chunked or Length" << std::endl;
+		    cli.sendErrorResponse(cli.parser.errorCodeParser());
+		    return;
+		  }
+		  continue;
+		}
 
-    if (cli.parser.parseState() == PS_COMPLETE) {
-      // std::cout << "[DEBUG] Fully Received and parsed a new request: " <<
-      // std::endl;
-      this->handle_request(cli);
-      return;
-    }
-    return;
-  }
+		if (cli.parser.parseState() == PS_COMPLETE) {
+		  // std::cout << "[DEBUG] Fully Received and parsed a new request: " << std::endl;
+		  this->handle_request(cli);
+		  return;
+		}
+		return;
+	}
 }
 
 bool Server::handleClientRead(Client &cli) {
@@ -335,8 +323,6 @@ bool Server::handleClientRead(Client &cli) {
   }
 
   cli._last_activity.tv_sec = timestamp().tv_sec;
-  if (cli.discard_request_body)
-    return true;
 
   if (cli.cgi.state == CGI_RUNNING || !cli.response.raw_response.empty()) {
     cli.parser.feed(buf, static_cast<size_t>(rval));

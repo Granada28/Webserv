@@ -239,30 +239,29 @@ bool CgiHandler::parseHeaders(CgiResponse &cgi_response,
   return true;
 }
 
-bool CgiHandler::splitHeadersBody(const std::string &raw_output,
-                                  CgiResponse &cgi_response) {
-  size_t header_end = raw_output.find("\r\n\r\n");
-  size_t delim_len = 4;
-  if (header_end == std::string::npos) {
-    header_end = raw_output.find("\n\n");
-    delim_len = 2;
-  }
+bool CgiHandler::splitHeadersBody(const std::string &raw_output, CgiResponse &cgi_response) {
+	size_t header_end = raw_output.find("\r\n\r\n");
+	size_t delim_len = 4;
+	if (header_end == std::string::npos) {
+		header_end = raw_output.find("\n\n");
+		delim_len = 2;
+	}
 
-  if (header_end == std::string::npos)
-    return false;
+	if (header_end == std::string::npos)
+		return false;
 
-  // std::cout << "[DEBUG CGI Parsing] CGI Output Header Block found. Header
-  // length: " << header_end << " bytes." << std::endl;
-  cgi_response.cgi_headers_raw = raw_output.substr(0, header_end);
+	// std::cout << "[DEBUG CGI Parsing] CGI Output Header Block found. Header
+	// length: " << header_end << " bytes." << std::endl;
+	cgi_response.cgi_headers_raw = raw_output.substr(0, header_end);
 
-  size_t body_offset = header_end + delim_len;
-  if (body_offset <= raw_output.size()) {
-    cgi_response.body_offset = body_offset;
-  } else {
-    cgi_response.body_offset = raw_output.size();
-  }
+	size_t body_offset = header_end + delim_len;
+		if (body_offset <= raw_output.size()) {
+	cgi_response.body_offset = body_offset;
+	} else {
+		cgi_response.body_offset = raw_output.size();
+	}
 
-  return true;
+	return true;
 }
 
 // Called from Client::cgiCreateResponse()

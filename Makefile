@@ -1,15 +1,3 @@
-# **************************************************************************** #
-#                                                                              #
-#                                                         :::      ::::::::    #
-#    Makefile                                           :+:      :+:    :+:    #
-#                                                     +:+ +:+         +:+      #
-#    By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+         #
-#                                                 +#+#+#+#+#+   +#+            #
-#    Created: 2026/07/22 12:04:09 by tanschpe          #+#    #+#              #
-#    Updated: 2026/10/28 14:42:25 by tanschpe         ###   ########.fr        #
-#                                                                              #
-# **************************************************************************** #
-
 NAME        = webserv
 CXX         = c++
 CXXFLAGS    = -Wall -Wextra -Werror -std=c++98 -Iinclude -g
@@ -39,7 +27,12 @@ HDR         = include/Autoindex.hpp \
 OBJ_DIR     = obj
 OBJ         = $(patsubst src/%.cpp, $(OBJ_DIR)/%.o, $(SRC))
 
-all: $(NAME)
+all:
+	@if $(MAKE) -q $(NAME); then \
+		echo "Nothing to make"; \
+	else \
+		$(MAKE) $(NAME); \
+	fi
 
 $(NAME): $(OBJ)
 	@$(CXX) $(CXXFLAGS) $(OBJ) -o $(NAME)
