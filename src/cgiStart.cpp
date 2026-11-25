@@ -37,7 +37,8 @@ void Server::writeCgi(Client &cli) {
 // Setup pipes, execute child process, store CGI pipe fds inside CgiProcess
 // struct, return. Pipes are uni-directional: either child or parent writes to
 // each end.
-bool CgiHandler::execCgi(CgiProcess &cgi) {
+bool CgiHandler::execCgi(CgiProcess &cgi,
+                         const std::vector<int> &fds_to_close) {
   int parent_to_child[2];
   if (pipe(parent_to_child) < 0) {
     std::cerr << "[ERROR] Failed to create pipe for CGI stdin." << std::endl;
@@ -86,8 +87,10 @@ bool CgiHandler::execCgi(CgiProcess &cgi) {
 
     // Don't leak the server's sockets / epoll fd / other CGI pipes into the
     // script: a CGI holding a client socket would keep that connection open.
-    for (int fd = STDERR_FILENO + 1; fd < MAX_INHERITED_FD; ++fd)
-      close(fd);
+    for (size_t i = 0; i < fds_to_close.size(); ++i) {
+      if (fds_to_close[i] > STDERR_FILENO)
+        close(fds_to_close[i]);
+    }
 
     CgiProcess child_cgi = cgi;
     size_t slash = child_cgi.script_path.find_last_of('/');
@@ -146,7 +149,20 @@ bool CgiHandler::execCgi(CgiProcess &cgi) {
 void Server::serve_Cgi(Client &cli) {
   cli.buildEnvMap();
 
-  if (!CgiHandler::execCgi(cli.cgi)) {
+  std::vector<int> fds_to_close;
+  if (_epoll_fd > STDERR_FILENO)
+    fds_to_close.push_back(_epoll_fd);
+  for (std::map<int, int>::const_iterator it = _listen_ports.begin();
+       it != _listen_ports.end(); ++it)
+    fds_to_close.push_back(it->first);
+  for (std::map<int, Client *>::const_iterator it = _client_map.begin();
+       it != _client_map.end(); ++it)
+    fds_to_close.push_back(it->first);
+  for (std::map<int, int>::const_iterator it = _cgi_map.begin();
+       it != _cgi_map.end(); ++it)
+    fds_to_close.push_back(it->first);
+
+  if (!CgiHandler::execCgi(cli.cgi, fds_to_close)) {
     std::cout << "[ERROR] Failed setup and execute CGI script: "
               << cli.cgi.script_path << std::endl;
     cli.sendErrorResponse(500);

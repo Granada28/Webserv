@@ -318,7 +318,6 @@ void Server::process_input_buffer(Client &cli) {
     if (cli.parser.parseState() == PS_COMPLETE) {
       // std::cout << "[DEBUG] Fully Received and parsed a new request: " <<
       // std::endl;
-      std::cout << std::endl;
       this->handle_request(cli);
       return;
     }
