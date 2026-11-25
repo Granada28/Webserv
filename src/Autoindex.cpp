@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   Autoindex.cpp                                      :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
+/*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/05 22:44:00 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/11/08 21:48:45 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/11/25 17:43:54 by jpaselt          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -217,4 +217,9 @@ std::string Autoindex::make_http_line(std::string const& entryShown, std::string
     stream << "\t\t<p><a href=\"http://" << host << ":" << port << percentEncode(dirName)
            << percentEncode(entryShown) << "\">" << htmlEscape(entryShown) << "</a></p>\n";
     return stream.str();
+}
+
+bool DirEntry::operator<(const DirEntry& other) const
+{
+    return name < other.name;
 }

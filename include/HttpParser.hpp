@@ -64,8 +64,6 @@ class HttpParser
 {
 public:
     HttpParser();
-    HttpParser(const HttpParser& src);
-    HttpParser& operator=(const HttpParser& src);
     ~HttpParser();
 
     void feed(const char* data, size_t len);
@@ -85,6 +83,10 @@ public:
     HttpRequest request;
 
 private:
+
+	HttpParser(const HttpParser& src);
+    HttpParser& operator=(const HttpParser& src);
+	
     ParseState  _state;
     ParseError  _error;
     std::string _input_buffer;

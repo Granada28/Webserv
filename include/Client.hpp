@@ -53,13 +53,13 @@ public:
     void cgiKillProcess(Client& cli);
     bool checkextension(const std::string& path, const std::string& ext);
 
-    ResourceType       getResourceType() const { return _type; }
-    std::string        targetPath() const { return _targetPath; }
-    int                statusCode() const { return _statusCode; }
-    const ServerBlock& getServerBlock() const { return *_serverBlock; }
-    HttpParser&        getParser() { return parser; }
-    const HttpParser&  getParser() const { return parser; }
-    int                getServerPort() const { return _server_port; }
+    ResourceType        getResourceType() const;
+    std::string         targetPath() const;
+    int                 statusCode() const;
+    const ServerBlock&  getServerBlock() const;
+    HttpParser&         getParser();
+    const HttpParser&   getParser() const;
+    int                 getServerPort() const;
 
 private:
     int                 _server_port;

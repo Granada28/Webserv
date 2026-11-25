@@ -256,6 +256,11 @@ const ConfigParser::Token& ConfigParser::peek() const
     return _tokens[_pos];
 }
 
+ConfigParser::Token::Token(TokenType t, const std::string& v, int l)
+    : type(t), value(v), line(l)
+{
+}
+
 ConfigParser::Token ConfigParser::nextToken()
 {
     Token t = _tokens[_pos];

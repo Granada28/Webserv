@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   Autoindex.hpp                                      :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: tanschpe <tanschpe@student.42wolfsburg.    +#+  +:+       +#+        */
+/*   By: jpaselt <jpaselt@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/05 22:18:58 by tanschpe          #+#    #+#             */
-/*   Updated: 2026/11/08 21:54:10 by tanschpe         ###   ########.fr       */
+/*   Updated: 2026/11/25 17:44:08 by jpaselt          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -31,7 +31,7 @@ struct DirEntry
     std::string name;
     bool        isDir;
 
-    bool operator<(const DirEntry& other) const { return name < other.name; }
+    bool operator<(const DirEntry& other) const;
 };
 
 class Autoindex

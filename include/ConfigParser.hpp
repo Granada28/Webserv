@@ -151,7 +151,7 @@ private:
         std::string value;
         int         line;
 
-        Token(TokenType t, const std::string& v, int l) : type(t), value(v), line(l) {}
+        Token(TokenType t, const std::string& v, int l);
     };
 
     std::vector<ServerBlock> _servers;

@@ -229,3 +229,32 @@ Client::Client(int fd, const int& epoll_fd, int port, const ConfigParser& Config
 }
 
 Client::~Client() {}
+
+
+ResourceType Client::getResourceType() const {
+   return _type; 
+  }
+
+std::string Client::targetPath() const {
+   return _targetPath; 
+  }
+
+int Client::statusCode() const {
+   return _statusCode; 
+  }
+
+const ServerBlock&  Client::getServerBlock() const {
+   return *_serverBlock; 
+  }
+
+HttpParser& Client::getParser() {
+   return parser; 
+  }
+
+const HttpParser& Client::getParser() const {
+   return parser; 
+  }
+
+int Client::getServerPort() const { 
+  return _server_port; 
+}
