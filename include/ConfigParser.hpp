@@ -98,10 +98,19 @@ public:
     {
     public:
         explicit ConfigException(const std::string& msg) : _msg(msg) {}
+        ConfigException(const ConfigException& other) : std::exception(other), _msg(other._msg) {}
+        ConfigException& operator=(const ConfigException& other)
+        {
+            if (this != &other)
+                _msg = other._msg;
+            return *this;
+        }
         virtual ~ConfigException() throw() {}
         virtual const char* what() const throw() { return _msg.c_str(); }
 
     private:
+        ConfigException();
+
         std::string _msg;
     };
 
@@ -109,23 +118,23 @@ public:
     ~ConfigParser();
 
     // Parse the config file at path. Throws ConfigException on any error.
-    void                            parse(const std::string& path);
+    void parse(const std::string& path);
     // Read-only access to all parsed server blocks.
     const std::vector<ServerBlock>& getServers() const;
     // matchServer():
     //   1. Exact server_name + port match -> return that block
     //   2. Fallback: first block listening on port
     //   3. Returns NULL if no block listens on that port at all
-    const ServerBlock*              matchServer(const std::string& host, int port) const;
+    const ServerBlock* matchServer(const std::string& host, int port) const;
     // findLocation():
     //   Longest-prefix match of uri_path against all location paths in srv.
     //   Returns NULL if no location matches.
-    static const LocationBlock*     findLocation(const ServerBlock& srv, const std::string& uri_path);
+    static const LocationBlock* findLocation(const ServerBlock& srv, const std::string& uri_path);
 
 private:
-    // Non-copyable
-    ConfigParser(const ConfigParser&);
-    ConfigParser& operator=(const ConfigParser&);
+    // Non-copyable (declared, not defined)
+    ConfigParser(const ConfigParser& other);
+    ConfigParser& operator=(const ConfigParser& other);
 
     enum TokenType
     {
@@ -142,8 +151,7 @@ private:
         std::string value;
         int         line;
 
-        Token(TokenType t, const std::string& v, int l)
-            : type(t), value(v), line(l) {}
+        Token(TokenType t, const std::string& v, int l) : type(t), value(v), line(l) {}
     };
 
     std::vector<ServerBlock> _servers;

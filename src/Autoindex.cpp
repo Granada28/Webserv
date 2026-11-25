@@ -27,9 +27,8 @@ static std::string percentEncode(const std::string& s)
     for (size_t i = 0; i < s.size(); ++i)
     {
         unsigned char c = static_cast<unsigned char>(s[i]);
-        bool safe = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-                    (c >= '0' && c <= '9') || c == '-' || c == '_' ||
-                    c == '.' || c == '~' || c == '/';
+        bool safe = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+                    c == '-' || c == '_' || c == '.' || c == '~' || c == '/';
         if (safe)
             out += static_cast<char>(c);
         else
@@ -52,11 +51,20 @@ static std::string htmlEscape(const std::string& s)
     {
         switch (s[i])
         {
-            case '&':  out += "&amp;";  break;
-            case '<':  out += "&lt;";   break;
-            case '>':  out += "&gt;";   break;
-            case '"':  out += "&quot;"; break;
-            default:   out += s[i];
+            case '&':
+                out += "&amp;";
+                break;
+            case '<':
+                out += "&lt;";
+                break;
+            case '>':
+                out += "&gt;";
+                break;
+            case '"':
+                out += "&quot;";
+                break;
+            default:
+                out += s[i];
         }
     }
     return out;
@@ -109,7 +117,7 @@ bool Autoindex::autoindex_response(Client& cli, const LocationBlock* loc)
     if (loc != NULL && !loc->index.empty())
     {
         const std::string indexPath = joinPath(dirPath, loc->index);
-        struct stat st;
+        struct stat       st;
         if (stat(indexPath.c_str(), &st) == 0 && S_ISREG(st.st_mode))
             return serve_index_file(cli, indexPath);
     }
@@ -131,7 +139,7 @@ bool Autoindex::autoindex_response(Client& cli, const LocationBlock* loc)
     }
 
     std::vector<DirEntry> entries;
-    struct dirent* entry;
+    struct dirent*        entry;
     while ((entry = readdir(dir)) != NULL)
     {
         const std::string name = entry->d_name;
@@ -156,7 +164,7 @@ bool Autoindex::serialize_Autoindex(Client& cli, const std::vector<DirEntry>& en
 {
     const std::string dirName = cli.getParser().request.path;
     const std::string host = cli.getParser().validHostname();
-    const int port = cli.getServerPort();
+    const int         port = cli.getServerPort();
 
     std::ostringstream body;
     body << "<!DOCTYPE html>\r\n<html>\r\n<head>\r\n"
@@ -172,8 +180,8 @@ bool Autoindex::serialize_Autoindex(Client& cli, const std::vector<DirEntry>& en
             parent.erase(parent.size() - 1);
         size_t pos = parent.find_last_of('/');
         parent = (pos == std::string::npos) ? "/" : parent.substr(0, pos + 1);
-        body << "\t\t<p><a href=\"http://" << host << ":" << port
-             << percentEncode(parent) << "\">../</a></p>\n";
+        body << "\t\t<p><a href=\"http://" << host << ":" << port << percentEncode(parent)
+             << "\">../</a></p>\n";
     }
 
     for (size_t i = 0; i < entries.size(); ++i)
@@ -206,8 +214,7 @@ std::string Autoindex::make_http_line(std::string const& entryShown, std::string
         dirName += '/';
 
     std::stringstream stream;
-    stream << "\t\t<p><a href=\"http://" << host << ":" << port
-           << percentEncode(dirName) << percentEncode(entryShown)
-           << "\">" << htmlEscape(entryShown) << "</a></p>\n";
+    stream << "\t\t<p><a href=\"http://" << host << ":" << port << percentEncode(dirName)
+           << percentEncode(entryShown) << "\">" << htmlEscape(entryShown) << "</a></p>\n";
     return stream.str();
 }

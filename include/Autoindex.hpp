@@ -42,7 +42,11 @@ public:
     static bool autoindex_response(Client& cli, const LocationBlock* loc);
 
 private:
+    // Static-only utility: not instantiable / copyable (declared, not defined)
     Autoindex();
+    Autoindex(const Autoindex& other);
+    Autoindex& operator=(const Autoindex& other);
+    ~Autoindex();
 
     static std::string make_http_line(const std::string& entryShown, std::string dirName,
                                       const std::string& host, int port);

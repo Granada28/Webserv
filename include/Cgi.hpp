@@ -18,7 +18,7 @@
 #include <unistd.h>
 #include <vector>
 
-#define MAX_CGI_OUTPUT (128 * 1024 * 1024)
+#define MAX_CGI_OUTPUT         (128 * 1024 * 1024)
 #define CGI_CLIENT_TIMEOUT_SEC 30
 
 enum CgiState
@@ -73,15 +73,19 @@ public:
     static bool parseCgiOutput(CgiResponse& cgi_response, const std::string& raw_output);
 
 private:
+    // Static-only utility: not instantiable / copyable (declared, not defined)
     CgiHandler();
+    CgiHandler(const CgiHandler& other);
+    CgiHandler& operator=(const CgiHandler& other);
+    ~CgiHandler();
 
-    static bool   splitHeadersBody(const std::string& raw_output, CgiResponse& cgi_response);
-    static bool   parseHeaders(CgiResponse& cgi_response, const std::string& headerBlock);
-    static bool   isValidStatus(CgiResponse& cgi_response, const std::string& value);
-    static bool   isValidContentType(const std::string& ct);
-    static bool   isValidKey(const std::string& key);
-    static bool   isValidLocation(const std::string& location);
-    static void   parseKeepAlive(bool& keep_alive, const std::map<std::string, std::string>& headers);
+    static bool splitHeadersBody(const std::string& raw_output, CgiResponse& cgi_response);
+    static bool parseHeaders(CgiResponse& cgi_response, const std::string& headerBlock);
+    static bool isValidStatus(CgiResponse& cgi_response, const std::string& value);
+    static bool isValidContentType(const std::string& ct);
+    static bool isValidKey(const std::string& key);
+    static bool isValidLocation(const std::string& location);
+    static void parseKeepAlive(bool& keep_alive, const std::map<std::string, std::string>& headers);
     static char** buildArgv(const CgiProcess& cgi);
     static char** envMapToChar(const std::map<std::string, std::string>& envMap);
 };

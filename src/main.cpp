@@ -11,7 +11,7 @@ void signal_handler(int something)
 }
 
 static std::string effectiveBindHost(const std::vector<ServerBlock>& servers,
-                                     const ServerBlock& target)
+                                     const ServerBlock&              target)
 {
     for (size_t i = 0; i < servers.size(); ++i)
     {
@@ -54,12 +54,12 @@ int main(int argc, char* argv[])
     signal(SIGPIPE, SIG_IGN);
 
     const ServerBlock& first = config.getServers()[0];
-    std::string firstHost = effectiveBindHost(config.getServers(), first);
+    std::string        firstHost = effectiveBindHost(config.getServers(), first);
 
     sockaddr_in server_address;
     std::memset(&server_address, 0, sizeof(server_address));
-    server_address.sin_family      = AF_INET;
-    server_address.sin_port        = htons(static_cast<uint16_t>(first.port));
+    server_address.sin_family = AF_INET;
+    server_address.sin_port = htons(static_cast<uint16_t>(first.port));
     server_address.sin_addr.s_addr = ipv4ToNetworkOrder(firstHost);
 
     Server server(server_address, config);
@@ -69,12 +69,11 @@ int main(int argc, char* argv[])
             return 1;
         if (!server.createServer())
             return 1;
-        std::cout << "Server listening on "
-                  << firstHost << ":" << first.port << std::endl;
+        std::cout << "Server listening on " << firstHost << ":" << first.port << std::endl;
         for (size_t i = 1; i < config.getServers().size(); ++i)
         {
             const ServerBlock& srv = config.getServers()[i];
-            std::string bindHost = effectiveBindHost(config.getServers(), srv);
+            std::string        bindHost = effectiveBindHost(config.getServers(), srv);
             if (!server.addListener(bindHost, srv.port))
                 return 1;
         }

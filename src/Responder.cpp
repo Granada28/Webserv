@@ -3,250 +3,256 @@
 #include "Client.hpp"
 #include "Responder.hpp"
 
-static std::string intoToString(long num) {
-  std::ostringstream str1;
-  str1 << num;
-  return str1.str();
+static std::string intoToString(long num)
+{
+    std::ostringstream str1;
+    str1 << num;
+    return str1.str();
 }
 
 /**
  * @brief Outputs the string for the reason if you input the code
  */
-std::string Response::getHttpStatusMessage(int statusCode) {
-  switch (statusCode) {
-  case 100:
-    return "Continue";
-  case 101:
-    return "Switching Protocols";
-  case 102:
-    return "Processing";
-  case 103:
-    return "Early Hints";
+std::string Response::getHttpStatusMessage(int statusCode)
+{
+    switch (statusCode)
+    {
+        case 100:
+            return "Continue";
+        case 101:
+            return "Switching Protocols";
+        case 102:
+            return "Processing";
+        case 103:
+            return "Early Hints";
 
-  case 200:
-    return "OK";
-  case 201:
-    return "Created";
-  case 202:
-    return "Accepted";
-  case 203:
-    return "Non-Authoritative Information";
-  case 204:
-    return "No Content";
-  case 205:
-    return "Reset Content";
-  case 206:
-    return "Partial Content";
-  case 207:
-    return "Multi-Status";
-  case 208:
-    return "Already Reported";
-  case 226:
-    return "IM Used";
+        case 200:
+            return "OK";
+        case 201:
+            return "Created";
+        case 202:
+            return "Accepted";
+        case 203:
+            return "Non-Authoritative Information";
+        case 204:
+            return "No Content";
+        case 205:
+            return "Reset Content";
+        case 206:
+            return "Partial Content";
+        case 207:
+            return "Multi-Status";
+        case 208:
+            return "Already Reported";
+        case 226:
+            return "IM Used";
 
-  case 300:
-    return "Multiple Choices";
-  case 301:
-    return "Moved Permanently";
-  case 302:
-    return "Found";
-  case 303:
-    return "See Other";
-  case 304:
-    return "Not Modified";
-  case 305:
-    return "Use Proxy";
-  case 307:
-    return "Temporary Redirect";
-  case 308:
-    return "Permanent Redirect";
+        case 300:
+            return "Multiple Choices";
+        case 301:
+            return "Moved Permanently";
+        case 302:
+            return "Found";
+        case 303:
+            return "See Other";
+        case 304:
+            return "Not Modified";
+        case 305:
+            return "Use Proxy";
+        case 307:
+            return "Temporary Redirect";
+        case 308:
+            return "Permanent Redirect";
 
-  case 400:
-    return "Bad Request";
-  case 401:
-    return "Unauthorized";
-  case 402:
-    return "Payment Required";
-  case 403:
-    return "Forbidden";
-  case 404:
-    return "Not Found";
-  case 405:
-    return "Method Not Allowed";
-  case 406:
-    return "Not Acceptable";
-  case 407:
-    return "Proxy Authentication Required";
-  case 408:
-    return "Request Timeout";
-  case 409:
-    return "Conflict";
-  case 410:
-    return "Gone";
-  case 411:
-    return "Length Required";
-  case 412:
-    return "Precondition Failed";
-  case 413:
-    return "Content Too Large";
-  case 414:
-    return "URI Too Long";
-  case 415:
-    return "Unsupported Media Type";
-  case 416:
-    return "Range Not Satisfiable";
-  case 417:
-    return "Expectation Failed";
-  case 418:
-    return "I'm a Teapot";
-  case 421:
-    return "Misdirected Request";
-  case 422:
-    return "Unprocessable Content";
-  case 423:
-    return "Locked";
-  case 424:
-    return "Failed Dependency";
-  case 425:
-    return "Too Early";
-  case 426:
-    return "Upgrade Required";
-  case 428:
-    return "Precondition Required";
-  case 429:
-    return "Too Many Requests";
-  case 431:
-    return "Request Header Fields Too Large";
-  case 451:
-    return "Unavailable For Legal Reasons";
+        case 400:
+            return "Bad Request";
+        case 401:
+            return "Unauthorized";
+        case 402:
+            return "Payment Required";
+        case 403:
+            return "Forbidden";
+        case 404:
+            return "Not Found";
+        case 405:
+            return "Method Not Allowed";
+        case 406:
+            return "Not Acceptable";
+        case 407:
+            return "Proxy Authentication Required";
+        case 408:
+            return "Request Timeout";
+        case 409:
+            return "Conflict";
+        case 410:
+            return "Gone";
+        case 411:
+            return "Length Required";
+        case 412:
+            return "Precondition Failed";
+        case 413:
+            return "Content Too Large";
+        case 414:
+            return "URI Too Long";
+        case 415:
+            return "Unsupported Media Type";
+        case 416:
+            return "Range Not Satisfiable";
+        case 417:
+            return "Expectation Failed";
+        case 418:
+            return "I'm a Teapot";
+        case 421:
+            return "Misdirected Request";
+        case 422:
+            return "Unprocessable Content";
+        case 423:
+            return "Locked";
+        case 424:
+            return "Failed Dependency";
+        case 425:
+            return "Too Early";
+        case 426:
+            return "Upgrade Required";
+        case 428:
+            return "Precondition Required";
+        case 429:
+            return "Too Many Requests";
+        case 431:
+            return "Request Header Fields Too Large";
+        case 451:
+            return "Unavailable For Legal Reasons";
 
-  case 500:
-    return "Internal Server Error";
-  case 501:
-    return "Not Implemented";
-  case 502:
-    return "Bad Gateway";
-  case 503:
-    return "Service Unavailable";
-  case 504:
-    return "Gateway Timeout";
-  case 505:
-    return "HTTP Version Not Supported";
-  case 506:
-    return "Variant Also Negotiates";
-  case 507:
-    return "Insufficient Storage";
-  case 508:
-    return "Loop Detected";
-  case 510:
-    return "Not Extended";
-  case 511:
-    return "Network Authentication Required";
+        case 500:
+            return "Internal Server Error";
+        case 501:
+            return "Not Implemented";
+        case 502:
+            return "Bad Gateway";
+        case 503:
+            return "Service Unavailable";
+        case 504:
+            return "Gateway Timeout";
+        case 505:
+            return "HTTP Version Not Supported";
+        case 506:
+            return "Variant Also Negotiates";
+        case 507:
+            return "Insufficient Storage";
+        case 508:
+            return "Loop Detected";
+        case 510:
+            return "Not Extended";
+        case 511:
+            return "Network Authentication Required";
 
-  default:
-    return "Unknown Status";
-  }
-}
-
-bool Client::registerEpoll(uint32_t new_event) {
-  struct epoll_event ev;
-  std::memset(&ev, 0, sizeof(ev));
-
-  ev.events = new_event | EPOLLERR | EPOLLHUP;
-  ev.data.fd = this->_client_fd;
-
-  if (epoll_ctl(this->epoll_fd, EPOLL_CTL_MOD, this->_client_fd, &ev) == -1) {
-    std::cerr << "[ERROR] epoll_ctl registerEpoll()" << std::endl;
-    return false;
-  }
-  return true;
-}
-
-void Client::sendErrorResponse(int statusCode) {
-  std::cerr << "[ERROR] Generating error response with status code: "
-            << statusCode << std::endl;
-
-  response.reset();
-
-  response.statusCode = intoToString(statusCode);
-  response.statusMessage = Response::getHttpStatusMessage(statusCode);
-
-  bool custom = false;
-  if (_serverBlock != NULL) {
-    std::map<int, std::string>::const_iterator it =
-        _serverBlock->error_pages.find(statusCode);
-    if (it != _serverBlock->error_pages.end()) {
-      std::string root = _serverBlock->root;
-      while (root.size() > 1 && root[root.size() - 1] == '/')
-        root.erase(root.size() - 1);
-      std::string page = it->second;
-      if (!page.empty() && page[0] != '/')
-        page = "/" + page;
-      std::ifstream file((root + page).c_str(),
-                         std::ios::in | std::ios::binary);
-      if (file.is_open()) {
-        std::ostringstream ss;
-        ss << file.rdbuf();
-        response.body = ss.str();
-        custom = true;
-      }
+        default:
+            return "Unknown Status";
     }
-  }
-
-  if (!custom) {
-    response.body.reserve(256);
-    response.body.append("<html>\r\n<head><title>");
-    response.body.append(response.statusCode);
-    response.body.append(" ");
-    response.body.append(response.statusMessage);
-    response.body.append("</title></head>\r\n<body>\r\n<center><h1>");
-    response.body.append(response.statusCode);
-    response.body.append(" ");
-    response.body.append(response.statusMessage);
-    response.body.append("</h1></center>\r\n<hr><center>webserv</center>\r\n</"
-                         "body>\r\n</html>\r\n");
-  }
-
-  response.headers["Content-Type"] = "text/html";
-  response.headers["Content-Length"] = intoToString(response.body.size());
-  if (statusCode == 405 && _serverBlock != NULL) {
-    const LocationBlock *loc =
-        ConfigParser::findLocation(*_serverBlock, parser.request.path);
-    const std::vector<std::string> *m = (loc && !loc->allowed_methods.empty())
-                                            ? &loc->allowed_methods
-                                            : &_serverBlock->defaultMethods;
-    std::string allow;
-    for (size_t i = 0; i < m->size(); ++i)
-      allow += (i ? ", " : "") + (*m)[i];
-    response.headers["Allow"] = allow.empty() ? "GET" : allow;
-  }
-  if (statusCode == 400 || statusCode == 408 || statusCode == 413 ||
-      statusCode == 414 || statusCode == 431 || statusCode == 500 ||
-      statusCode == 501 || statusCode == 502 || statusCode == 505)
-    this->keep_alive = false;
-  response.headers["Connection"] = this->keep_alive ? "keep-alive" : "close";
-
-  response.serialize();
-  // std::cout << "[DEBUG] Ready to send error response:\n" <<
-  // response.raw_response << std::endl;
-  this->registerEpoll(EPOLLOUT);
 }
 
-void Client::sendRedirect(int code, const std::string &location) {
-  response.reset();
-  response.statusCode = intoToString(code);
-  response.statusMessage = Response::getHttpStatusMessage(code);
-  response.body = "<html>\r\n<head><title>" + response.statusCode + " " +
-                  response.statusMessage +
-                  "</title></head>\r\n<body>\r\n<center><h1>" +
-                  response.statusCode + " " + response.statusMessage +
-                  "</h1></center>\r\n</body>\r\n</html>\r\n";
-  response.headers["Location"] = location;
-  response.headers["Content-Type"] = "text/html";
-  response.headers["Content-Length"] = intoToString(response.body.size());
-  response.headers["Connection"] = keep_alive ? "keep-alive" : "close";
-  response.serialize();
-  this->registerEpoll(EPOLLOUT);
+bool Client::registerEpoll(uint32_t new_event)
+{
+    struct epoll_event ev;
+    std::memset(&ev, 0, sizeof(ev));
+
+    ev.events = new_event | EPOLLERR | EPOLLHUP;
+    ev.data.fd = this->_client_fd;
+
+    if (epoll_ctl(this->epoll_fd, EPOLL_CTL_MOD, this->_client_fd, &ev) == -1)
+    {
+        std::cerr << "[ERROR] epoll_ctl registerEpoll()" << std::endl;
+        return false;
+    }
+    return true;
+}
+
+void Client::sendErrorResponse(int statusCode)
+{
+    std::cerr << "[ERROR] Generating error response with status code: " << statusCode << std::endl;
+
+    response.reset();
+
+    response.statusCode = intoToString(statusCode);
+    response.statusMessage = Response::getHttpStatusMessage(statusCode);
+
+    bool custom = false;
+    if (_serverBlock != NULL)
+    {
+        std::map<int, std::string>::const_iterator it = _serverBlock->error_pages.find(statusCode);
+        if (it != _serverBlock->error_pages.end())
+        {
+            std::string root = _serverBlock->root;
+            while (root.size() > 1 && root[root.size() - 1] == '/')
+                root.erase(root.size() - 1);
+            std::string page = it->second;
+            if (!page.empty() && page[0] != '/')
+                page = "/" + page;
+            std::ifstream file((root + page).c_str(), std::ios::in | std::ios::binary);
+            if (file.is_open())
+            {
+                std::ostringstream ss;
+                ss << file.rdbuf();
+                response.body = ss.str();
+                custom = true;
+            }
+        }
+    }
+
+    if (!custom)
+    {
+        response.body.reserve(256);
+        response.body.append("<html>\r\n<head><title>");
+        response.body.append(response.statusCode);
+        response.body.append(" ");
+        response.body.append(response.statusMessage);
+        response.body.append("</title></head>\r\n<body>\r\n<center><h1>");
+        response.body.append(response.statusCode);
+        response.body.append(" ");
+        response.body.append(response.statusMessage);
+        response.body.append("</h1></center>\r\n<hr><center>webserv</center>\r\n</"
+                             "body>\r\n</html>\r\n");
+    }
+
+    response.headers["Content-Type"] = "text/html";
+    response.headers["Content-Length"] = intoToString(response.body.size());
+    if (statusCode == 405 && _serverBlock != NULL)
+    {
+        const LocationBlock* loc = ConfigParser::findLocation(*_serverBlock, parser.request.path);
+        const std::vector<std::string>* m = (loc && !loc->allowed_methods.empty())
+                                                ? &loc->allowed_methods
+                                                : &_serverBlock->defaultMethods;
+        std::string                     allow;
+        for (size_t i = 0; i < m->size(); ++i)
+            allow += (i ? ", " : "") + (*m)[i];
+        response.headers["Allow"] = allow.empty() ? "GET" : allow;
+    }
+    if (statusCode == 400 || statusCode == 408 || statusCode == 413 || statusCode == 414 ||
+        statusCode == 431 || statusCode == 500 || statusCode == 501 || statusCode == 502 ||
+        statusCode == 505)
+        this->keep_alive = false;
+    response.headers["Connection"] = this->keep_alive ? "keep-alive" : "close";
+
+    response.serialize();
+    // std::cout << "[DEBUG] Ready to send error response:\n" <<
+    // response.raw_response << std::endl;
+    this->registerEpoll(EPOLLOUT);
+}
+
+void Client::sendRedirect(int code, const std::string& location)
+{
+    response.reset();
+    response.statusCode = intoToString(code);
+    response.statusMessage = Response::getHttpStatusMessage(code);
+    response.body = "<html>\r\n<head><title>" + response.statusCode + " " + response.statusMessage +
+                    "</title></head>\r\n<body>\r\n<center><h1>" + response.statusCode + " " +
+                    response.statusMessage + "</h1></center>\r\n</body>\r\n</html>\r\n";
+    response.headers["Location"] = location;
+    response.headers["Content-Type"] = "text/html";
+    response.headers["Content-Length"] = intoToString(response.body.size());
+    response.headers["Connection"] = keep_alive ? "keep-alive" : "close";
+    response.serialize();
+    this->registerEpoll(EPOLLOUT);
 }
 
 // Build status line + headers + body into one std::string raw_response
@@ -331,6 +337,7 @@ bool Client::mute_socket() {
   // EPOLLIN events." << std::endl;
   return true;
 }
+
 
 void Response::reset() {
   statusCode.clear();

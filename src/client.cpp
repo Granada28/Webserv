@@ -2,10 +2,11 @@
 #include "ConfigParser.hpp"
 #include "Server.hpp"
 
-static std::string trimTrailingSlashes(std::string s) {
-  while (s.size() > 1 && s[s.size() - 1] == '/')
-    s.erase(s.size() - 1);
-  return s;
+static std::string trimTrailingSlashes(std::string s)
+{
+    while (s.size() > 1 && s[s.size() - 1] == '/')
+        s.erase(s.size() - 1);
+    return s;
 }
 
 // ════════════════════════════════════════════════════════════════════════
@@ -14,32 +15,34 @@ static std::string trimTrailingSlashes(std::string s) {
 // a path of "/cgi-bin" and a root of "/var/www/cgi-bin", this function will
 // return "/var/www" as the clean root.
 // ════════════════════════════════════════════════════════════════════════
-static const std::string cleanLocationRoot(const LocationBlock &loc,
-                                           const std::string &uri) {
-  std::string root = trimTrailingSlashes(loc.root);
-  std::string rel_path;
+static const std::string cleanLocationRoot(const LocationBlock& loc, const std::string& uri)
+{
+    std::string root = trimTrailingSlashes(loc.root);
+    std::string rel_path;
 
-  if (uri.rfind(loc.path, 0) == 0)
-    rel_path = uri.substr(loc.path.length());
-  else
-    rel_path = uri;
+    if (uri.rfind(loc.path, 0) == 0)
+        rel_path = uri.substr(loc.path.length());
+    else
+        rel_path = uri;
 
-  if (!rel_path.empty() && rel_path[0] != '/')
-    rel_path = "/" + rel_path;
+    if (!rel_path.empty() && rel_path[0] != '/')
+        rel_path = "/" + rel_path;
 
-  return root + rel_path;
+    return root + rel_path;
 }
 
-bool Client::checkextension(const std::string &path, const std::string &ext) {
-  if (ext.empty() || path.length() < ext.length())
-    return false;
+bool Client::checkextension(const std::string& path, const std::string& ext)
+{
+    if (ext.empty() || path.length() < ext.length())
+        return false;
 
-  if (path.compare(path.length() - ext.length(), ext.length(), ext) == 0) {
-    // std::cout << "[DEBUG] Http Request identified as CGI file (" << ext <<
-    // ")" << std::endl;
-    return true;
-  }
-  return false;
+    if (path.compare(path.length() - ext.length(), ext.length(), ext) == 0)
+    {
+        // std::cout << "[DEBUG] Http Request identified as CGI file (" << ext <<
+        // ")" << std::endl;
+        return true;
+    }
+    return false;
 }
 
 // Checks if interpreter is needed, interpreter exists with -x permission, and
@@ -114,49 +117,57 @@ bool Client::check_cgi(const LocationBlock *loc) {
 // This function resolves the full disk path of the requested resource based on
 // the location block and server block configuration.
 // ════════════════════════════════════════════════════════════════════════
-bool Client::get_target_path(const LocationBlock *loc) {
-  const std::string &uri = parser.request.path;
+bool Client::get_target_path(const LocationBlock* loc)
+{
+    const std::string& uri = parser.request.path;
 
-  if (loc && !loc->root.empty())
-    _targetPath = cleanLocationRoot(*loc, uri);
-  else if (!_serverBlock->root.empty())
-    _targetPath = trimTrailingSlashes(_serverBlock->root) + uri;
-  else {
-    _statusCode = 500;
-    std::cout << "[ERROR] Error get_target_path: No root given for server nor "
-                 "location block"
-              << std::endl;
-    return false;
-  }
-  return true;
+    if (loc && !loc->root.empty())
+        _targetPath = cleanLocationRoot(*loc, uri);
+    else if (!_serverBlock->root.empty())
+        _targetPath = trimTrailingSlashes(_serverBlock->root) + uri;
+    else
+    {
+        _statusCode = 500;
+        std::cout << "[ERROR] Error get_target_path: No root given for server nor "
+                     "location block"
+                  << std::endl;
+        return false;
+    }
+    return true;
 }
 
-bool Client::is_method_allowed(const LocationBlock *loc,
-                               const std::string &method) {
-  const std::vector<std::string> *allowed_methods = NULL;
-  bool allowed = false;
+bool Client::is_method_allowed(const LocationBlock* loc, const std::string& method)
+{
+    const std::vector<std::string>* allowed_methods = NULL;
+    bool                            allowed = false;
 
-  if (loc != NULL && !loc->allowed_methods.empty()) {
-    allowed_methods = &loc->allowed_methods;
-  } else if (!_serverBlock->defaultMethods.empty()) {
-    // std::cout << "[DEBUG] Using server methods from server block" <<
-    // std::endl;
-    allowed_methods = &this->_serverBlock->defaultMethods;
-  }
+    if (loc != NULL && !loc->allowed_methods.empty())
+    {
+        allowed_methods = &loc->allowed_methods;
+    }
+    else if (!_serverBlock->defaultMethods.empty())
+    {
+        // std::cout << "[DEBUG] Using server methods from server block" <<
+        // std::endl;
+        allowed_methods = &this->_serverBlock->defaultMethods;
+    }
 
-  if (allowed_methods == NULL || allowed_methods->empty()) {
-    // std::cout << "[DEBUG] Defaulting to allow GET." << std::endl;
-    allowed = (method == "GET");
-  } else {
-    // std::cout << "[DEBUG] Look for method " << method << " in allowed
-    // methods." << std::endl;
-    allowed = (std::find(allowed_methods->begin(), allowed_methods->end(),
-                         method) != allowed_methods->end());
-  }
+    if (allowed_methods == NULL || allowed_methods->empty())
+    {
+        // std::cout << "[DEBUG] Defaulting to allow GET." << std::endl;
+        allowed = (method == "GET");
+    }
+    else
+    {
+        // std::cout << "[DEBUG] Look for method " << method << " in allowed
+        // methods." << std::endl;
+        allowed = (std::find(allowed_methods->begin(), allowed_methods->end(), method) !=
+                   allowed_methods->end());
+    }
 
-  if (!allowed)
-    _statusCode = 405;
-  return allowed;
+    if (!allowed)
+        _statusCode = 405;
+    return allowed;
 }
 
 // ════════════════════════════════════════════════════════════════════════
@@ -164,79 +175,57 @@ bool Client::is_method_allowed(const LocationBlock *loc,
 // server block for the given port. If no match is found, it defaults to the
 // first server block for that port.
 // ════════════════════════════════════════════════════════════════════════
-bool Client::virtual_hosting() {
-  // Host is mandatory in HTTP/1.1; HTTP/1.0 clients fall back to the
-  // default server block for the port.
-  std::string hostname = parser.validHostname();
-  if (hostname.empty() && parser.request.version != "HTTP/1.0")
-    return false;
+bool Client::virtual_hosting()
+{
+    // Host is mandatory in HTTP/1.1; HTTP/1.0 clients fall back to the
+    // default server block for the port.
+    std::string hostname = parser.validHostname();
+    if (hostname.empty() && parser.request.version != "HTTP/1.0")
+        return false;
 
-  const ServerBlock *matching = _config.matchServer(hostname, _server_port);
-  if (matching == NULL) {
-    // std::cout << "[DEBUG VIRTUAL HOSTING] No Port bound to this IP. Port: "
-    // << _server_port << std::endl;
-    return false;
-  }
+    const ServerBlock* matching = _config.matchServer(hostname, _server_port);
+    if (matching == NULL)
+    {
+        // std::cout << "[DEBUG VIRTUAL HOSTING] No Port bound to this IP. Port: "
+        // << _server_port << std::endl;
+        return false;
+    }
 
-  _serverBlock = matching;
+    _serverBlock = matching;
 
-  const LocationBlock *loc =
-      ConfigParser::findLocation(*matching, parser.request.path);
-  if (loc != NULL && loc->has_max_body_size == true)
-    parser.setMaxBodySize(loc->client_max_body_size);
-  else
-    parser.setMaxBodySize(_serverBlock->client_max_body_size);
+    const LocationBlock* loc = ConfigParser::findLocation(*matching, parser.request.path);
+    if (loc != NULL && loc->has_max_body_size == true)
+        parser.setMaxBodySize(loc->client_max_body_size);
+    else
+        parser.setMaxBodySize(_serverBlock->client_max_body_size);
 
-  return true;
+    return true;
 }
 
-Client::Client(int fd, const int &epoll_fd, int port, const ConfigParser &ConfigFile)
-    :	_bytes_sent(0), 
-		_bytes_to_send(0), 
-		_client_fd(fd), 
-		epoll_fd(epoll_fd),
-	    keep_alive(true),
-	    _last_activity(timestamp()),
-		_server_port(port),
-		_serverBlock(NULL),
-	    _config(ConfigFile)
-
-	{
-		const std::vector<ServerBlock> &servers = ConfigFile.getServers();
-		for (size_t i = 0; i < servers.size(); ++i) {
-			if (servers[i].port == port) {
-	  			_serverBlock = &servers[i];
-	 			break;
-			}
-		}
-		if (_serverBlock == NULL && !servers.empty())
-		    _serverBlock = &servers[0];
+Client::Client(int fd, const int& epoll_fd, int port, const ConfigParser& ConfigFile)
+    : _bytes_sent(0),
+      _bytes_to_send(0),
+      _client_fd(fd),
+      epoll_fd(epoll_fd),
+      keep_alive(true),
+      _last_activity(timestamp()),
+      _server_port(port),
+      _serverBlock(NULL),
+      _config(ConfigFile)
+{
+    _statusCode = 200;
+    _type = RES_ERROR;
+    const std::vector<ServerBlock>& servers = ConfigFile.getServers();
+    for (size_t i = 0; i < servers.size(); ++i)
+    {
+        if (servers[i].port == port)
+        {
+            _serverBlock = &servers[i];
+            break;
+        }
+    }
+    if (_serverBlock == NULL && !servers.empty())
+        _serverBlock = &servers[0];
 }
 
-ResourceType Client::getResourceType() const {
-   return _type; 
-  }
-
-std::string Client::targetPath() const {
-   return _targetPath; 
-  }
-
-int Client::statusCode() const {
-   return _statusCode; 
-  }
-
-const ServerBlock&  Client::getServerBlock() const {
-   return *_serverBlock; 
-  }
-
-HttpParser& Client::getParser() {
-   return parser; 
-  }
-
-const HttpParser& Client::getParser() const {
-   return parser; 
-  }
-
-int Client::getServerPort() const { 
-  return _server_port; 
-}
+Client::~Client() {}

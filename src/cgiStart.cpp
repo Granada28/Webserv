@@ -174,59 +174,67 @@ bool CgiHandler::execCgi(CgiProcess &cgi,
 // Start CGI execution. Register child STDOUT to epoll so Server can read CGI
 // output. If POST: register child STDIN to epoll too so writing to stdin and
 // reading from stdout happen simultaneously.
-void Server::serve_Cgi(Client &cli) {
-  cli.buildEnvMap();
+void Server::serve_Cgi(Client& cli)
+{
+    cli.buildEnvMap();
 
-  std::vector<int> fds_to_close;
-  if (_epoll_fd > STDERR_FILENO)
-    fds_to_close.push_back(_epoll_fd);
-  for (std::map<int, int>::const_iterator it = _listen_ports.begin(); it != _listen_ports.end(); ++it)
-    fds_to_close.push_back(it->first);
-  for (std::map<int, Client *>::const_iterator it = _client_map.begin(); it != _client_map.end(); ++it)
-    fds_to_close.push_back(it->first);
-  for (std::map<int, int>::const_iterator it = _cgi_map.begin(); it != _cgi_map.end(); ++it)
-    fds_to_close.push_back(it->first);
+    std::vector<int> fds_to_close;
+    if (_epoll_fd > STDERR_FILENO)
+        fds_to_close.push_back(_epoll_fd);
+    for (std::map<int, int>::const_iterator it = _listen_ports.begin(); it != _listen_ports.end(); ++it)
+        fds_to_close.push_back(it->first);
+    for (std::map<int, Client *>::const_iterator it = _client_map.begin(); it != _client_map.end(); ++it)
+        fds_to_close.push_back(it->first);
+    for (std::map<int, int>::const_iterator it = _cgi_map.begin(); it != _cgi_map.end(); ++it)
+        fds_to_close.push_back(it->first);
 
-  if (!CgiHandler::execCgi(cli.cgi, fds_to_close)) {
-    std::cout << "[ERROR] Failed setup and execute CGI script: "
-              << cli.cgi.script_path << std::endl;
-    cli.sendErrorResponse(500);
-    return;
-  }
-
-  cli.mute_socket();
-  cli.cgi.state = CGI_RUNNING;
-  cli._last_activity = timestamp();
-
-  if (!cgiAddToEpoll(cli._client_fd, cli.cgi.cgi_stdout, EPOLLIN)) {
-    std::cout << "[ERROR] Failed to add CGI stdout to epoll for reading: "
-              << cli.cgi.script_path << std::endl;
-    cli.cgiFail(500, _cgi_map);
-    return;
-  }
-  // std::cout << "[DEBUG] Added CGI stdout to epoll" << std::endl;
-
-  if (cli.parser.request.method == "GET") {
-    // std::cout << "[DEBUG] GET request, closing CGI stdin pipe" << std::endl;
-    Server::closeFd(cli.cgi.cgi_stdin);
-  } else if (cli.parser.request.method == "POST") {
-    const std::string &body = cli.parser.request.body;
-    if (body.empty()) {
-      // std::cout << "[DEBUG] POST request with empty body, closing CGI stdin
-      // pipe" << std::endl;
-      Server::closeFd(cli.cgi.cgi_stdin);
-      return;
+    if (!CgiHandler::execCgi(cli.cgi, fds_to_close))
+    {
+        std::cout << "[ERROR] Failed setup and execute CGI script: " << cli.cgi.script_path
+                  << std::endl;
+        cli.sendErrorResponse(500);
+        return;
     }
-    cli.cgi.total_bytes_written = 0;
-    if (!cgiAddToEpoll(cli._client_fd, cli.cgi.cgi_stdin, EPOLLOUT)) {
-      std::cout << "[ERROR] Failed to add CGI stdin to epoll for writing: "
-                << cli.cgi.script_path << std::endl;
-      cli.cgiFail(500, _cgi_map);
-      return;
+
+    cli.mute_socket();
+    cli.cgi.state = CGI_RUNNING;
+    cli._last_activity = timestamp();
+
+    if (!cgiAddToEpoll(cli._client_fd, cli.cgi.cgi_stdout, EPOLLIN))
+    {
+        std::cout << "[ERROR] Failed to add CGI stdout to epoll for reading: "
+                  << cli.cgi.script_path << std::endl;
+        cli.cgiFail(500, _cgi_map);
+        return;
     }
-    // std::cout << "[DEBUG] CGI POST request: Added CGI stdin to epoll" <<
+    // std::cout << "[DEBUG] Added CGI stdout to epoll" << std::endl;
+
+    if (cli.parser.request.method == "GET")
+    {
+        // std::cout << "[DEBUG] GET request, closing CGI stdin pipe" << std::endl;
+        Server::closeFd(cli.cgi.cgi_stdin);
+    }
+    else if (cli.parser.request.method == "POST")
+    {
+        const std::string& body = cli.parser.request.body;
+        if (body.empty())
+        {
+            // std::cout << "[DEBUG] POST request with empty body, closing CGI stdin
+            // pipe" << std::endl;
+            Server::closeFd(cli.cgi.cgi_stdin);
+            return;
+        }
+        cli.cgi.total_bytes_written = 0;
+        if (!cgiAddToEpoll(cli._client_fd, cli.cgi.cgi_stdin, EPOLLOUT))
+        {
+            std::cout << "[ERROR] Failed to add CGI stdin to epoll for writing: "
+                      << cli.cgi.script_path << std::endl;
+            cli.cgiFail(500, _cgi_map);
+            return;
+        }
+        // std::cout << "[DEBUG] CGI POST request: Added CGI stdin to epoll" <<
+        // std::endl;
+    }
+    // std::cout << "[DEBUG] CGI process started with PID: " << cli.cgi.pid <<
     // std::endl;
-  }
-  // std::cout << "[DEBUG] CGI process started with PID: " << cli.cgi.pid <<
-  // std::endl;
 }
