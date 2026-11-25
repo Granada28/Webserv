@@ -69,10 +69,10 @@ Available `Makefile` targets (compiled with `-Wall -Wextra -Werror -std=c++98 -I
 Run with a specific configuration file:
 
 ```bash
-./webserv config/default.conf
+./webserv config/tester.conf
 ```
 
-Or run without arguments (defaults to `config/tester.conf` in `src/main.cpp`):
+Or run without arguments (defaults to `config/default.conf` in `src/main.cpp`):
 
 ```bash
 ./webserv
