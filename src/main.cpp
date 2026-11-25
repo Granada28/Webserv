@@ -23,13 +23,15 @@ static std::string effectiveBindHost(const std::vector<ServerBlock>& servers,
 
 int main(int argc, char* argv[])
 {
-    if (argc != 2)
+    if (argc > 2)
     {
         std::cerr << "Usage: " << argv[0] << " <config-file> or leave empty" << std::endl;
         return 1;
     }
 
-    std::string configPath = argv[1];
+    std::string configPath = "config/default.conf";
+    if (argc == 2)
+        configPath = argv[1];
 
     ConfigParser config;
     try
