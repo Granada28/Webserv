@@ -20,7 +20,6 @@
 
 #define MAX_CGI_OUTPUT (128 * 1024 * 1024)
 #define CGI_CLIENT_TIMEOUT_SEC 30
-#define MAX_INHERITED_FD 4096
 
 enum CgiState
 {
@@ -70,7 +69,7 @@ struct CgiProcess
 class CgiHandler
 {
 public:
-    static bool execCgi(CgiProcess& cgi);
+    static bool execCgi(CgiProcess& cgi, const std::vector<int>& fds_to_close);
     static bool parseCgiOutput(CgiResponse& cgi_response, const std::string& raw_output);
 
 private:

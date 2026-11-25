@@ -183,6 +183,20 @@ server {
 
 
   ```
+- **Virtual hosting with `curl`** (`config/default.conf` serves three virtual hosts across ports `8080` and `8081`):
+  ```bash
+  # Using --resolve (matches the 42 evaluation checklist, no /etc/hosts edit needed)
+  curl -s --resolve webserv.local:8080:127.0.0.1 http://webserv.local:8080/ | grep "<title>"
+  curl -s --resolve test.local:8080:127.0.0.1 http://test.local:8080/ | grep "<title>"
+  curl -s --resolve secondary.local:8081:127.0.0.1 http://secondary.local:8081/ | grep "<title>"
+
+  # Or by passing an explicit Host header
+  curl -s -H "Host: localhost" http://127.0.0.1:8080/ | grep "<title>"
+  curl -s -H "Host: test.local" http://127.0.0.1:8080/ | grep "<title>"
+
+  # Unknown Host falls back to the first server block listening on that port
+  curl -s -H "Host: unknown.local" http://127.0.0.1:8080/ | grep "<title>"
+  ```
 - **Official 42 tester**:
   ```bash
   ./webserv config/tester.conf
