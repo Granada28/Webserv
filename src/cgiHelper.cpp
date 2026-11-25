@@ -66,6 +66,7 @@ void Client::cgiFail(int status, std::map<int, int>& cgi_client_map)
         cgiUnregisterFd(cgi.cgi_stdout, cgi_client_map);
         Client::cgiKillProcess(*this);
     }
+	std::string().swap(cgi.raw_output);
     cgi.state = CGI_ERROR;
     this->sendErrorResponse(status);
 }
