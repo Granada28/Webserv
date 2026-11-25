@@ -49,15 +49,43 @@ bool Client::checkextension(const std::string &path, const std::string &ext) {
 bool Client::check_cgi(const LocationBlock *loc) {
   cgi.script_path = _targetPath;
 
-  if (loc != NULL && !loc->cgi_ext.empty() &&
-      checkextension(cgi.script_path, loc->cgi_ext) &&
-      (parser.request.method == "POST" || loc->cgi_ext != ".bla")) {
-    if (loc->cgi_pass.empty() || access(loc->cgi_pass.c_str(), X_OK) != 0) {
+  if (loc == NULL || loc->cgi_ext.empty()) //no cgi extension defined for this location
+    return false;
+  
+  //42 tester .bla and GET is not cgi, other cgi extensions can be with GET
+  if (loc->cgi_ext == ".bla" && parser.request.method != "POST")
+    return false;
+
+  //check .cgi first, because it doesnt need an interpreter
+  if (loc->cgi_ext == ".cgi" && checkextension(cgi.script_path, ".cgi")) {
+    struct stat st;
+    if (stat(cgi.script_path.c_str(), &st) != 0) {
+      _statusCode = (errno == EACCES) ? 403 : 404;
+      _type = RES_ERROR;
+      return true;
+    }
+    if (!S_ISREG(st.st_mode) ||
+        access(cgi.script_path.c_str(), R_OK | X_OK) != 0) {
+      _statusCode = 403;
+      _type = RES_ERROR;
+      return true;
+    }
+    _statusCode = 200;
+    _type = RES_CGI_SCRIPT;
+    cgi.interpreter_path = "";
+    return true;
+  }
+
+  if (checkextension(cgi.script_path, loc->cgi_ext)) 
+  {
+    //cgi extension matches but no interpreter defined for this location, abort
+    if (loc->cgi_pass.empty() || access(loc->cgi_pass.c_str(), X_OK) != 0){
       _statusCode = 500;
       _type = RES_ERROR;
       return true;
     }
 
+    //do not check if script exists in case of .bla
     if (loc->cgi_ext != ".bla") {
       struct stat st;
       if (stat(cgi.script_path.c_str(), &st) != 0) {
@@ -78,25 +106,6 @@ bool Client::check_cgi(const LocationBlock *loc) {
     return true;
   }
 
-  if (checkextension(cgi.script_path, ".cgi")) {
-    struct stat st;
-    if (stat(cgi.script_path.c_str(), &st) != 0) {
-      _statusCode = (errno == EACCES) ? 403 : 404;
-      _type = RES_ERROR;
-      return true;
-    }
-    if (!S_ISREG(st.st_mode) ||
-        access(cgi.script_path.c_str(), R_OK | X_OK) != 0) {
-      _statusCode = 403;
-      _type = RES_ERROR;
-      return true;
-    }
-
-    _statusCode = 200;
-    _type = RES_CGI_SCRIPT;
-    cgi.interpreter_path = "";
-    return true;
-  }
 
   return false;
 }
@@ -200,30 +209,30 @@ Client::Client(int fd, const int &epoll_fd, int port,
     _serverBlock = &servers[0];
 }
 
-ResourceType getResourceType() const {
+ResourceType Client::getResourceType() const {
    return _type; 
   }
 
-std::string targetPath() const {
+std::string Client::targetPath() const {
    return _targetPath; 
   }
 
-int statusCode() const {
+int Client::statusCode() const {
    return _statusCode; 
   }
 
-const ServerBlock&  getServerBlock() const {
+const ServerBlock&  Client::getServerBlock() const {
    return *_serverBlock; 
   }
 
-HttpParser& getParser() {
+HttpParser& Client::getParser() {
    return parser; 
   }
 
-const HttpParser& getParser() const {
+const HttpParser& Client::getParser() const {
    return parser; 
   }
 
-int getServerPort() const { 
+int Client::getServerPort() const { 
   return _server_port; 
 }

@@ -165,6 +165,8 @@ server {
   curl -i -b cookies.txt -X DELETE http://127.0.0.1:8080/session
   curl -i -c cookies.txt -b cookies.txt http://127.0.0.1:8080/cgi-php/cookie_session.php
 
+  # CGI only executing inside www/cgi-x
+  curl -i "http://localhost:8080/cgi-bin/toDelete.py"
   # CGI testing
   duplex_echo
   curl -i -X POST -d "hello from curl" http://localhost:8080/cgi-bin/duplex_echo.py

@@ -34,6 +34,59 @@ void Server::writeCgi(Client &cli) {
   }
 }
 
+
+
+// // Right now we are inside YoupiBanane or www/cgi-bin. We need to adjust ./cgi_tester to be ../ or ../../cgi_tester
+static std::string adjustInterpreterPath(const std::string &dir, std::string interp) {
+
+	// Any path starting with / is an absolute path
+	if (interp.empty() || interp[0] == '/')
+		return interp;
+
+	std::string prefix;
+	size_t pos = 0;
+
+	while (pos < dir.size()) {
+	size_t start = dir.find_first_not_of('/', pos);
+	if (start == std::string::npos)
+	  break;
+
+	size_t end = dir.find('/', start);
+	size_t len = (end == std::string::npos) ? std::string::npos : end - start;
+	std::string segment = dir.substr(start, len);
+
+	if (segment != ".")
+	  prefix += "../";
+
+	pos = (end == std::string::npos) ? dir.size() : end;
+	}
+
+	if (interp.compare(0, 2, "./") == 0)
+	interp.erase(0, 2);
+	return prefix + interp;
+}
+
+// this is needed because cgi_pass could be a relative path (realitive to loc) like ./cgi_tester
+static void prepareChildDir(CgiProcess &cgi) {
+	size_t slash = cgi.script_path.find_last_of('/');
+	if (slash == std::string::npos)
+	return;
+
+	// split at last '/'
+	std::string dir = cgi.script_path.substr(0, slash);		//"./www/cgi-bin"
+	std::string base = cgi.script_path.substr(slash + 1);	//"hello.py"
+
+	if (dir.empty() || chdir(dir.c_str()) != 0)				//moves the child process into www/cgi-bin/ (The OS now records that this process is standing inside www/cgi-bin/.)
+		return;
+
+	cgi.interpreter_path = adjustInterpreterPath(dir, cgi.interpreter_path);	//Because "/usr/bin/python3" starts with /, adjustInterpreterPath
+	// Update script path & env to "hello.py"
+	cgi.script_path = base;
+	cgi.env["SCRIPT_FILENAME"] = base;
+
+	// Execute: execve("/usr/bin/python3", {"/usr/bin/python3", "hello.py", NULL}, env)
+}
+
 // Setup pipes, execute child process, store CGI pipe fds inside CgiProcess
 // struct, return. Pipes are uni-directional: either child or parent writes to
 // each end.
@@ -92,42 +145,14 @@ bool CgiHandler::execCgi(CgiProcess &cgi,
         close(fds_to_close[i]);
     }
 
-    CgiProcess child_cgi = cgi;
-    size_t slash = child_cgi.script_path.find_last_of('/');
-    if (slash != std::string::npos) {
-      std::string dir = child_cgi.script_path.substr(0, slash);
-      std::string base = child_cgi.script_path.substr(slash + 1);
-      if (!dir.empty() && chdir(dir.c_str()) == 0) {
-        if (!child_cgi.interpreter_path.empty() &&
-            child_cgi.interpreter_path[0] != '/') {
-          std::string back;
-          size_t i = 0;
-          while (i < dir.size()) {
-            while (i < dir.size() && dir[i] == '/')
-              ++i;
-            size_t start = i;
-            while (i < dir.size() && dir[i] != '/')
-              ++i;
-            std::string seg = dir.substr(start, i - start);
-            if (!seg.empty() && seg != ".")
-              back += "../";
-          }
-          std::string interp = child_cgi.interpreter_path;
-          if (interp.compare(0, 2, "./") == 0)
-            interp.erase(0, 2);
-          child_cgi.interpreter_path = back + interp;
-        }
-        child_cgi.script_path = base;
-        child_cgi.env["SCRIPT_FILENAME"] = base;
-      }
-    }
+	prepareChildDir(cgi);
 
-    char **env = CgiHandler::envMapToChar(child_cgi.env);
-    char **argv = CgiHandler::buildArgv(child_cgi);
+    char **env = CgiHandler::envMapToChar(cgi.env);
+    char **argv = CgiHandler::buildArgv(cgi);
 
-    const char *binaryToExec = child_cgi.interpreter_path.empty()
-                                   ? child_cgi.script_path.c_str()
-                                   : child_cgi.interpreter_path.c_str();
+    const char *binaryToExec = cgi.interpreter_path.empty()
+                                   ? cgi.script_path.c_str()
+                                   : cgi.interpreter_path.c_str();
 
     execve(binaryToExec, argv, env);
     std::exit(127);
@@ -152,14 +177,11 @@ void Server::serve_Cgi(Client &cli) {
   std::vector<int> fds_to_close;
   if (_epoll_fd > STDERR_FILENO)
     fds_to_close.push_back(_epoll_fd);
-  for (std::map<int, int>::const_iterator it = _listen_ports.begin();
-       it != _listen_ports.end(); ++it)
+  for (std::map<int, int>::const_iterator it = _listen_ports.begin(); it != _listen_ports.end(); ++it)
     fds_to_close.push_back(it->first);
-  for (std::map<int, Client *>::const_iterator it = _client_map.begin();
-       it != _client_map.end(); ++it)
+  for (std::map<int, Client *>::const_iterator it = _client_map.begin(); it != _client_map.end(); ++it)
     fds_to_close.push_back(it->first);
-  for (std::map<int, int>::const_iterator it = _cgi_map.begin();
-       it != _cgi_map.end(); ++it)
+  for (std::map<int, int>::const_iterator it = _cgi_map.begin(); it != _cgi_map.end(); ++it)
     fds_to_close.push_back(it->first);
 
   if (!CgiHandler::execCgi(cli.cgi, fds_to_close)) {
