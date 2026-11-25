@@ -98,18 +98,10 @@ public:
     {
     public:
         explicit ConfigException(const std::string& msg) : _msg(msg) {}
-        ConfigException(const ConfigException& other) : std::exception(other), _msg(other._msg) {}
-        ConfigException& operator=(const ConfigException& other)
-        {
-            if (this != &other)
-                _msg = other._msg;
-            return *this;
-        }
         virtual ~ConfigException() throw() {}
         virtual const char* what() const throw() { return _msg.c_str(); }
 
     private:
-        ConfigException();
 
         std::string _msg;
     };
