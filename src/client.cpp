@@ -199,3 +199,31 @@ Client::Client(int fd, const int &epoll_fd, int port,
   if (_serverBlock == NULL && !servers.empty())
     _serverBlock = &servers[0];
 }
+
+ResourceType getResourceType() const {
+   return _type; 
+  }
+
+std::string targetPath() const {
+   return _targetPath; 
+  }
+
+int statusCode() const {
+   return _statusCode; 
+  }
+
+const ServerBlock&  getServerBlock() const {
+   return *_serverBlock; 
+  }
+
+HttpParser& getParser() {
+   return parser; 
+  }
+
+const HttpParser& getParser() const {
+   return parser; 
+  }
+
+int getServerPort() const { 
+  return _server_port; 
+}
